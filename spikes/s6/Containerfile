@@ -1,0 +1,10 @@
+# Spike S6a. The binary is built on the host first:
+#   cargo build --release --target x86_64-unknown-linux-musl
+# It is statically linked, so the image holds nothing else.
+FROM scratch
+COPY target/x86_64-unknown-linux-musl/release/s6 /no50kyear
+USER 10001:10001
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s CMD ["/no50kyear", "healthcheck"]
+ENTRYPOINT ["/no50kyear"]
+CMD ["run"]

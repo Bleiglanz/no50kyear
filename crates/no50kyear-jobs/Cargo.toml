@@ -1,0 +1,28 @@
+[package]
+name = "no50kyear-jobs"
+description = "Job queue (FOR UPDATE SKIP LOCKED) and scheduler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10.4"
+croner = "4.0.3"
+no50kyear-auth = { version = "0.2.0", path = "../no50kyear-auth" }
+no50kyear-catalog = { version = "0.2.0", path = "../no50kyear-catalog" }
+no50kyear-core = { version = "0.2.0", path = "../no50kyear-core" }
+serde_json = "1.0.154"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "json", "uuid", "chrono"] }
+tokio = { version = "1.54.1", features = ["rt", "macros", "sync", "time"] }
+tracing = "0.1.44"
+uuid = "1.29.3"
+
+[dev-dependencies]
+no50kyear-catalog = { path = "../no50kyear-catalog", features = ["testing"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

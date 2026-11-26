@@ -1,0 +1,93 @@
+155 cases written
+setup done: database no50kyear_d1
+vectors: 155 hand-written + 30000 random = 30155 cases; 11783 evaluate to true, 18372 to false
+nodes used: and 24744, any_linking 10110, const 3, contains 1855, current_user 5114, date_add 2070, date_of 1481, date_start 2058, ends_with 1821, eq 30746, field 59934, ge 1862, gt 1839, has_all 1606, has_any 1674, has_role 5422, in 10224, is_empty 6309, le 1865, linked 10219, lit 79184, lt 1923, ne 10860, not 15959, now 2156, or 24847, starts_with 1809, today 2796
+evaluator disagreements (Rust / JS / SQL x2): 0
+hand-written vectors with a wrong expectation: 0
+155 expressions checked, 0 do not match the schema; 12 of 12 malformed expressions refused
+30155 expressions checked, 0 do not match the schema; 12 of 12 malformed expressions refused
+vectors: 155 hand-written + 5000 random = 5155 cases; 2047 evaluate to true, 3108 to false
+nodes used: and 4167, any_linking 1653, const 3, contains 315, current_user 870, date_add 357, date_of 248, date_start 377, ends_with 303, eq 5191, field 10076, ge 302, gt 329, has_all 254, has_any 280, has_role 938, in 1743, is_empty 1095, le 327, linked 1741, lit 13495, lt 300, ne 1824, not 2616, now 365, or 4108, starts_with 304, today 463
+evaluator disagreements (Rust / JS / SQL x2): 37
+hand-written vectors with a wrong expectation: 0
+broken compiler: noticed
+| Rule set | Check | PostgreSQL, SELECT on every table | PostgreSQL, UPDATE on every table |
+|---|---|---|---|
+| a reads through b; b by owner | accepted | runs | runs |
+| chain a → b → c | accepted | runs | runs |
+| a and b read through each other | refused: a → b → a | infinite recursion | infinite recursion |
+| a reads through its own parent | refused: a → a | infinite recursion | infinite recursion |
+| parent visible if a child is; child visible if the parent is | refused: a → b → a | infinite recursion | infinite recursion |
+| a → b → c → a through three tables | refused: a → b → c → a | infinite recursion | infinite recursion |
+| self reference only in the edit rule | refused: a → a | runs | infinite recursion |
+| edit of a reads b, read of b reads a | refused: a → b → a | runs | infinite recursion |
+| edit of c reads b; b and a read through each other | refused: a → b → a | infinite recursion | infinite recursion |
+| edit rules of a and b refer to each other | accepted | runs | runs |
+
+rule sets where the check and PostgreSQL disagree: 0
+ok   valid token: own rows visible
+ok   valid token: other user's rows hidden
+ok   admin token: other rows visible
+ok   no token: nothing
+ok   unknown token: nothing
+ok   empty token: nothing
+ok   expired token: nothing
+ok   token of a user of another workspace: nothing
+ok   no token, forged user / roles / ws settings: nothing
+ok   valid token, forged admin role and user id: still only own rows
+ok   the token hash is not accepted as a token
+ok   app role cannot read sessions
+ok   app role cannot create a session for another user
+ok   app role cannot extend an expired session
+ok   app role cannot grant itself a role
+ok   app role cannot add a membership
+ok   app role cannot read users
+ok   app role cannot replace the context function
+ok   app role cannot create a function in the schema
+ok   app role cannot drop the function
+ok   app role cannot change the function's search path
+ok   app role cannot shadow a table with a temporary one
+ok   app role cannot become the owner
+ok   app role cannot become the auth role
+ok   app role cannot switch row security off
+ok   app role cannot drop the policy
+ok   auth role can create and remove a session
+ok   auth role cannot read user tables
+session security checks: 28 of 28 pass
+
+| Statement | trusted settings | validated, SQL functions | validated, PL/pgSQL functions |
+|---|---|---|---|
+| no table (SELECT 1) | 167 µs (p95 255) | 162 µs (p95 221) | 156 µs (p95 223) |
+| one row by id | 185 µs (p95 268) | 220 µs (p95 298) | 223 µs (p95 312) |
+| page of own rows (condition repeated) | 985 µs (p95 1812) | 265 µs (p95 381) | 264 µs (p95 365) |
+| update one own row | 2070 µs (p95 2346) | 2551 µs (p95 12265) | 2180 µs (p95 2476) |
+| count own rows (about 1 000) | 298 µs (p95 428) | 321 µs (p95 441) | 362 µs (p95 750) |
+call of meta_d1.ctx_user(): 7.4 µs
+call of meta_d1.ctx_roles(1): 10.5 µs
+call of meta_d1.ctx_user_pl(): 8.5 µs
+call of meta_d1.ctx_roles_pl(1): 11.4 µs
+
+plan of the count under the validated policy:
+```
+Aggregate (actual rows=1.00 loops=1)
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Only Scan using ix_tasks_created_by on t_tasks (actual rows=1000.00 loops=1)
+        Index Cond: (created_by = '00000000-0000-4000-8000-000000000249'::uuid)
+        Filter: ((InitPlan 1).col1 OR ((InitPlan 2).col1 AND (created_by = (InitPlan 3).col1)))
+        Heap Fetches: 1
+        Index Searches: 1
+Planning Time: 0.104 ms
+Execution Time: 0.187 ms
+```
+
+| Projects page, filter on their tasks | EXISTS | = ANY (ARRAY(…)) |
+|---|---|---|
+| task created by one user (about 1 000 of 10 M tasks) | 7.3 ms | 1.0 ms |
+| task with status 'open' (about 2 M tasks) | 7.2 ms | 1101.5 ms |
+| task with a title no task has | 0.3 ms | 0.2 ms |
+exit 0

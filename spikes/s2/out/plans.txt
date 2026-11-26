@@ -1,0 +1,1061 @@
+==== Without supporting indexes / no RLS (owner role, reference) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.078 ms
+Execution Time: 0.029 ms
+
+==== Without supporting indexes / workspace check only / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((InitPlan 1).col1 = '1'::text)
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.091 ms
+Execution Time: 0.035 ms
+
+==== Without supporting indexes / owner: created_by = me / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=163884
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=50.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=163884
+        ->  Gather (actual rows=1000.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=163884
+              ->  Parallel Seq Scan on t_tasks (actual rows=333.33 loops=3)
+                    Filter: ((id > 0) AND ((InitPlan 1).col1 = '1'::text) AND (created_by = (InitPlan 2).col1))
+                    Rows Removed by Filter: 3333000
+                    Buffers: shared hit=163884
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.102 ms
+Execution Time: 309.049 ms
+
+==== Without supporting indexes / owner: created_by = me / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=163884
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=0.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=163884
+        ->  Gather (actual rows=0.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=163884
+              ->  Parallel Seq Scan on t_tasks (actual rows=0.00 loops=3)
+                    Filter: ((id > 0) AND ((InitPlan 1).col1 = '1'::text) AND (created_by = (InitPlan 2).col1))
+                    Rows Removed by Filter: 3333333
+                    Buffers: shared hit=163884
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.097 ms
+Execution Time: 310.372 ms
+
+==== Without supporting indexes / role list, user has the role / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((InitPlan 2).col1 AND ((InitPlan 1).col1 = '1'::text))
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.103 ms
+Execution Time: 0.042 ms
+
+==== Without supporting indexes / role list, user lacks the role / first page
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9363639
+  InitPlan 1
+    ->  Result (never executed)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((InitPlan 2).col1 AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9363639
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.111 ms
+Execution Time: 1679.966 ms
+
+==== Without supporting indexes / field value: status in (open, review) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=8
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((f_status = ANY ('{open,review}'::text[])) AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 78
+        Index Searches: 1
+        Buffers: shared hit=8
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.085 ms
+Execution Time: 0.046 ms
+
+==== Without supporting indexes / relation: project owner = me, EXISTS / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=439282
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND (ANY (f_project = (hashed SubPlan 7).col1)))
+        Rows Removed by Filter: 469607
+        Index Searches: 1
+        Buffers: shared hit=439282
+        SubPlan 7
+          ->  Seq Scan on t_projects l (actual rows=10.00 loops=1)
+                Filter: (((InitPlan 6).col1 = '1'::text) AND (f_owner = (InitPlan 5).col1))
+                Rows Removed by Filter: 99990
+                Buffers: shared hit=736
+                InitPlan 5
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 6
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.130 ms
+Execution Time: 141.763 ms
+
+==== Without supporting indexes / relation: project owner = me, EXISTS / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9364375
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND (ANY (f_project = (hashed SubPlan 7).col1)))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9364375
+        SubPlan 7
+          ->  Seq Scan on t_projects l (actual rows=0.00 loops=1)
+                Filter: (((InitPlan 6).col1 = '1'::text) AND (f_owner = (InitPlan 5).col1))
+                Rows Removed by Filter: 100000
+                Buffers: shared hit=736
+                InitPlan 5
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 6
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.144 ms
+Execution Time: 2258.904 ms
+
+==== Without supporting indexes / relation, IN (subquery) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=439282
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((ANY (f_project = (hashed SubPlan 4).col1)) AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 469607
+        Index Searches: 1
+        Buffers: shared hit=439282
+        SubPlan 4
+          ->  Seq Scan on t_projects l (actual rows=10.00 loops=1)
+                Filter: (((InitPlan 3).col1 = '1'::text) AND (f_owner = (InitPlan 2).col1))
+                Rows Removed by Filter: 99990
+                Buffers: shared hit=736
+                InitPlan 2
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 3
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.126 ms
+Execution Time: 126.800 ms
+
+==== Without supporting indexes / relation, IN (subquery) / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9364375
+  InitPlan 1
+    ->  Result (never executed)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((ANY (f_project = (hashed SubPlan 4).col1)) AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9364375
+        SubPlan 4
+          ->  Seq Scan on t_projects l (actual rows=0.00 loops=1)
+                Filter: (((InitPlan 3).col1 = '1'::text) AND (f_owner = (InitPlan 2).col1))
+                Rows Removed by Filter: 100000
+                Buffers: shared hit=736
+                InitPlan 2
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 3
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.121 ms
+Execution Time: 2133.741 ms
+
+==== Without supporting indexes / relation, = ANY (ARRAY(subquery)) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=164620
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Seq Scan on t_projects l (actual rows=10.00 loops=1)
+          Filter: (((InitPlan 3).col1 = '1'::text) AND (f_owner = (InitPlan 2).col1))
+          Rows Removed by Filter: 99990
+          Buffers: shared hit=736
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=50.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=164620
+        ->  Gather (actual rows=1000.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=164620
+              ->  Parallel Seq Scan on t_tasks (actual rows=333.33 loops=3)
+                    Filter: ((id > 0) AND ((InitPlan 1).col1 = '1'::text) AND (f_project = ANY ((InitPlan 4).col1)))
+                    Rows Removed by Filter: 3333000
+                    Buffers: shared hit=163884
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.117 ms
+Execution Time: 566.241 ms
+
+==== Without supporting indexes / relation, = ANY (ARRAY(subquery)) / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=164620
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Seq Scan on t_projects l (actual rows=0.00 loops=1)
+          Filter: (((InitPlan 3).col1 = '1'::text) AND (f_owner = (InitPlan 2).col1))
+          Rows Removed by Filter: 100000
+          Buffers: shared hit=736
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=0.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=164620
+        ->  Gather (actual rows=0.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=164620
+              ->  Parallel Seq Scan on t_tasks (actual rows=0.00 loops=3)
+                    Filter: ((id > 0) AND ((InitPlan 1).col1 = '1'::text) AND (f_project = ANY ((InitPlan 4).col1)))
+                    Rows Removed by Filter: 3333333
+                    Buffers: shared hit=163884
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.123 ms
+Execution Time: 383.579 ms
+
+==== Without supporting indexes / combination, EXISTS / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=214692
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((ANY (f_project = (hashed SubPlan 9).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 232376
+        Index Searches: 1
+        Buffers: shared hit=214692
+        SubPlan 9
+          ->  Seq Scan on t_projects l (actual rows=10.00 loops=1)
+                Filter: (((InitPlan 8).col1 = '1'::text) AND (f_owner = (InitPlan 7).col1))
+                Rows Removed by Filter: 99990
+                Buffers: shared hit=736
+                InitPlan 7
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 8
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.163 ms
+Execution Time: 81.090 ms
+
+==== Without supporting indexes / combination, EXISTS / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9364375
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((ANY (f_project = (hashed SubPlan 9).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9364375
+        SubPlan 9
+          ->  Seq Scan on t_projects l (actual rows=0.00 loops=1)
+                Filter: (((InitPlan 8).col1 = '1'::text) AND (f_owner = (InitPlan 7).col1))
+                Rows Removed by Filter: 100000
+                Buffers: shared hit=736
+                InitPlan 7
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 8
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.140 ms
+Execution Time: 2430.228 ms
+
+==== Without supporting indexes / combination, ARRAY / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=214692
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Seq Scan on t_projects l (actual rows=10.00 loops=1)
+          Filter: (((InitPlan 5).col1 = '1'::text) AND (f_owner = (InitPlan 4).col1))
+          Rows Removed by Filter: 99990
+          Buffers: shared hit=736
+          InitPlan 4
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 5
+            ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((f_project = ANY ((InitPlan 6).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 232376
+        Index Searches: 1
+        Buffers: shared hit=214692
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.155 ms
+Execution Time: 74.014 ms
+
+==== Without supporting indexes / combination, ARRAY / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9364375
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Seq Scan on t_projects l (actual rows=0.00 loops=1)
+          Filter: (((InitPlan 5).col1 = '1'::text) AND (f_owner = (InitPlan 4).col1))
+          Rows Removed by Filter: 100000
+          Buffers: shared hit=736
+          InitPlan 4
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 5
+            ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((f_project = ANY ((InitPlan 6).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9364375
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.135 ms
+Execution Time: 2427.040 ms
+
+==== Without supporting indexes / combination, ARRAY + condition repeated in the query / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=165356
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Seq Scan on t_projects l (actual rows=10.00 loops=1)
+          Filter: (((InitPlan 3).col1 = '1'::text) AND (f_owner = (InitPlan 2).col1))
+          Rows Removed by Filter: 99990
+          Buffers: shared hit=736
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (actual rows=1.00 loops=1)
+  InitPlan 5
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 7
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 10
+    ->  Seq Scan on t_projects l_1 (actual rows=10.00 loops=1)
+          Filter: (((InitPlan 9).col1 = '1'::text) AND (f_owner = (InitPlan 8).col1))
+          Rows Removed by Filter: 99990
+          Buffers: shared hit=736
+          InitPlan 8
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 9
+            ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=50.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=165356
+        ->  Gather (actual rows=2000.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=165356
+              ->  Parallel Seq Scan on t_tasks (actual rows=666.67 loops=3)
+                    Filter: ((id > 0) AND ((InitPlan 5).col1 = '1'::text) AND ((InitPlan 6).col1 OR (created_by = (InitPlan 7).col1) OR ((f_project = ANY ((InitPlan 10).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))) AND ((created_by = (InitPlan 1).col1) OR ((f_project = ANY ((InitPlan 4).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+                    Rows Removed by Filter: 3332667
+                    Buffers: shared hit=163884
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.168 ms
+Execution Time: 668.320 ms
+
+==== Without supporting indexes / combination, ARRAY + condition repeated in the query / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=165356
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Seq Scan on t_projects l (actual rows=0.00 loops=1)
+          Filter: (((InitPlan 3).col1 = '1'::text) AND (f_owner = (InitPlan 2).col1))
+          Rows Removed by Filter: 100000
+          Buffers: shared hit=736
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (actual rows=1.00 loops=1)
+  InitPlan 5
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 7
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 10
+    ->  Seq Scan on t_projects l_1 (actual rows=0.00 loops=1)
+          Filter: (((InitPlan 9).col1 = '1'::text) AND (f_owner = (InitPlan 8).col1))
+          Rows Removed by Filter: 100000
+          Buffers: shared hit=736
+          InitPlan 8
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 9
+            ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=0.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=165356
+        ->  Gather (actual rows=0.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=165356
+              ->  Parallel Seq Scan on t_tasks (actual rows=0.00 loops=3)
+                    Filter: ((id > 0) AND ((InitPlan 5).col1 = '1'::text) AND ((InitPlan 6).col1 OR (created_by = (InitPlan 7).col1) OR ((f_project = ANY ((InitPlan 10).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))) AND ((created_by = (InitPlan 1).col1) OR ((f_project = ANY ((InitPlan 4).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+                    Rows Removed by Filter: 3333333
+                    Buffers: shared hit=163884
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.179 ms
+Execution Time: 454.991 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / no RLS (owner role, reference) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.114 ms
+Execution Time: 0.037 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / workspace check only / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((InitPlan 1).col1 = '1'::text)
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.162 ms
+Execution Time: 0.058 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / owner: created_by = me / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=1009
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=50.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=1009
+        ->  Bitmap Heap Scan on t_tasks (actual rows=1000.00 loops=1)
+              Recheck Cond: ((created_by = (InitPlan 2).col1) AND (id > 0))
+              Filter: ((InitPlan 1).col1 = '1'::text)
+              Heap Blocks: exact=1000
+              Buffers: shared hit=1009
+              ->  Bitmap Index Scan on ix_tasks_created_by (actual rows=1000.00 loops=1)
+                    Index Cond: ((created_by = (InitPlan 2).col1) AND (id > 0))
+                    Index Searches: 1
+                    Buffers: shared hit=9
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.082 ms
+Execution Time: 0.815 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / owner: created_by = me / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Result (never executed)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Sort (actual rows=0.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=4
+        ->  Bitmap Heap Scan on t_tasks (actual rows=0.00 loops=1)
+              Recheck Cond: ((created_by = (InitPlan 2).col1) AND (id > 0))
+              Filter: ((InitPlan 1).col1 = '1'::text)
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on ix_tasks_created_by (actual rows=0.00 loops=1)
+                    Index Cond: ((created_by = (InitPlan 2).col1) AND (id > 0))
+                    Index Searches: 1
+                    Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.091 ms
+Execution Time: 0.024 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / role list, user has the role / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((InitPlan 2).col1 AND ((InitPlan 1).col1 = '1'::text))
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.113 ms
+Execution Time: 0.039 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / role list, user lacks the role / first page
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9363639
+  InitPlan 1
+    ->  Result (never executed)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((InitPlan 2).col1 AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9363639
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.123 ms
+Execution Time: 1705.521 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / field value: status in (open, review) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=8
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((f_status = ANY ('{open,review}'::text[])) AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 78
+        Index Searches: 1
+        Buffers: shared hit=8
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.110 ms
+Execution Time: 0.050 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / relation: project owner = me, EXISTS / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=438558
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND (ANY (f_project = (hashed SubPlan 7).col1)))
+        Rows Removed by Filter: 469607
+        Index Searches: 1
+        Buffers: shared hit=438558
+        SubPlan 7
+          ->  Bitmap Heap Scan on t_projects l (actual rows=10.00 loops=1)
+                Recheck Cond: (f_owner = (InitPlan 5).col1)
+                Filter: ((InitPlan 6).col1 = '1'::text)
+                Heap Blocks: exact=10
+                Buffers: shared hit=12
+                InitPlan 5
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 6
+                  ->  Result (actual rows=1.00 loops=1)
+                ->  Bitmap Index Scan on ix_projects_owner (actual rows=10.00 loops=1)
+                      Index Cond: (f_owner = (InitPlan 5).col1)
+                      Index Searches: 1
+                      Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.150 ms
+Execution Time: 135.470 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / relation: project owner = me, EXISTS / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9363641
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND (ANY (f_project = (hashed SubPlan 7).col1)))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9363641
+        SubPlan 7
+          ->  Bitmap Heap Scan on t_projects l (actual rows=0.00 loops=1)
+                Recheck Cond: (f_owner = (InitPlan 5).col1)
+                Filter: ((InitPlan 6).col1 = '1'::text)
+                Buffers: shared hit=2
+                InitPlan 5
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 6
+                  ->  Result (never executed)
+                ->  Bitmap Index Scan on ix_projects_owner (actual rows=0.00 loops=1)
+                      Index Cond: (f_owner = (InitPlan 5).col1)
+                      Index Searches: 1
+                      Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.184 ms
+Execution Time: 2267.055 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / relation, IN (subquery) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=438558
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((ANY (f_project = (hashed SubPlan 4).col1)) AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 469607
+        Index Searches: 1
+        Buffers: shared hit=438558
+        SubPlan 4
+          ->  Index Scan using ix_projects_owner on t_projects l (actual rows=10.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 2).col1)
+                Filter: ((InitPlan 3).col1 = '1'::text)
+                Index Searches: 1
+                Buffers: shared hit=12
+                InitPlan 2
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 3
+                  ->  Result (actual rows=1.00 loops=1)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.139 ms
+Execution Time: 122.146 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / relation, IN (subquery) / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9363641
+  InitPlan 1
+    ->  Result (never executed)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: ((ANY (f_project = (hashed SubPlan 4).col1)) AND ((InitPlan 1).col1 = '1'::text))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9363641
+        SubPlan 4
+          ->  Index Scan using ix_projects_owner on t_projects l (actual rows=0.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 2).col1)
+                Filter: ((InitPlan 3).col1 = '1'::text)
+                Index Searches: 1
+                Buffers: shared hit=2
+                InitPlan 2
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 3
+                  ->  Result (never executed)
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.164 ms
+Execution Time: 2096.598 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / relation, = ANY (ARRAY(subquery)) / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=1050
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Bitmap Heap Scan on t_projects l (actual rows=10.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 2).col1)
+          Filter: ((InitPlan 3).col1 = '1'::text)
+          Heap Blocks: exact=10
+          Buffers: shared hit=12
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (actual rows=1.00 loops=1)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=10.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 2).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  ->  Sort (actual rows=50.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=1050
+        ->  Bitmap Heap Scan on t_tasks (actual rows=1000.00 loops=1)
+              Recheck Cond: ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0))
+              Filter: ((InitPlan 1).col1 = '1'::text)
+              Heap Blocks: exact=1000
+              Buffers: shared hit=1050
+              ->  Bitmap Index Scan on ix_tasks_project (actual rows=1000.00 loops=1)
+                    Index Cond: ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0))
+                    Index Searches: 10
+                    Buffers: shared hit=50
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.080 ms
+Execution Time: 0.766 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / relation, = ANY (ARRAY(subquery)) / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=2
+  InitPlan 1
+    ->  Result (never executed)
+  InitPlan 4
+    ->  Bitmap Heap Scan on t_projects l (actual rows=0.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 2).col1)
+          Filter: ((InitPlan 3).col1 = '1'::text)
+          Buffers: shared hit=2
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (never executed)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=0.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 2).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  ->  Sort (actual rows=0.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=2
+        ->  Bitmap Heap Scan on t_tasks (actual rows=0.00 loops=1)
+              Recheck Cond: ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0))
+              Filter: ((InitPlan 1).col1 = '1'::text)
+              Buffers: shared hit=2
+              ->  Bitmap Index Scan on ix_tasks_project (actual rows=0.00 loops=1)
+                    Index Cond: ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0))
+                    Index Searches: 0
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.083 ms
+Execution Time: 0.021 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / combination, EXISTS / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=213968
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((ANY (f_project = (hashed SubPlan 9).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 232376
+        Index Searches: 1
+        Buffers: shared hit=213968
+        SubPlan 9
+          ->  Bitmap Heap Scan on t_projects l (actual rows=10.00 loops=1)
+                Recheck Cond: (f_owner = (InitPlan 7).col1)
+                Filter: ((InitPlan 8).col1 = '1'::text)
+                Heap Blocks: exact=10
+                Buffers: shared hit=12
+                InitPlan 7
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 8
+                  ->  Result (actual rows=1.00 loops=1)
+                ->  Bitmap Index Scan on ix_projects_owner (actual rows=10.00 loops=1)
+                      Index Cond: (f_owner = (InitPlan 7).col1)
+                      Index Searches: 1
+                      Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.173 ms
+Execution Time: 76.517 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / combination, EXISTS / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9363641
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((ANY (f_project = (hashed SubPlan 9).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9363641
+        SubPlan 9
+          ->  Bitmap Heap Scan on t_projects l (actual rows=0.00 loops=1)
+                Recheck Cond: (f_owner = (InitPlan 7).col1)
+                Filter: ((InitPlan 8).col1 = '1'::text)
+                Buffers: shared hit=2
+                InitPlan 7
+                  ->  Result (actual rows=1.00 loops=1)
+                InitPlan 8
+                  ->  Result (never executed)
+                ->  Bitmap Index Scan on ix_projects_owner (actual rows=0.00 loops=1)
+                      Index Cond: (f_owner = (InitPlan 7).col1)
+                      Index Searches: 1
+                      Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.185 ms
+Execution Time: 2410.317 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / combination, ARRAY / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=213968
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Bitmap Heap Scan on t_projects l (actual rows=10.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 4).col1)
+          Filter: ((InitPlan 5).col1 = '1'::text)
+          Heap Blocks: exact=10
+          Buffers: shared hit=12
+          InitPlan 4
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 5
+            ->  Result (actual rows=1.00 loops=1)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=10.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 4).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=50.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((f_project = ANY ((InitPlan 6).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 232376
+        Index Searches: 1
+        Buffers: shared hit=213968
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.176 ms
+Execution Time: 86.620 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / combination, ARRAY / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=9363641
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 3
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Bitmap Heap Scan on t_projects l (actual rows=0.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 4).col1)
+          Filter: ((InitPlan 5).col1 = '1'::text)
+          Buffers: shared hit=2
+          InitPlan 4
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 5
+            ->  Result (never executed)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=0.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 4).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  ->  Index Scan using t_tasks_pkey on t_tasks (actual rows=0.00 loops=1)
+        Index Cond: (id > 0)
+        Filter: (((InitPlan 1).col1 = '1'::text) AND ((InitPlan 2).col1 OR (created_by = (InitPlan 3).col1) OR ((f_project = ANY ((InitPlan 6).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+        Rows Removed by Filter: 10000000
+        Index Searches: 1
+        Buffers: shared hit=9363641
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.155 ms
+Execution Time: 2399.110 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / combination, ARRAY + condition repeated in the query / first page
+Limit (actual rows=50.00 loops=1)
+  Buffers: shared hit=2071
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Bitmap Heap Scan on t_projects l (actual rows=10.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 2).col1)
+          Filter: ((InitPlan 3).col1 = '1'::text)
+          Heap Blocks: exact=10
+          Buffers: shared hit=12
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (actual rows=1.00 loops=1)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=10.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 2).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  InitPlan 5
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 6
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 7
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 10
+    ->  Bitmap Heap Scan on t_projects l_1 (actual rows=10.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 8).col1)
+          Filter: ((InitPlan 9).col1 = '1'::text)
+          Heap Blocks: exact=10
+          Buffers: shared hit=12
+          InitPlan 8
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 9
+            ->  Result (actual rows=1.00 loops=1)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=10.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 8).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  ->  Sort (actual rows=50.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=2071
+        ->  Bitmap Heap Scan on t_tasks (actual rows=2000.00 loops=1)
+              Recheck Cond: (((created_by = (InitPlan 1).col1) AND (id > 0)) OR ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0)))
+              Filter: (((InitPlan 5).col1 = '1'::text) AND ((InitPlan 6).col1 OR (created_by = (InitPlan 7).col1) OR ((f_project = ANY ((InitPlan 10).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))) AND ((created_by = (InitPlan 1).col1) OR ((f_project = ANY ((InitPlan 4).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+              Heap Blocks: exact=2000
+              Buffers: shared hit=2071
+              ->  BitmapOr (actual rows=0.00 loops=1)
+                    Buffers: shared hit=59
+                    ->  Bitmap Index Scan on ix_tasks_created_by (actual rows=1000.00 loops=1)
+                          Index Cond: ((created_by = (InitPlan 1).col1) AND (id > 0))
+                          Index Searches: 1
+                          Buffers: shared hit=9
+                    ->  Bitmap Index Scan on ix_tasks_project (actual rows=1000.00 loops=1)
+                          Index Cond: ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0))
+                          Index Searches: 10
+                          Buffers: shared hit=50
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.131 ms
+Execution Time: 1.783 ms
+
+==== With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner) / combination, ARRAY + condition repeated in the query / first page, no-match user
+Limit (actual rows=0.00 loops=1)
+  Buffers: shared hit=6
+  InitPlan 1
+    ->  Result (actual rows=1.00 loops=1)
+  InitPlan 4
+    ->  Bitmap Heap Scan on t_projects l (actual rows=0.00 loops=1)
+          Recheck Cond: (f_owner = (InitPlan 2).col1)
+          Filter: ((InitPlan 3).col1 = '1'::text)
+          Buffers: shared hit=2
+          InitPlan 2
+            ->  Result (actual rows=1.00 loops=1)
+          InitPlan 3
+            ->  Result (never executed)
+          ->  Bitmap Index Scan on ix_projects_owner (actual rows=0.00 loops=1)
+                Index Cond: (f_owner = (InitPlan 2).col1)
+                Index Searches: 1
+                Buffers: shared hit=2
+  InitPlan 5
+    ->  Result (never executed)
+  InitPlan 6
+    ->  Result (never executed)
+  InitPlan 7
+    ->  Result (never executed)
+  InitPlan 10
+    ->  Bitmap Heap Scan on t_projects l_1 (never executed)
+          Recheck Cond: (f_owner = (InitPlan 8).col1)
+          Filter: ((InitPlan 9).col1 = '1'::text)
+          InitPlan 8
+            ->  Result (never executed)
+          InitPlan 9
+            ->  Result (never executed)
+          ->  Bitmap Index Scan on ix_projects_owner (never executed)
+                Index Cond: (f_owner = (InitPlan 8).col1)
+                Index Searches: 0
+  ->  Sort (actual rows=0.00 loops=1)
+        Sort Key: t_tasks.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=6
+        ->  Bitmap Heap Scan on t_tasks (actual rows=0.00 loops=1)
+              Recheck Cond: (((created_by = (InitPlan 1).col1) AND (id > 0)) OR ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0)))
+              Filter: (((InitPlan 5).col1 = '1'::text) AND ((InitPlan 6).col1 OR (created_by = (InitPlan 7).col1) OR ((f_project = ANY ((InitPlan 10).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))) AND ((created_by = (InitPlan 1).col1) OR ((f_project = ANY ((InitPlan 4).col1)) AND ((f_status <> 'archived'::text) OR (f_status IS NULL)))))
+              Buffers: shared hit=6
+              ->  BitmapOr (actual rows=0.00 loops=1)
+                    Buffers: shared hit=6
+                    ->  Bitmap Index Scan on ix_tasks_created_by (actual rows=0.00 loops=1)
+                          Index Cond: ((created_by = (InitPlan 1).col1) AND (id > 0))
+                          Index Searches: 1
+                          Buffers: shared hit=4
+                    ->  Bitmap Index Scan on ix_tasks_project (actual rows=0.00 loops=1)
+                          Index Cond: ((f_project = ANY ((InitPlan 4).col1)) AND (id > 0))
+                          Index Searches: 0
+                          Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.154 ms
+Execution Time: 0.037 ms
+

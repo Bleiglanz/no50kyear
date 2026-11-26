@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Configuration of No50kyear (/etc/no50kyear/no50kyear.toml).
+#
+# Every setting can also be given in the environment as NO50KYEAR_…; the
+# operator guide (/usr/share/doc/no50kyear/operator.md) lists them, and
+# `no50kyear doctor` prints what is in effect. Secrets belong in files
+# that only the group no50kyear reads, named here with *_file.
+#
+# A PostgreSQL 18 on this machine, prepared once with `no50kyear init`:
+#
+# [server]
+# listen = "127.0.0.1:8080"
+# data_dir = "/var/lib/no50kyear"
+#
+# [database]
+# host = "127.0.0.1"
+# port = 5432
+# name = "no50kyear"

@@ -1,0 +1,13 @@
+[package]
+name = "adr7"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Throwaway check for ADR 7: its own workspace, not part of the root workspace.
+[workspace]
+
+[dependencies]
+axum = "0.8.9"
+tokio = { version = "1.54.1", features = ["rt", "macros"] }
+tower = { version = "0.5.3", features = ["util"] }

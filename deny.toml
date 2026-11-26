@@ -1,0 +1,47 @@
+# Dependency licence check (cargo-deny), run in CI.
+# It checks the default build. The feature `s3` is not part of it: its HTTP
+# client pulls, on Android only, a crate whose licence is not on the list
+# (PROGRESS Q100); whoever builds with it decides about that themselves.
+# The allow-list is decided in docs/adr/0010-licensing.md; do not widen it in passing.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+]
+
+# The list of root certificates (data, not code), in the tree only with the
+# cargo feature `s3` of no50kyear-files, through reqwest (ADR 10 §2).
+[[licenses.exceptions]]
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]
+
+# The CSS parser of ammonia (sanitising rich text, plan 3.4; ADR 10 §2),
+# allowed by the owner on 2026-11-25: MPL-2.0 is a copyleft per file, and
+# these files are used unchanged.
+[[licenses.exceptions]]
+crate = "cssparser"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "dtoa-short"
+allow = ["MPL-2.0"]
+
+# Roman numerals for Typst's page counters (print layouts, plan 3.7;
+# ADR 10 §2), allowed by the owner on 2026-11-26: both licences give the
+# code away without conditions.
+[[licenses.exceptions]]
+crate = "roman-numerals-rs"
+allow = ["0BSD"]
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

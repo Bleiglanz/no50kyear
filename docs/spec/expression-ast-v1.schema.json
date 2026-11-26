@@ -1,0 +1,866 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://no50kyear.invalid/spec/expression-ast-v1.schema.json",
+ "title": "No50kyear expression AST v1",
+ "description": "Stored form of a condition. The schema fixes the shape; the type rules (both sides of a comparison have the same type, ordering only on number / date / time / datetime, ci only on text, has_any / has_all only on multi-choice fields) are checked against the catalog and are described in docs/adr/0003-expression-ast.md. Conformance vectors: expression-ast-v1.vectors.json.",
+ "type": "object",
+ "properties": {
+  "v": {
+   "const": 1
+  },
+  "expr": {
+   "$ref": "#/$defs/cond"
+  }
+ },
+ "required": [
+  "v",
+  "expr"
+ ],
+ "additionalProperties": false,
+ "$defs": {
+  "name": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*$",
+   "description": "Internal name of a table or field."
+  },
+  "cond": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "and"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/cond"
+       }
+      }
+     },
+     "required": [
+      "op",
+      "args"
+     ],
+     "additionalProperties": false,
+     "description": "True if every argument is true; true if there is none."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "or"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/cond"
+       }
+      }
+     },
+     "required": [
+      "op",
+      "args"
+     ],
+     "additionalProperties": false,
+     "description": "True if any argument is true; false if there is none."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "not"
+      },
+      "arg": {
+       "$ref": "#/$defs/cond"
+      }
+     },
+     "required": [
+      "op",
+      "arg"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "eq"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      },
+      "ci": {
+       "type": "boolean",
+       "default": false,
+       "description": "Compare text without regard to case. Text operands only."
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "True if both sides are empty or both are equal."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "ne"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      },
+      "ci": {
+       "type": "boolean",
+       "default": false,
+       "description": "Compare text without regard to case. Text operands only."
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Negation of eq: true if exactly one side is empty or the values differ."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lt"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Ordering on number, date, time and datetime. False if a side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "le"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Ordering on number, date, time and datetime. False if a side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "gt"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Ordering on number, date, time and datetime. False if a side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "ge"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Ordering on number, date, time and datetime. False if a side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "contains"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/text_lit"
+      },
+      "ci": {
+       "type": "boolean",
+       "default": false,
+       "description": "Compare text without regard to case. Text operands only."
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Text test against a literal. False if the left side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "starts_with"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/text_lit"
+      },
+      "ci": {
+       "type": "boolean",
+       "default": false,
+       "description": "Compare text without regard to case. Text operands only."
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Text test against a literal. False if the left side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "ends_with"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/text_lit"
+      },
+      "ci": {
+       "type": "boolean",
+       "default": false,
+       "description": "Compare text without regard to case. Text operands only."
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Text test against a literal. False if the left side is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "in"
+      },
+      "value": {
+       "$ref": "#/$defs/value"
+      },
+      "list": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/lit"
+       }
+      },
+      "ci": {
+       "type": "boolean",
+       "default": false,
+       "description": "Compare text without regard to case. Text operands only."
+      }
+     },
+     "required": [
+      "op",
+      "value",
+      "list"
+     ],
+     "additionalProperties": false,
+     "description": "True if the value equals one of the literals. False if the value is empty or the list has no entry."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "has_any"
+      },
+      "value": {
+       "$ref": "#/$defs/field"
+      },
+      "list": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/choice_lit"
+       }
+      }
+     },
+     "required": [
+      "op",
+      "value",
+      "list"
+     ],
+     "additionalProperties": false,
+     "description": "Multi-choice field shares at least one option with the list. False for an empty field or list."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "has_all"
+      },
+      "value": {
+       "$ref": "#/$defs/field"
+      },
+      "list": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/choice_lit"
+       }
+      }
+     },
+     "required": [
+      "op",
+      "value",
+      "list"
+     ],
+     "additionalProperties": false,
+     "description": "Multi-choice field holds every option of the list. True for an empty list."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "is_empty"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "arg"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "has_role"
+      },
+      "roles": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+       },
+       "minItems": 1
+      }
+     },
+     "required": [
+      "op",
+      "roles"
+     ],
+     "additionalProperties": false,
+     "description": "The current user holds one of the role tokens in this workspace."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "linked"
+      },
+      "via": {
+       "$ref": "#/$defs/name"
+      },
+      "where": {
+       "$ref": "#/$defs/cond"
+      }
+     },
+     "required": [
+      "op",
+      "via",
+      "where"
+     ],
+     "additionalProperties": false,
+     "description": "The record linked through the link-one field `via` exists, is visible to the current user and satisfies `where`. `where` is evaluated on the linked table and must not contain linked or any_linking."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "any_linking"
+      },
+      "table": {
+       "$ref": "#/$defs/name"
+      },
+      "via": {
+       "$ref": "#/$defs/name"
+      },
+      "where": {
+       "$ref": "#/$defs/cond"
+      }
+     },
+     "required": [
+      "op",
+      "table",
+      "via",
+      "where"
+     ],
+     "additionalProperties": false,
+     "description": "At least one visible record of `table` whose link-one field `via` points to this record satisfies `where`. `where` is evaluated on `table` and must not contain linked or any_linking."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "const"
+      },
+      "value": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "op",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Always / never."
+    }
+   ]
+  },
+  "value": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/field"
+    },
+    {
+     "$ref": "#/$defs/lit"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "current_user"
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "today"
+      },
+      "offset_days": {
+       "type": "integer",
+       "default": 0
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": false,
+     "description": "Today in the user's time zone, plus days."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "now"
+      },
+      "offset_minutes": {
+       "type": "integer",
+       "default": 0
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": false,
+     "description": "The current instant, plus minutes."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "date_add"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      },
+      "n": {
+       "type": "integer"
+      },
+      "unit": {
+       "enum": [
+        "day",
+        "week",
+        "month",
+        "quarter",
+        "year"
+       ]
+      }
+     },
+     "required": [
+      "op",
+      "arg",
+      "n",
+      "unit"
+     ],
+     "additionalProperties": false,
+     "description": "Date plus n units. Month, quarter and year steps keep the day and clamp it to the end of the month. Empty if the argument is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "date_start"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      },
+      "unit": {
+       "enum": [
+        "week",
+        "month",
+        "quarter",
+        "year"
+       ]
+      }
+     },
+     "required": [
+      "op",
+      "arg",
+      "unit"
+     ],
+     "additionalProperties": false,
+     "description": "First day of the week (Monday), month, quarter or year of a date."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "date_of"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "arg"
+     ],
+     "additionalProperties": false,
+     "description": "Calendar date of a datetime in the user's time zone."
+    }
+   ]
+  },
+  "field": {
+   "type": "object",
+   "properties": {
+    "op": {
+     "const": "field"
+    },
+    "name": {
+     "$ref": "#/$defs/name"
+    }
+   },
+   "required": [
+    "op",
+    "name"
+   ],
+   "additionalProperties": false
+  },
+  "lit": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "text"
+      },
+      "value": {
+       "type": "string",
+       "minLength": 1
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Never the empty string."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "number"
+      },
+      "value": {
+       "type": "string",
+       "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+       "maxLength": 40
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Decimal as a string; compared exactly."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "bool"
+      },
+      "value": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "date"
+      },
+      "value": {
+       "type": "string",
+       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "ISO calendar date."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "time"
+      },
+      "value": {
+       "type": "string",
+       "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Time of day, HH:MM:SS."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "datetime"
+      },
+      "value": {
+       "type": "string",
+       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Instant in UTC, second precision."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "user"
+      },
+      "value": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "choice"
+      },
+      "value": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Id of a choice option."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "lit"
+      },
+      "type": {
+       "const": "link"
+      },
+      "value": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "op",
+      "type",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "Id of a record."
+    }
+   ]
+  },
+  "text_lit": {
+   "type": "object",
+   "properties": {
+    "op": {
+     "const": "lit"
+    },
+    "type": {
+     "const": "text"
+    },
+    "value": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "required": [
+    "op",
+    "type",
+    "value"
+   ],
+   "additionalProperties": false,
+   "description": "Never the empty string."
+  },
+  "choice_lit": {
+   "type": "object",
+   "properties": {
+    "op": {
+     "const": "lit"
+    },
+    "type": {
+     "const": "choice"
+    },
+    "value": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "op",
+    "type",
+    "value"
+   ],
+   "additionalProperties": false,
+   "description": "Id of a choice option."
+  }
+ }
+}

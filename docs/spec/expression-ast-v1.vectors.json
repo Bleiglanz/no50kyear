@@ -1,0 +1,10207 @@
+{
+ "v": 1,
+ "types": {
+  "rec": {
+   "a": {
+    "type": "text"
+   },
+   "s": {
+    "type": "text"
+   },
+   "n": {
+    "type": "number"
+   },
+   "m": {
+    "type": "number"
+   },
+   "b": {
+    "type": "bool"
+   },
+   "d": {
+    "type": "date"
+   },
+   "e": {
+    "type": "date"
+   },
+   "t": {
+    "type": "time"
+   },
+   "ts": {
+    "type": "datetime"
+   },
+   "o": {
+    "type": "user"
+   },
+   "c": {
+    "type": "choice"
+   },
+   "mc": {
+    "type": "multi"
+   },
+   "p": {
+    "type": "link",
+    "target": "tgt"
+   }
+  },
+  "tgt": {
+   "s": {
+    "type": "text"
+   },
+   "n": {
+    "type": "number"
+   },
+   "o": {
+    "type": "user"
+   },
+   "d": {
+    "type": "date"
+   }
+  },
+  "chd": {
+   "s": {
+    "type": "text"
+   },
+   "n": {
+    "type": "number"
+   },
+   "r": {
+    "type": "link",
+    "target": "rec"
+   }
+  }
+ },
+ "table": "rec",
+ "cases": [
+  {
+   "name": "v0: eq text match",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "open"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: eq text mismatch",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "done"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: eq is case sensitive",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "Open"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: eq empty field vs literal is false",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: ne empty field vs literal is true",
+   "expr": {
+    "op": "ne",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: not eq empty field vs literal is true",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: eq two empty fields is true",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "m"
+    },
+    "right": {
+     "op": "field",
+     "name": "m"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: eq field vs field, one empty",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "field",
+     "name": "m"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: ne field vs field, one empty",
+   "expr": {
+    "op": "ne",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "field",
+     "name": "m"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: lt number",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "6"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: lt number equal is false",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "5"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: le number equal",
+   "expr": {
+    "op": "le",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "5"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: gt with empty field is false",
+   "expr": {
+    "op": "gt",
+    "left": {
+     "op": "field",
+     "name": "m"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "0"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: not gt with empty field is true",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "gt",
+     "left": {
+      "op": "field",
+      "name": "m"
+     },
+     "right": {
+      "op": "lit",
+      "type": "number",
+      "value": "0"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: le with empty field is false",
+   "expr": {
+    "op": "le",
+    "left": {
+     "op": "field",
+     "name": "m"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "0"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: number 5 equals 5.0",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "5"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: in list hit",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "a"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "done"
+     },
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "open"
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: in list miss",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "a"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "done"
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: in with empty value is false",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "s"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: not in with empty value is true",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "in",
+     "value": {
+      "op": "field",
+      "name": "s"
+     },
+     "list": [
+      {
+       "op": "lit",
+       "type": "text",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: in empty list is false",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "a"
+    },
+    "list": []
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: is_empty on empty",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "s"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: is_empty on filled",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "a"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: not is_empty",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "is_empty",
+     "arg": {
+      "op": "field",
+      "name": "s"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: bool field equals true",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "b"
+    },
+    "right": {
+     "op": "lit",
+     "type": "bool",
+     "value": true
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: owner is current user",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "o"
+    },
+    "right": {
+     "op": "current_user"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: owner is not current user",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "o"
+    },
+    "right": {
+     "op": "current_user"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000002",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: has one of the roles",
+   "expr": {
+    "op": "has_role",
+    "roles": [
+     "admin",
+     "editor"
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: has none of the roles",
+   "expr": {
+    "op": "has_role",
+    "roles": [
+     "admin"
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: not has role",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "has_role",
+     "roles": [
+      "admin"
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: date equals today",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "d"
+    },
+    "right": {
+     "op": "today",
+     "offset_days": 0
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: date before today + 1",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "d"
+    },
+    "right": {
+     "op": "today",
+     "offset_days": 1
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: date not after today - 1",
+   "expr": {
+    "op": "le",
+    "left": {
+     "op": "field",
+     "name": "d"
+    },
+    "right": {
+     "op": "today",
+     "offset_days": -1
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: today + 11 crosses the month",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "today",
+     "offset_days": 11
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-12-01"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: today + 42 crosses the year",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "today",
+     "offset_days": 42
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2027-01-01"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: leap day arithmetic",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "today",
+     "offset_days": 1
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2028-02-29"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2028-02-28",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: empty date compared with today is false",
+   "expr": {
+    "op": "ge",
+    "left": {
+     "op": "field",
+     "name": "e"
+    },
+    "right": {
+     "op": "today",
+     "offset_days": 0
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: linked: target satisfies",
+   "expr": {
+    "op": "linked",
+    "via": "p",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: linked: target does not satisfy",
+   "expr": {
+    "op": "linked",
+    "via": "p",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "y"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: linked: empty link is false",
+   "expr": {
+    "op": "linked",
+    "via": "p",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": null
+    },
+    "linked": {
+     "p": null
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: not linked: empty link is true",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "linked",
+     "via": "p",
+     "where": {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "s"
+      },
+      "right": {
+       "op": "lit",
+       "type": "text",
+       "value": "x"
+      }
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": null
+    },
+    "linked": {
+     "p": null
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: linked: target owner is current user",
+   "expr": {
+    "op": "linked",
+    "via": "p",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "o"
+     },
+     "right": {
+      "op": "current_user"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000002",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: linked with always-true condition means link is set",
+   "expr": {
+    "op": "linked",
+    "via": "p",
+    "where": {
+     "op": "const",
+     "value": true
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: and short",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "a"
+      },
+      "right": {
+       "op": "lit",
+       "type": "text",
+       "value": "open"
+      }
+     },
+     {
+      "op": "gt",
+      "left": {
+       "op": "field",
+       "name": "n"
+      },
+      "right": {
+       "op": "lit",
+       "type": "number",
+       "value": "1"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: and with one false",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "a"
+      },
+      "right": {
+       "op": "lit",
+       "type": "text",
+       "value": "open"
+      }
+     },
+     {
+      "op": "gt",
+      "left": {
+       "op": "field",
+       "name": "n"
+      },
+      "right": {
+       "op": "lit",
+       "type": "number",
+       "value": "9"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: or with one true",
+   "expr": {
+    "op": "or",
+    "args": [
+     {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "a"
+      },
+      "right": {
+       "op": "lit",
+       "type": "text",
+       "value": "zzz"
+      }
+     },
+     {
+      "op": "has_role",
+      "roles": [
+       "editor"
+      ]
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: empty and is true",
+   "expr": {
+    "op": "and",
+    "args": []
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: empty or is false",
+   "expr": {
+    "op": "or",
+    "args": []
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: de morgan with empties",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "or",
+     "args": [
+      {
+       "op": "eq",
+       "left": {
+        "op": "field",
+        "name": "s"
+       },
+       "right": {
+        "op": "lit",
+        "type": "text",
+        "value": "x"
+       }
+      },
+      {
+       "op": "gt",
+       "left": {
+        "op": "field",
+        "name": "m"
+       },
+       "right": {
+        "op": "lit",
+        "type": "number",
+        "value": "0"
+       }
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: double negation",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "not",
+     "arg": {
+      "op": "gt",
+      "left": {
+       "op": "field",
+       "name": "m"
+      },
+      "right": {
+       "op": "lit",
+       "type": "number",
+       "value": "0"
+      }
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "v0: text with quote",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "o'brien"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "o'brien",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: text that looks like SQL",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x'); DROP TABLE rec;--"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "x'); DROP TABLE rec;--",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: text with backslash",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "a\\b"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "a\\b",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: combined rule",
+   "expr": {
+    "op": "or",
+    "args": [
+     {
+      "op": "has_role",
+      "roles": [
+       "manager"
+      ]
+     },
+     {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "o"
+      },
+      "right": {
+       "op": "current_user"
+      }
+     },
+     {
+      "op": "and",
+      "args": [
+       {
+        "op": "linked",
+        "via": "p",
+        "where": {
+         "op": "eq",
+         "left": {
+          "op": "field",
+          "name": "o"
+         },
+         "right": {
+          "op": "current_user"
+         }
+        }
+       },
+       {
+        "op": "ne",
+        "left": {
+         "op": "field",
+         "name": "a"
+        },
+        "right": {
+         "op": "lit",
+         "type": "text",
+         "value": "archived"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "v0: combined rule, stranger",
+   "expr": {
+    "op": "or",
+    "args": [
+     {
+      "op": "has_role",
+      "roles": [
+       "manager"
+      ]
+     },
+     {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "o"
+      },
+      "right": {
+       "op": "current_user"
+      }
+     },
+     {
+      "op": "and",
+      "args": [
+       {
+        "op": "linked",
+        "via": "p",
+        "where": {
+         "op": "eq",
+         "left": {
+          "op": "field",
+          "name": "o"
+         },
+         "right": {
+          "op": "current_user"
+         }
+        }
+       },
+       {
+        "op": "ne",
+        "left": {
+         "op": "field",
+         "name": "a"
+        },
+        "right": {
+         "op": "lit",
+         "type": "text",
+         "value": "archived"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "s": null,
+     "n": "5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000003",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "number: trailing zeros do not matter",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "12.5"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "number: exact beyond double precision, eq",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "12345678901234567890.123456788"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12345678901234567890.123456789",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "number: exact beyond double precision, gt",
+   "expr": {
+    "op": "gt",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "12345678901234567890.123456788"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12345678901234567890.123456789",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "number: -0 equals 0",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "-0"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "0",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "number: order is numeric, not textual",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "10"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "9",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "number: negative order",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "n"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": "-1"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "-1.5",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: eq is case-sensitive",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "open order"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: eq ci",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "open order"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: ne ci on an empty field",
+   "expr": {
+    "op": "ne",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: ne ci same word",
+   "expr": {
+    "op": "ne",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "OPEN ORDER"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: in ci",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "a"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     },
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "OPEN ORDER"
+     }
+    ],
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: in without ci",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "a"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "OPEN ORDER"
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: ci with umlaut",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "zürich"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "ZÜRICH",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: ci does not equate ß and ss",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "STRASSE"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Straße",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: ci Greek final sigma, whole word",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "οδος"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "ΟΔΟΣ",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "order"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains is case-sensitive",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "ORDER"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: contains ci",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "ORDER"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains on an empty field",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: not contains on an empty field",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "contains",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains %, present",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "%"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "50%",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains %, absent",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "%"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "abc",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: contains _, absent",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "_"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "abc",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: contains _, present",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "_"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "a_b",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains backslash",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "\\"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "a\\b",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: contains backslash, absent",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "\\"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "ab",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: contains quote",
+   "expr": {
+    "op": "contains",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "'b"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "o'brien",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: starts_with",
+   "expr": {
+    "op": "starts_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "Open"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: starts_with is case-sensitive",
+   "expr": {
+    "op": "starts_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "open"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: starts_with ci",
+   "expr": {
+    "op": "starts_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "open"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: starts_with % is literal",
+   "expr": {
+    "op": "starts_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "%"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "abc",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: ends_with",
+   "expr": {
+    "op": "ends_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "order"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "text: ends_with miss",
+   "expr": {
+    "op": "ends_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "Open"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "text: ends_with ci umlaut",
+   "expr": {
+    "op": "ends_with",
+    "left": {
+     "op": "field",
+     "name": "a"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "ÜRICH"
+    },
+    "ci": true
+   },
+   "record": {
+    "fields": {
+     "a": "Zürich",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "choice: eq",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "c"
+    },
+    "right": {
+     "op": "lit",
+     "type": "choice",
+     "value": 2
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "choice: in miss",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "c"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 1
+     },
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 3
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "choice: ne on an empty field",
+   "expr": {
+    "op": "ne",
+    "left": {
+     "op": "field",
+     "name": "c"
+    },
+    "right": {
+     "op": "lit",
+     "type": "choice",
+     "value": 3
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": null,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: has_any hit",
+   "expr": {
+    "op": "has_any",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 3
+     },
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 4
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: has_any miss",
+   "expr": {
+    "op": "has_any",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 2
+     },
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 4
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "multi: has_any with an empty list",
+   "expr": {
+    "op": "has_any",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": []
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "multi: has_any on an empty field",
+   "expr": {
+    "op": "has_any",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 1
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": null,
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "multi: not has_any on an empty field",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "has_any",
+     "value": {
+      "op": "field",
+      "name": "mc"
+     },
+     "list": [
+      {
+       "op": "lit",
+       "type": "choice",
+       "value": 1
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": null,
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: has_all hit",
+   "expr": {
+    "op": "has_all",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 1
+     },
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 3
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: has_all miss",
+   "expr": {
+    "op": "has_all",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 1
+     },
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 2
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "multi: has_all with an empty list",
+   "expr": {
+    "op": "has_all",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": []
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: has_all with an empty list on an empty field",
+   "expr": {
+    "op": "has_all",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": []
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": null,
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: has_all on an empty field",
+   "expr": {
+    "op": "has_all",
+    "value": {
+     "op": "field",
+     "name": "mc"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "choice",
+      "value": 1
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": null,
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "multi: not has_all on an empty field",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "has_all",
+     "value": {
+      "op": "field",
+      "name": "mc"
+     },
+     "list": [
+      {
+       "op": "lit",
+       "type": "choice",
+       "value": 1
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": null,
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: is_empty",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "mc"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": null,
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "multi: is_empty with options",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "mc"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "link: is_empty",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "p"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": null
+    },
+    "linked": {
+     "p": null
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "link: eq id",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "p"
+    },
+    "right": {
+     "op": "lit",
+     "type": "link",
+     "value": 7
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "link: in miss",
+   "expr": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "p"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "link",
+      "value": 1
+     },
+     {
+      "op": "lit",
+      "type": "link",
+      "value": 2
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "any_linking: one child matches",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "open"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "any_linking: no child matches",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "missing"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "any_linking: no children",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "const",
+     "value": true
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "any_linking: not, no children",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "any_linking",
+     "table": "chd",
+     "via": "r",
+     "where": {
+      "op": "const",
+      "value": true
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "any_linking: not, a child matches",
+   "expr": {
+    "op": "not",
+    "arg": {
+     "op": "any_linking",
+     "table": "chd",
+     "via": "r",
+     "where": {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "s"
+      },
+      "right": {
+       "op": "lit",
+       "type": "text",
+       "value": "done"
+      }
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "any_linking: number condition",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "gt",
+     "left": {
+      "op": "field",
+      "name": "n"
+     },
+     "right": {
+      "op": "lit",
+      "type": "number",
+      "value": "4"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "any_linking: child with an empty field",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "is_empty",
+     "arg": {
+      "op": "field",
+      "name": "n"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "any_linking: every condition on the same child",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "and",
+     "args": [
+      {
+       "op": "eq",
+       "left": {
+        "op": "field",
+        "name": "s"
+       },
+       "right": {
+        "op": "lit",
+        "type": "text",
+        "value": "done"
+       }
+      },
+      {
+       "op": "gt",
+       "left": {
+        "op": "field",
+        "name": "n"
+       },
+       "right": {
+        "op": "lit",
+        "type": "number",
+        "value": "4"
+       }
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "any_linking: session inside",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "and",
+     "args": [
+      {
+       "op": "has_role",
+       "roles": [
+        "editor"
+       ]
+      },
+      {
+       "op": "eq",
+       "left": {
+        "op": "field",
+        "name": "s"
+       },
+       "right": {
+        "op": "lit",
+        "type": "text",
+        "value": "done"
+       }
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "any_linking: session inside, role missing",
+   "expr": {
+    "op": "any_linking",
+    "table": "chd",
+    "via": "r",
+    "where": {
+     "op": "and",
+     "args": [
+      {
+       "op": "has_role",
+       "roles": [
+        "admin"
+       ]
+      },
+      {
+       "op": "eq",
+       "left": {
+        "op": "field",
+        "name": "s"
+       },
+       "right": {
+        "op": "lit",
+        "type": "text",
+        "value": "done"
+       }
+      }
+     ]
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "date: start of week on a Friday",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_start",
+     "arg": {
+      "op": "today"
+     },
+     "unit": "week"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-16"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: start of week on a Sunday",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_start",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2026-11-22"
+     },
+     "unit": "week"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-16"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: start of week on a Monday",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_start",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2026-11-23"
+     },
+     "unit": "week"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-23"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: start of month",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_start",
+     "arg": {
+      "op": "today"
+     },
+     "unit": "month"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-01"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: start of quarter",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_start",
+     "arg": {
+      "op": "today"
+     },
+     "unit": "quarter"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-10-01"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: start of year",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_start",
+     "arg": {
+      "op": "today"
+     },
+     "unit": "year"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-01-01"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: add a month clamps to the end of February",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2026-01-31"
+     },
+     "n": 1,
+     "unit": "month"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-02-28"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: add a month in a leap year",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2024-01-31"
+     },
+     "n": 1,
+     "unit": "month"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2024-02-29"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: subtract a month clamps",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2026-03-31"
+     },
+     "n": -1,
+     "unit": "month"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-02-28"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: subtract a month across the year",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2026-01-15"
+     },
+     "n": -1,
+     "unit": "month"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2025-12-15"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: add a year to 29 February",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2024-02-29"
+     },
+     "n": 1,
+     "unit": "year"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2025-02-28"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: add a quarter clamps",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "lit",
+      "type": "date",
+      "value": "2026-11-30"
+     },
+     "n": 1,
+     "unit": "quarter"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2027-02-28"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: add a week to a field",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "field",
+      "name": "d"
+     },
+     "n": 1,
+     "unit": "week"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-27"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: add days across a month",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "field",
+      "name": "d"
+     },
+     "n": 11,
+     "unit": "day"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-12-01"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: this month, inside",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "ge",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_start",
+       "arg": {
+        "op": "today"
+       },
+       "unit": "month"
+      }
+     },
+     {
+      "op": "lt",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_add",
+       "arg": {
+        "op": "date_start",
+        "arg": {
+         "op": "today"
+        },
+        "unit": "month"
+       },
+       "n": 1,
+       "unit": "month"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: this month, first day of the next",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "ge",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_start",
+       "arg": {
+        "op": "today"
+       },
+       "unit": "month"
+      }
+     },
+     {
+      "op": "lt",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_add",
+       "arg": {
+        "op": "date_start",
+        "arg": {
+         "op": "today"
+        },
+        "unit": "month"
+       },
+       "n": 1,
+       "unit": "month"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-12-01",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "date: this month, last day",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "ge",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_start",
+       "arg": {
+        "op": "today"
+       },
+       "unit": "month"
+      }
+     },
+     {
+      "op": "lt",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_add",
+       "arg": {
+        "op": "date_start",
+        "arg": {
+         "op": "today"
+        },
+        "unit": "month"
+       },
+       "n": 1,
+       "unit": "month"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-30",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "date: this month, empty field",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "ge",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_start",
+       "arg": {
+        "op": "today"
+       },
+       "unit": "month"
+      }
+     },
+     {
+      "op": "lt",
+      "left": {
+       "op": "field",
+       "name": "d"
+      },
+      "right": {
+       "op": "date_add",
+       "arg": {
+        "op": "date_start",
+        "arg": {
+         "op": "today"
+        },
+        "unit": "month"
+       },
+       "n": 1,
+       "unit": "month"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": null,
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "date: function of an empty field is empty",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "field",
+      "name": "e"
+     },
+     "n": 1,
+     "unit": "day"
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-21"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "date: two empty results are equal",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_add",
+     "arg": {
+      "op": "field",
+      "name": "e"
+     },
+     "n": 1,
+     "unit": "day"
+    },
+    "right": {
+     "op": "field",
+     "name": "e"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "time: lt",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "t"
+    },
+    "right": {
+     "op": "lit",
+     "type": "time",
+     "value": "12:00:00"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "time: eq",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "t"
+    },
+    "right": {
+     "op": "lit",
+     "type": "time",
+     "value": "08:30:00"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "time: gt on an empty field",
+   "expr": {
+    "op": "gt",
+    "left": {
+     "op": "field",
+     "name": "t"
+    },
+    "right": {
+     "op": "lit",
+     "type": "time",
+     "value": "00:00:00"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": null,
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "datetime: after now",
+   "expr": {
+    "op": "gt",
+    "left": {
+     "op": "field",
+     "name": "ts"
+    },
+    "right": {
+     "op": "now",
+     "offset_minutes": 0
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: before now",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "field",
+     "name": "ts"
+    },
+    "right": {
+     "op": "now",
+     "offset_minutes": 0
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "datetime: now plus 15 hours",
+   "expr": {
+    "op": "gt",
+    "left": {
+     "op": "field",
+     "name": "ts"
+    },
+    "right": {
+     "op": "now",
+     "offset_minutes": 900
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "datetime: eq literal",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "ts"
+    },
+    "right": {
+     "op": "lit",
+     "type": "datetime",
+     "value": "2026-11-20T23:30:00Z"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date in Berlin is the next day",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-21"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date in UTC",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-20"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "UTC"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date in New York",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-20"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "America/New_York"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date in Auckland",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-21"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Pacific/Auckland"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date on the day summer time starts",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-03-29"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-03-29T00:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date in summer time",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-10-25"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-10-24T22:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date just after summer time ends",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-10-25"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-10-25T22:59:59Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: created today",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "today"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-19T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "datetime: date of an empty field",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "field",
+      "name": "ts"
+     }
+    },
+    "right": {
+     "op": "today"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": null,
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "datetime: date of now in Kolkata",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "now",
+      "offset_minutes": 0
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-21"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "Open order",
+     "s": null,
+     "n": "12.50",
+     "m": null,
+     "b": true,
+     "d": "2026-11-20",
+     "e": null,
+     "t": "08:30:00",
+     "ts": "2026-11-20T23:30:00Z",
+     "o": "00000000-0000-4000-8000-000000000001",
+     "c": 2,
+     "mc": [
+      1,
+      3
+     ],
+     "p": 7
+    },
+    "linked": {
+     "p": {
+      "fields": {
+       "s": "x",
+       "n": "1",
+       "o": "00000000-0000-4000-8000-000000000002",
+       "d": "2026-12-01"
+      }
+     }
+    },
+    "linking": {
+     "chd.r": [
+      {
+       "fields": {
+        "s": "open",
+        "n": "5"
+       }
+      },
+      {
+       "fields": {
+        "s": "done",
+        "n": null
+       }
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T23:30:00Z",
+    "tz": "Asia/Kolkata"
+   },
+   "expect": true
+  }
+ ]
+}

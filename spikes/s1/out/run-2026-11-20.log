@@ -1,0 +1,166 @@
+
+## setup
+setup done: database no50kyear_s1, roles no50kyear_owner / no50kyear_app, schema meta
+
+## probe
+PASS | app, no session context: sees no rows | 0 rows
+PASS | app, own workspace context: sees rows | 5 rows
+PASS | app, other workspace context: sees no rows | 0 rows
+PASS | set_config(..., true) does not leak to the next transaction | 0 rows
+PASS | app via readable view (security_invoker), no context: no rows | 0 rows
+PASS | app via readable view, own context: rows | 5 rows
+PASS | app cannot insert without context | error returned from database: new row violates row-level security policy for table "t_1" at line 2359
+PASS | app cannot disable RLS | error returned from database: must be owner of table t_1 at line 2931
+PASS | app cannot add a column | error returned from database: must be owner of table t_1 at line 2931
+PASS | app cannot drop a table | error returned from database: must be owner of table t_1 at line 2931
+PASS | app cannot create a table in a workspace schema | error returned from database: permission denied for schema ws_1 at line 2793
+PASS | app cannot create a table in public | error returned from database: permission denied for schema public at line 2793
+PASS | app cannot drop a policy | error returned from database: must be owner of relation t_1 at line 2931
+PASS | app cannot write the catalog | error returned from database: permission denied for table field at line 2793
+PASS | app cannot become the owner | error returned from database: permission denied to set role "no50kyear_owner" at line 6936
+PASS | ALTER TYPE of a column used by the generated search column is refused | error returned from database: cannot alter type of a column used by a generated column at line 15914
+PASS | DROP COLUMN of a column used by the generated search column is refused | error returned from database: cannot drop column f_2 of table ws_1.t_1 because other objects depend on it at line 1148
+PASS | CREATE INDEX CONCURRENTLY inside a transaction is refused | CREATE INDEX CONCURRENTLY probe_ix ON ws_1.t_1 (id): error returned from database: CREATE INDEX CONCURRENTLY cannot run inside a transaction block at line 3673: CREATE INDEX CONCURRENTLY cannot run inside a transaction block at line 3673
+PASS | PG 18: NOT NULL constraint can be added NOT VALID and validated later | 
+PASS | owner without BYPASSRLS: FORCE hides all rows | 0 rows
+PASS | owner without BYPASSRLS: pg_dump is refused | pg_dump: Fehler: Anfrage fehlgeschlagen: ERROR:  query would be affected by row-level security policy for table "t_1" TIP:  To disable the policy for the table's owner, use ALTER TABLE NO FORCE ROW LEVEL SECURITY. pg_dump: Detail: Anfrage war: COPY ws_1.t_1 (id, created_at, created_by, updated_at, updated_by, rev, f_2, f_3) TO stdout;
+PASS | owner with BYPASSRLS: sees all rows | 5 rows
+PASS | owner with BYPASSRLS: pg_dump works | 
+
+## atomic
+PASS | dry run (apply, then ROLLBACK) leaves catalog and schema unchanged | 16 DDL steps planned, 1 follow-up statements
+PASS | injected error before each DDL step: catalog and schema unchanged every time | 16 injection points
+PASS | backend terminated mid-transaction: catalog and schema unchanged | killed before step 8
+PASS | real DDL error at the end of the batch: catalog and schema unchanged | ALTER TABLE ws_2.t_4 ADD COLUMN f_99 text NOT NULL: error returned from database: column "f_99" of relation "t_4" contains null values at li
+PASS | change naming a field of another workspace is refused | field 4 not in workspace 3
+PASS | same batch without failure applies; catalog and physical columns agree | 16 steps, 0 mismatches, tx 10.8 ms, post 9.2 ms, post errors []
+PASS | structure_migration row written with statements and snapshots | 16 statements, status applied
+
+## gen-big
+gen-big: ws_4, 10000000 rows loaded in 362.5 s (4 parallel inserts, indexes in place), vacuum analyze 1.0 s, table 2049 MB, indexes 1599 MB
+
+## gen-many
+gen-many: 500 workspaces x 30 tables in 109.0 s (6 parallel); create table through the engine: p50 28.9 ms, p99 358.5 ms, max 1372.4 ms
+gen-many: sample workspace ws_5 filled with 1000 rows per table
+
+## stats
+pg_attribute size MB: 184
+pg_class size MB: 33
+database size MB: 4720
+pg_class rows: 105477
+meta.field: 120016
+meta.tbl: 15005
+schemas: 504
+pg_attribute rows: 858557
+
+## bench-catalog
+full catalog load: 503 workspaces, 15005 tables, 120016 fields in 153 ms (best of 3); RSS +61 MB
+lazy load of one workspace (2 queries): p50 0.63 ms, max 1.44 ms over 50 workspaces
+
+## bench-dump
+workspace many_0 (ws_5): 30 tables, 30000 rows
+  pg_dump -Fc --schema: 2.19 s, 0.3 MB
+  restore as new via pg_dump | rename | psql: 4.44 s, catalog copy + policy regeneration 39 ms, row counts equal: true (ws_505)
+  restore as new natively (engine + binary COPY): structure 0.28 s, data 0.83 s, row counts equal: true (ws_506)
+workspace big (ws_4): 2 tables, 10001000 rows
+  pg_dump -Fc --schema: 37.56 s, 354.9 MB
+  restore as new via pg_dump | rename | psql: 311.96 s, catalog copy + policy regeneration 451 ms, row counts equal: true (ws_507)
+  restore as new natively (engine + binary COPY): structure 0.41 s, data 415.87 s, row counts equal: true (ws_508)
+
+## history 12 months
+gen-history: 508 workspaces x 12 monthly partitions in 11.2 s
+pg_attribute size MB: 217
+pg_class size MB: 49
+database size MB: 11607
+pg_class rows: 131833
+meta.field: 120512
+meta.tbl: 15069
+schemas: 508
+pg_attribute rows: 1032861
+workspace many_0 (ws_5): 30 tables, 30000 rows
+  pg_dump -Fc --schema: 13.64 s, 0.4 MB
+  restore as new via pg_dump | rename | psql: 66.61 s, catalog copy + policy regeneration 197 ms, row counts equal: true (ws_509)
+  restore as new natively (engine + binary COPY): structure 0.53 s, data 0.63 s, row counts equal: true (ws_510)
+PASS | same batch without failure applies; catalog and physical columns agree | 16 steps, 0 mismatches, tx 15.5 ms, post 20.0 ms, post errors []
+PASS | structure_migration row written with statements and snapshots | 16 statements, status applied
+
+## history 60 months
+gen-history: 512 workspaces x 60 monthly partitions in 68.8 s
+pg_class rows: 230776
+pg_attribute rows: 1676696
+schemas: 512
+meta.tbl: 15131
+meta.field: 120998
+database size MB: 12337
+pg_class size MB: 98
+pg_attribute size MB: 343
+workspace many_0 (ws_5): 30 tables, 30000 rows
+  pg_dump -Fc --schema: 3.04 s, 0.4 MB
+  restore as new via pg_dump | rename | psql: 10.02 s, catalog copy + policy regeneration 104 ms, row counts equal: true (ws_513)
+  restore as new natively (engine + binary COPY): structure 0.29 s, data 0.71 s, row counts equal: true (ws_514)
+PASS | same batch without failure applies; catalog and physical columns agree | 16 steps, 0 mismatches, tx 16.0 ms, post 18.2 ms, post errors []
+PASS | structure_migration row written with statements and snapshots | 16 statements, status applied
+
+## bench-catalog
+full catalog load: 513 workspaces, 15193 tables, 121484 fields in 142 ms (best of 3); RSS +62 MB
+lazy load of one workspace (2 queries): p50 2.76 ms, max 113.08 ms over 50 workspaces
+
+## bench-ddl
+-> ADD COLUMN nullable
+-> ADD COLUMN with constant default
+-> ADD COLUMN NOT NULL with constant default
+-> required: SET NOT NULL directly
+-> required: CHECK NOT VALID, VALIDATE, SET NOT NULL
+-> index: CREATE INDEX CONCURRENTLY (numeric)
+-> unique: CREATE UNIQUE INDEX CONCURRENTLY + attach (text)
+-> unique on duplicate data: fails, invalid index removed
+-> link: ADD FOREIGN KEY directly
+-> link: ADD FOREIGN KEY NOT VALID
+-> link: VALIDATE CONSTRAINT
+-> link: CREATE INDEX CONCURRENTLY on the FK column
+-> ADD COLUMN behind a 4 s open transaction, no lock_timeout
+-> ADD COLUMN behind a 4 s open transaction, lock_timeout 500 ms + retry
+-> search: SET EXPRESSION on the generated tsvector (rewrite)
+-> type change text->numeric, expand (new column + sync trigger)
+-> backfill
+-> type change, contract (catalog swap, old column to trash)
+-> type change text->numeric directly: ALTER COLUMN TYPE (rewrite)
+-> trash column (rename, drop NOT NULL / default)
+-> purge column (DROP COLUMN)
+| Operation | Duration | Reads: n / p50 / p99 / max ms | Writes: n / p50 / p99 / max ms | Notes |
+|---|---|---|---|---|
+| baseline (no DDL), 5 s | 5.0 s | 1288 / 8.2 / 106.4 / 265 | 474 / 8.9 / 108.8 / 292 |  |
+| ADD COLUMN nullable | 52 ms | 19 / 13.9 / 51.8 / 52 | 8 / 12.5 / 48.6 / 49 | tx 52 ms, follow-up 0 ms, attempts 1 |
+| ADD COLUMN with constant default | 18 ms | 6 / 15.8 / 54.3 / 54 | 3 / 19.4 / 47.4 / 47 | tx 18 ms, follow-up 0 ms, attempts 1 |
+| ADD COLUMN NOT NULL with constant default | 14 ms | 8 / 11.4 / 23.5 / 23 | 3 / 9.8 / 18.7 / 19 | tx 14 ms, follow-up 0 ms, attempts 1 |
+| required: SET NOT NULL directly | 2.6 s | 8 / 2584.2 / 2586.0 / 2586 | 4 / 2594.4 / 2595.6 / 2596 | tx 2611 ms, follow-up 0 ms, attempts 1 |
+| required: CHECK NOT VALID, VALIDATE, SET NOT NULL | 1.0 s | 624 / 1.2 / 27.1 / 43 | 126 / 7.9 / 41.3 / 46 | tx 45 ms, follow-up 986 ms, attempts 1 |
+| index: CREATE INDEX CONCURRENTLY (numeric) | 11.4 s | 6769 / 0.8 / 34.8 / 179 | 1026 / 4.3 / 341.8 / 562 | tx 9 ms, follow-up 11412 ms, attempts 1 |
+| unique: CREATE UNIQUE INDEX CONCURRENTLY + attach (text) | 40.6 s | 41688 / 0.5 / 4.9 / 1276 | 3209 / 3.9 / 459.2 / 2097 | tx 9 ms, follow-up 40545 ms, attempts 1 |
+| unique on duplicate data: fails, invalid index removed | 1.3 s | 1394 / 0.8 / 1.6 / 14 | 52 / 24.3 / 319.5 / 319 | tx 36 ms, follow-up 1288 ms, attempts 1; follow-up failed: CREATE UNIQUE INDEX CONCURRENTLY uq_t_108_f_113 ON ws_4.t_108 (f_113): error returned from; invalid indexes left: 0; catalog unique_state: Some("failed") |
+| link: ADD FOREIGN KEY directly | 1.8 s | 2038 / 0.4 / 0.7 / 48 | 4 / 1756.5 / 1793.5 / 1793 | raw SQL |
+| link: ADD FOREIGN KEY NOT VALID | 11 ms | 16 / 0.5 / 5.7 / 6 | 2 / 13.2 / 13.2 / 13 | raw SQL |
+| link: VALIDATE CONSTRAINT | 2.7 s | 3005 / 0.4 / 0.7 / 214 | 8 / 891.1 / 1585.7 / 1586 | raw SQL |
+| link: CREATE INDEX CONCURRENTLY on the FK column | 9.5 s | 10698 / 0.4 / 1.1 / 155 | 96 / 47.9 / 1704.2 / 1704 | raw SQL |
+| ADD COLUMN behind a 4 s open transaction, no lock_timeout | 3.7 s | 8 / 3719.1 / 3719.5 / 3720 | 4 / 3713.0 / 3715.1 / 3715 | attempts 1 |
+| ADD COLUMN behind a 4 s open transaction, lock_timeout 500 ms + retry | 3.7 s | 1176 / 0.4 / 499.6 / 502 | 133 / 7.4 / 505.4 / 514 | attempts 6 |
+| search: SET EXPRESSION on the generated tsvector (rewrite) | 242.0 s | 235 / 0.5 / 241815.6 / 241816 | 32 / 8.4 / 241813.8 / 241814 | tx 242025 ms, follow-up 0 ms, attempts 1 |
+| type change text->numeric, expand (new column + sync trigger) | 9 ms | 8 / 6.0 / 6.1 / 6 | 3 / 12.5 / 13.3 / 13 | tx 9 ms, follow-up 0 ms, attempts 1 |
+| type change, migrate (backfill in 20 k-row batches) | 739.4 s | 401958 / 0.5 / 62.7 / 3343 | 11114 / 34.3 / 1086.6 / 5140 | 501 batches, slowest 20326 ms, mismatching rows afterwards: 0 |
+| type change, contract (catalog swap, old column to trash) | 1.6 s | 406 / 0.4 / 35.0 / 1145 | 39 / 17.6 / 1153.2 / 1153 | tx 1570 ms, follow-up 0 ms, attempts 1 |
+| type change text->numeric directly: ALTER COLUMN TYPE (rewrite) | 356.0 s | 538 / 0.5 / 1.7 / 355557 | 6 / 656.9 / 355872.8 / 355873 | tx 356035 ms, follow-up 0 ms, attempts 1 |
+| trash column (rename, drop NOT NULL / default) | 640 ms | 143 / 0.4 / 586.4 / 588 | 9 / 62.3 / 685.1 / 685 | tx 640 ms, follow-up 0 ms, attempts 1 |
+| purge column (DROP COLUMN) | 30 ms | 8 / 675.9 / 679.3 / 679 | 4 / 455.1 / 760.0 / 760 | tx 30 ms, follow-up 0 ms, attempts 1 |
+
+load: 532870 operations, 0 errors
+after the run: table 2109 MB, indexes 2231 MB
+
+## stats
+pg_attribute size MB: 345
+pg_class size MB: 98
+database size MB: 13051
+pg_class rows: 231457
+meta.field: 121488
+meta.tbl: 15193
+schemas: 516
+pg_attribute rows: 1681808

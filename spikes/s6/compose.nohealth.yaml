@@ -1,0 +1,8 @@
+# Test override: start the app without waiting for the database's health
+# status. For hosts where container health checks do not run (for example a
+# rootless podman store outside the default location). The app waits for the
+# database itself.
+services:
+  no50kyear:
+    depends_on: !override
+      - db

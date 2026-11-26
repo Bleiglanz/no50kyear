@@ -1,0 +1,4 @@
+vectors: 155 hand-written + 30000 random = 30155 cases; 11783 evaluate to true, 18372 to false
+nodes used: and 24744, any_linking 10110, const 3, contains 1855, current_user 5114, date_add 2070, date_of 1481, date_start 2058, ends_with 1821, eq 30746, field 59934, ge 1862, gt 1839, has_all 1606, has_any 1674, has_role 5422, in 10224, is_empty 6309, le 1865, linked 10219, lit 79184, lt 1923, ne 10860, not 15959, now 2156, or 24847, starts_with 1809, today 2796
+evaluator disagreements (Rust / JS / SQL x2): 0
+hand-written vectors with a wrong expectation: 0

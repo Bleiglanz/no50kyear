@@ -1,0 +1,24 @@
+56 routes registered without overlap
+ok   GET   /w/7/a/inventory/t/items/v/all  →  /w/{ws}/a/{app}/t/{table}/v/{view}
+ok   GET   /w/7/a/inventory/t/items/v/all?sort=-name&after=abc  →  /w/{ws}/a/{app}/t/{table}/v/{view}
+ok   GET   /w/7/a/inventory/t/items/v/all/rows?after=abc  →  /w/{ws}/a/{app}/t/{table}/v/{view}/rows
+ok   GET   /w/7/a/inventory/t/items/v/all/r/42  →  /w/{ws}/a/{app}/t/{table}/v/{view}/r/{record}
+ok   PATCH /w/7/a/inventory/t/items/records  →  /w/{ws}/a/{app}/t/{table}/records
+ok   GET   /w/7/a/inventory/t/items/r/42/f/name  →  /w/{ws}/a/{app}/t/{table}/r/{record}/f/{field}
+ok   PATCH /w/7/a/inventory/t/items/r/42  →  /w/{ws}/a/{app}/t/{table}/r/{record}
+ok   GET   /w/7/a/records/t/records/v/rows  →  /w/{ws}/a/{app}/t/{table}/v/{view}
+ok   GET   /w/7/a/a/t/t/v/v/r/1  →  /w/{ws}/a/{app}/t/{table}/v/{view}/r/{record}
+ok   GET   /w/7/a/inventory/t/fields/fields/fields  →  /w/{ws}/a/{app}/t/{table}/fields/{field}
+ok   GET   /w/7/settings/members  →  /w/{ws}/settings/{*rest}
+ok   GET   /w/7/files/99/invoice.pdf  →  /w/{ws}/files/{doc}/{name}
+ok   GET   /api/v1/workspace/7/modules/inventory/tables/items/records  →  /api/v1/workspace/{ws}/modules/{app}/tables/{table}/records
+ok   GET   /api/v1/workspace/7/modules/inventory/tables/items/records/42  →  /api/v1/workspace/{ws}/modules/{app}/tables/{table}/records/{record}
+ok   GET   /api/v1/workspace/7/modules/inventory/tables/items/records/changes  →  /api/v1/workspace/{ws}/modules/{app}/tables/{table}/records/changes
+ok   POST  /api/v1/workspace/7/modules/inventory/tables/items/records/upsert  →  /api/v1/workspace/{ws}/modules/{app}/tables/{table}/records/upsert
+ok   GET   /_nx/w/7/records/items  →  /_nx/w/{ws}/{*rest}
+ok   GET   /assets/3f9a/js/grid.js  →  /assets/{hash}/{*path}
+ok   GET   /p/abcdef  →  /p/{token}
+ok   GET   /w/7/a/inventory/t/items/v/all/  →  404 Not Found
+ok   GET   /W/7  →  404 Not Found
+ok   GET   /w/7/a/inventory/t/items/r/42/f  →  404 Not Found
+22 of 22 sample URLs resolve as intended

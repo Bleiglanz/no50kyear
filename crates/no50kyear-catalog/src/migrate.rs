@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Migrations of the `meta` schema. The SQL files are embedded; each is
+//! applied once, in its own transaction, as `no50kyear_owner`, and recorded with
+//! its checksum in `meta.schema_migration`.
+
+use sqlx::{Connection, Executor, PgConnection, PgPool, Row};
+use std::fmt;
+
+pub struct Migration {
+    pub version: i32,
+    pub name: &'static str,
+    pub sql: &'static str,
+}
+
+/// Every migration of this release, in order.
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "meta_v1",
+        sql: include_str!("../../../migrations/0001_meta_v1.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "jobs",
+        sql: include_str!("../../../migrations/0002_jobs.sql"),
+    },
+    Migration {
+        version: 3,
+        name: "history",
+        sql: include_str!("../../../migrations/0003_history.sql"),
+    },
+    Migration {
+        version: 4,
+        name: "history_ignore",
+        sql: include_str!("../../../migrations/0004_history_ignore.sql"),
+    },
+    Migration {
+        version: 5,
+        name: "definitions",
+        sql: include_str!("../../../migrations/0005_definitions.sql"),
+    },
+    Migration {
+        version: 6,
+        name: "document_thumbnail",
+        sql: include_str!("../../../migrations/0006_document_thumbnail.sql"),
+    },
+    Migration {
+        version: 7,
+        name: "search_text",
+        sql: include_str!("../../../migrations/0007_search_text.sql"),
+    },
+    Migration {
+        version: 8,
+        name: "import_rows",
+        sql: include_str!("../../../migrations/0008_import_rows.sql"),
+    },
+    Migration {
+        version: 9,
+        name: "column_constraints",
+        sql: include_str!("../../../migrations/0009_column_constraints.sql"),
+    },
+    Migration {
+        version: 10,
+        name: "linking_count",
+        sql: include_str!("../../../migrations/0010_linking_count.sql"),
+    },
+    Migration {
+        version: 11,
+        name: "record_events",
+        sql: include_str!("../../../migrations/0011_record_events.sql"),
+    },
+    Migration {
+        version: 12,
+        name: "card_position",
+        sql: include_str!("../../../migrations/0012_card_position.sql"),
+    },
+    Migration {
+        version: 13,
+        name: "location",
+        sql: include_str!("../../../migrations/0013_location.sql"),
+    },
+    Migration {
+        version: 14,
+        name: "print_layout",
+        sql: include_str!("../../../migrations/0014_print_layout.sql"),
+    },
+];
+
+/// Serialises migration runs of processes that start together.
+const LOCK: i64 = 0x6e6f35306b5f6d67; // "no50k_mg"
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    /// Versions recorded in the database.
+    pub applied: Vec<i32>,
+    /// Versions this release has and the database lacks.
+    pub pending: Vec<i32>,
+}
+
+impl Status {
+    pub fn up_to_date(&self) -> bool {
+        self.pending.is_empty()
+    }
+}
+
+#[derive(Debug)]
+pub enum MigrateError {
+    /// The database was migrated by a newer release.
+    Newer {
+        database: i32,
+        known: i32,
+    },
+    /// An applied migration is not the one this release contains.
+    Changed {
+        version: i32,
+    },
+    /// The database skipped a version this release has.
+    Gap {
+        missing: i32,
+        applied: i32,
+    },
+    Failed {
+        version: i32,
+        name: &'static str,
+        source: sqlx::Error,
+    },
+    Database(sqlx::Error),
+}
+
+impl fmt::Display for MigrateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MigrateError::Newer { database, known } => write!(
+                f,
+                "the database is at migration {database}, this release knows only up to {known}; use the newer release"
+            ),
+            MigrateError::Changed { version } => write!(
+                f,
+                "migration {version} in the database differs from the one in this release (checksum mismatch)"
+            ),
+            MigrateError::Gap { missing, applied } => {
+                write!(
+                    f,
+                    "migration {missing} is missing in the database although {applied} is applied"
+                )
+            }
+            MigrateError::Failed {
+                version,
+                name,
+                source,
+            } => write!(f, "migration {version} ({name}) failed: {source}"),
+            MigrateError::Database(e) => write!(f, "database error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for MigrateError {}
+
+impl From<sqlx::Error> for MigrateError {
+    fn from(e: sqlx::Error) -> Self {
+        MigrateError::Database(e)
+    }
+}
+
+/// Compares the database with a set of migrations. Works for every role that
+/// may read `meta.schema_migration`, and on a database without the schema.
+pub async fn status(conn: &mut PgConnection, set: &[Migration]) -> Result<Status, MigrateError> {
+    let known = set.last().map_or(0, |m| m.version);
+    let exists: bool =
+        sqlx::query_scalar("SELECT to_regclass('meta.schema_migration') IS NOT NULL")
+            .fetch_one(&mut *conn)
+            .await?;
+    let mut applied = Vec::new();
+    if exists {
+        // The checksum is compared in the database, which also computed it.
+        let rows = sqlx::query(
+            "SELECT m.version, m.checksum = sha256(convert_to(k.sql, 'UTF8')) AS same \
+             FROM meta.schema_migration m LEFT JOIN unnest($1::int4[], $2::text[]) AS k(version, sql) USING (version) \
+             ORDER BY m.version",
+        )
+        .bind(set.iter().map(|m| m.version).collect::<Vec<_>>())
+        .bind(set.iter().map(|m| m.sql.to_string()).collect::<Vec<_>>())
+        .fetch_all(&mut *conn)
+        .await?;
+        for row in rows {
+            let version: i32 = row.get("version");
+            match row.get::<Option<bool>, _>("same") {
+                None => {
+                    return Err(MigrateError::Newer {
+                        database: version,
+                        known,
+                    });
+                }
+                Some(false) => return Err(MigrateError::Changed { version }),
+                Some(true) => applied.push(version),
+            }
+        }
+    }
+    let last = applied.last().copied().unwrap_or(0);
+    let pending: Vec<i32> = set
+        .iter()
+        .map(|m| m.version)
+        .filter(|v| !applied.contains(v))
+        .collect();
+    if let Some(missing) = pending.iter().find(|v| **v < last) {
+        return Err(MigrateError::Gap {
+            missing: *missing,
+            applied: last,
+        });
+    }
+    Ok(Status { applied, pending })
+}
+
+/// Applies what is pending and returns the versions it applied. Safe to call
+/// from several processes at once: one applies, the others find nothing to do.
+pub async fn run(owner: &PgPool, set: &[Migration]) -> Result<Vec<i32>, MigrateError> {
+    let mut conn = owner.acquire().await?;
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(LOCK)
+        .execute(&mut *conn)
+        .await?;
+    let result = apply(&mut conn, set).await;
+    // Also after a failure, so that the connection goes back to the pool clean.
+    let unlocked = sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(LOCK)
+        .execute(&mut *conn)
+        .await;
+    let done = result?;
+    unlocked?;
+    Ok(done)
+}
+
+async fn apply(conn: &mut PgConnection, set: &[Migration]) -> Result<Vec<i32>, MigrateError> {
+    let pending = status(conn, set).await?.pending;
+    let mut done = Vec::new();
+    for m in set.iter().filter(|m| pending.contains(&m.version)) {
+        let failed = |source| MigrateError::Failed {
+            version: m.version,
+            name: m.name,
+            source,
+        };
+        let mut tx = conn.begin().await?;
+        tx.execute(sqlx::raw_sql(sqlx::AssertSqlSafe(m.sql)))
+            .await
+            .map_err(failed)?;
+        sqlx::query(
+            "INSERT INTO meta.schema_migration (version, name, checksum) VALUES ($1, $2, sha256(convert_to($3, 'UTF8')))",
+        )
+        .bind(m.version)
+        .bind(m.name)
+        .bind(m.sql)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        tx.commit().await.map_err(failed)?;
+        tracing::info!(version = m.version, name = m.name, "migration applied");
+        done.push(m.version);
+    }
+    Ok(done)
+}

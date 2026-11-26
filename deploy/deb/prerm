@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Before the package goes: the service stops. An upgrade stops it too;
+# the new version is started by whoever upgrades, after `no50kyear migrate`
+# (the unit runs it before the server).
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl stop no50kyear.service || true
+fi

@@ -1,0 +1,2596 @@
+[
+ {
+  "name": "eq text match",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "a"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "open"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "eq text mismatch",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "a"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "done"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "eq is case sensitive",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "a"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "Open"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "eq empty field vs literal is false",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "s"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "x"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "ne empty field vs literal is true",
+  "expr": {
+   "op": "ne",
+   "left": {
+    "op": "field",
+    "name": "s"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "x"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "not eq empty field vs literal is true",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "eq two empty fields is true",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "m"
+   },
+   "right": {
+    "op": "field",
+    "name": "m"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "eq field vs field, one empty",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "n"
+   },
+   "right": {
+    "op": "field",
+    "name": "m"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "ne field vs field, one empty",
+  "expr": {
+   "op": "ne",
+   "left": {
+    "op": "field",
+    "name": "n"
+   },
+   "right": {
+    "op": "field",
+    "name": "m"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "lt number",
+  "expr": {
+   "op": "lt",
+   "left": {
+    "op": "field",
+    "name": "n"
+   },
+   "right": {
+    "op": "lit",
+    "type": "number",
+    "value": 6
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "lt number equal is false",
+  "expr": {
+   "op": "lt",
+   "left": {
+    "op": "field",
+    "name": "n"
+   },
+   "right": {
+    "op": "lit",
+    "type": "number",
+    "value": 5
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "le number equal",
+  "expr": {
+   "op": "le",
+   "left": {
+    "op": "field",
+    "name": "n"
+   },
+   "right": {
+    "op": "lit",
+    "type": "number",
+    "value": 5
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "gt with empty field is false",
+  "expr": {
+   "op": "gt",
+   "left": {
+    "op": "field",
+    "name": "m"
+   },
+   "right": {
+    "op": "lit",
+    "type": "number",
+    "value": 0
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "not gt with empty field is true",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "gt",
+    "left": {
+     "op": "field",
+     "name": "m"
+    },
+    "right": {
+     "op": "lit",
+     "type": "number",
+     "value": 0
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "le with empty field is false",
+  "expr": {
+   "op": "le",
+   "left": {
+    "op": "field",
+    "name": "m"
+   },
+   "right": {
+    "op": "lit",
+    "type": "number",
+    "value": 0
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "number 5 equals 5.0",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "n"
+   },
+   "right": {
+    "op": "lit",
+    "type": "number",
+    "value": 5.0
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "in list hit",
+  "expr": {
+   "op": "in",
+   "value": {
+    "op": "field",
+    "name": "a"
+   },
+   "list": [
+    {
+     "op": "lit",
+     "type": "text",
+     "value": "done"
+    },
+    {
+     "op": "lit",
+     "type": "text",
+     "value": "open"
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "in list miss",
+  "expr": {
+   "op": "in",
+   "value": {
+    "op": "field",
+    "name": "a"
+   },
+   "list": [
+    {
+     "op": "lit",
+     "type": "text",
+     "value": "done"
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "in with empty value is false",
+  "expr": {
+   "op": "in",
+   "value": {
+    "op": "field",
+    "name": "s"
+   },
+   "list": [
+    {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "not in with empty value is true",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "in",
+    "value": {
+     "op": "field",
+     "name": "s"
+    },
+    "list": [
+     {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    ]
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "in empty list is false",
+  "expr": {
+   "op": "in",
+   "value": {
+    "op": "field",
+    "name": "a"
+   },
+   "list": []
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "is_empty on empty",
+  "expr": {
+   "op": "is_empty",
+   "arg": {
+    "op": "field",
+    "name": "s"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "is_empty on filled",
+  "expr": {
+   "op": "is_empty",
+   "arg": {
+    "op": "field",
+    "name": "a"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "not is_empty",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "s"
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "bool field equals true",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "b"
+   },
+   "right": {
+    "op": "lit",
+    "type": "bool",
+    "value": true
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "owner is current user",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "o"
+   },
+   "right": {
+    "op": "current_user"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "owner is not current user",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "o"
+   },
+   "right": {
+    "op": "current_user"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000002",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "has one of the roles",
+  "expr": {
+   "op": "has_role",
+   "roles": [
+    "admin",
+    "editor"
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "has none of the roles",
+  "expr": {
+   "op": "has_role",
+   "roles": [
+    "admin"
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "not has role",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "has_role",
+    "roles": [
+     "admin"
+    ]
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "date equals today",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "d"
+   },
+   "right": {
+    "op": "today",
+    "offset_days": 0
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "date before today + 1",
+  "expr": {
+   "op": "lt",
+   "left": {
+    "op": "field",
+    "name": "d"
+   },
+   "right": {
+    "op": "today",
+    "offset_days": 1
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "date not after today - 1",
+  "expr": {
+   "op": "le",
+   "left": {
+    "op": "field",
+    "name": "d"
+   },
+   "right": {
+    "op": "today",
+    "offset_days": -1
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "today + 11 crosses the month",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "today",
+    "offset_days": 11
+   },
+   "right": {
+    "op": "lit",
+    "type": "date",
+    "value": "2026-12-01"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "today + 42 crosses the year",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "today",
+    "offset_days": 42
+   },
+   "right": {
+    "op": "lit",
+    "type": "date",
+    "value": "2027-01-01"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "leap day arithmetic",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "today",
+    "offset_days": 1
+   },
+   "right": {
+    "op": "lit",
+    "type": "date",
+    "value": "2028-02-29"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2028-02-28"
+  },
+  "expect": true
+ },
+ {
+  "name": "empty date compared with today is false",
+  "expr": {
+   "op": "ge",
+   "left": {
+    "op": "field",
+    "name": "e"
+   },
+   "right": {
+    "op": "today",
+    "offset_days": 0
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "linked: target satisfies",
+  "expr": {
+   "op": "linked",
+   "via": "p",
+   "where": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "linked: target does not satisfy",
+  "expr": {
+   "op": "linked",
+   "via": "p",
+   "where": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "y"
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "linked: empty link is false",
+  "expr": {
+   "op": "linked",
+   "via": "p",
+   "where": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "s"
+    },
+    "right": {
+     "op": "lit",
+     "type": "text",
+     "value": "x"
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": null
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "not linked: empty link is true",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "linked",
+    "via": "p",
+    "where": {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "s"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "x"
+     }
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": null
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "linked: target owner is current user",
+  "expr": {
+   "op": "linked",
+   "via": "p",
+   "where": {
+    "op": "eq",
+    "left": {
+     "op": "field",
+     "name": "o"
+    },
+    "right": {
+     "op": "current_user"
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000002",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "linked with always-true condition means link is set",
+  "expr": {
+   "op": "linked",
+   "via": "p",
+   "where": {
+    "op": "const",
+    "value": true
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "and short",
+  "expr": {
+   "op": "and",
+   "args": [
+    {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "a"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "open"
+     }
+    },
+    {
+     "op": "gt",
+     "left": {
+      "op": "field",
+      "name": "n"
+     },
+     "right": {
+      "op": "lit",
+      "type": "number",
+      "value": 1
+     }
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "and with one false",
+  "expr": {
+   "op": "and",
+   "args": [
+    {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "a"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "open"
+     }
+    },
+    {
+     "op": "gt",
+     "left": {
+      "op": "field",
+      "name": "n"
+     },
+     "right": {
+      "op": "lit",
+      "type": "number",
+      "value": 9
+     }
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "or with one true",
+  "expr": {
+   "op": "or",
+   "args": [
+    {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "a"
+     },
+     "right": {
+      "op": "lit",
+      "type": "text",
+      "value": "zzz"
+     }
+    },
+    {
+     "op": "has_role",
+     "roles": [
+      "editor"
+     ]
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "empty and is true",
+  "expr": {
+   "op": "and",
+   "args": []
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "empty or is false",
+  "expr": {
+   "op": "or",
+   "args": []
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "de morgan with empties",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "or",
+    "args": [
+     {
+      "op": "eq",
+      "left": {
+       "op": "field",
+       "name": "s"
+      },
+      "right": {
+       "op": "lit",
+       "type": "text",
+       "value": "x"
+      }
+     },
+     {
+      "op": "gt",
+      "left": {
+       "op": "field",
+       "name": "m"
+      },
+      "right": {
+       "op": "lit",
+       "type": "number",
+       "value": 0
+      }
+     }
+    ]
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "double negation",
+  "expr": {
+   "op": "not",
+   "arg": {
+    "op": "not",
+    "arg": {
+     "op": "gt",
+     "left": {
+      "op": "field",
+      "name": "m"
+     },
+     "right": {
+      "op": "lit",
+      "type": "number",
+      "value": 0
+     }
+    }
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ },
+ {
+  "name": "text with quote",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "a"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "o'brien"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "o'brien",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "text that looks like SQL",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "a"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "x'); DROP TABLE rec;--"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "x'); DROP TABLE rec;--",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "text with backslash",
+  "expr": {
+   "op": "eq",
+   "left": {
+    "op": "field",
+    "name": "a"
+   },
+   "right": {
+    "op": "lit",
+    "type": "text",
+    "value": "a\\b"
+   }
+  },
+  "record": {
+   "fields": {
+    "a": "a\\b",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "combined rule",
+  "expr": {
+   "op": "or",
+   "args": [
+    {
+     "op": "has_role",
+     "roles": [
+      "manager"
+     ]
+    },
+    {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "o"
+     },
+     "right": {
+      "op": "current_user"
+     }
+    },
+    {
+     "op": "and",
+     "args": [
+      {
+       "op": "linked",
+       "via": "p",
+       "where": {
+        "op": "eq",
+        "left": {
+         "op": "field",
+         "name": "o"
+        },
+        "right": {
+         "op": "current_user"
+        }
+       }
+      },
+      {
+       "op": "ne",
+       "left": {
+        "op": "field",
+        "name": "a"
+       },
+       "right": {
+        "op": "lit",
+        "type": "text",
+        "value": "archived"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000001",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": true
+ },
+ {
+  "name": "combined rule, stranger",
+  "expr": {
+   "op": "or",
+   "args": [
+    {
+     "op": "has_role",
+     "roles": [
+      "manager"
+     ]
+    },
+    {
+     "op": "eq",
+     "left": {
+      "op": "field",
+      "name": "o"
+     },
+     "right": {
+      "op": "current_user"
+     }
+    },
+    {
+     "op": "and",
+     "args": [
+      {
+       "op": "linked",
+       "via": "p",
+       "where": {
+        "op": "eq",
+        "left": {
+         "op": "field",
+         "name": "o"
+        },
+        "right": {
+         "op": "current_user"
+        }
+       }
+      },
+      {
+       "op": "ne",
+       "left": {
+        "op": "field",
+        "name": "a"
+       },
+       "right": {
+        "op": "lit",
+        "type": "text",
+        "value": "archived"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "record": {
+   "fields": {
+    "a": "open",
+    "s": null,
+    "n": 5,
+    "m": null,
+    "b": true,
+    "d": "2026-11-20",
+    "e": null,
+    "o": "00000000-0000-4000-8000-000000000001"
+   },
+   "linked": {
+    "p": {
+     "fields": {
+      "s": "x",
+      "n": 1,
+      "o": "00000000-0000-4000-8000-000000000002",
+      "d": "2026-12-01"
+     }
+    }
+   }
+  },
+  "ctx": {
+   "user": "00000000-0000-4000-8000-000000000003",
+   "roles": [
+    "editor"
+   ],
+   "today": "2026-11-20"
+  },
+  "expect": false
+ }
+]

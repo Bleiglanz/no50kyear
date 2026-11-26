@@ -1,0 +1,127 @@
+# Changelog
+
+What changed for the people who use and run No50kyear. The decisions
+behind it are in `docs/PROGRESS.md`; what is built and what is not, in
+`parity.csv`.
+
+## 0.2.0 — 2026-11-26
+
+- **Live updates:** a page that shows a table follows what others change.
+  A changed row is replaced by itself, new records are announced above
+  the grid, and an open record form says when it is out of date. Operators
+  with a reverse proxy: see "Starting" in the operator guide (the stream
+  `/w/…/events` must not be buffered). Database migration 11.
+- **Boards (kanban):** a view can be a board — a column of cards for
+  every value of a choice, a person or a link. Cards are dragged between
+  columns (the record gets the column's value) and within one; each board
+  keeps its own order. Database migration 12.
+- **Calendars:** a view can be a calendar — every record on the days from
+  its start to its end (a date or date-time field), a month or a week at a
+  time, coloured by a choice. Entries are dragged to another day, and a
+  day offers a new record on it.
+- **Rich text:** a field type written in the record form with buttons for
+  headings, lists, quotations, links and emphasis. Whatever arrives — typed,
+  pasted, imported or through the REST API — is cleaned to that list when
+  it is saved; the grid shows the words, and the search finds them.
+- **Location:** a field type for an address, a point (latitude and
+  longitude), or both. With a tile source set by the operator
+  (`NO50KYEAR_MAP_TILES`), a map in the record form sets the point by a
+  click; without one nothing goes out to the internet. A view can ask
+  whether a location is set or empty. Database migration 13.
+- **The grid as a spreadsheet:** ranges are chosen with Shift and the
+  arrow keys, Shift and a click, or the mouse; they are copied and cut as
+  tab-separated text and pasted from any spreadsheet as one change (one
+  value into a range fills all of it). Ctrl+D fills down, Delete empties,
+  Ctrl+Z takes the last change back as long as nobody changed those
+  records since. A view can keep up to three columns in place while the
+  rest scrolls. A change of many cells is at most 1 000 cells.
+- **Print layouts and PDF:** an administrator designs how a record of a
+  table is printed — header, body and footer of texts with the record's
+  values, fields, pictures from a file field, lists of linked records that
+  go on over pages with their heading and totals, columns and page
+  numbers — with a preview beside it, and says which roles may print with
+  it. A record prints from its form (or is kept as a PDF in one of its
+  file fields); every record of a view prints as one PDF by a background
+  job. What is printed is what the person printing may read, in their
+  language. Database migration 14.
+- The sample “Inventory” has a board of purchase orders by state, a
+  calendar of their deliveries (a new field “Delivery on”), a purchase
+  order layout and a stock list of each storage location.
+- The form editor explains itself in a box at its top.
+
+### Upgrading from 0.1
+
+Stop, replace the program, `no50kyear migrate`, start (operator guide,
+"Upgrade"). Migrations 11 to 14 add and rewrite nothing that is there:
+records, views, form layouts, rules and history stay as they were. A
+reverse proxy must not buffer the new stream `/w/…/events`. The program
+is about 40 MB larger: it makes PDFs itself, with the fonts it carries
+(Noto Sans and Libertinus Serif, SIL Open Font License).
+
+## 0.1.0 — 2026-11-24
+
+The first release: a workspace is built without code and used by several
+people, each with their rights.
+
+### Building
+
+- Organizations, workspaces and apps; tables with fields of seventeen
+  types (text, long text, number, yes / no, date, time, date and time,
+  choice, multiple choice, e-mail, phone, web address, user, link to a
+  record, list of linked records, file, several files).
+- Links between tables: to one record, lists, many to many; what happens
+  to linking records when a record is deleted is a setting of the link.
+- Changes of structure are planned, confirmed when they destroy
+  something, and logged. A field or table goes to the trash first. The
+  type of a field with values changes in the background.
+- A form layout per table: tabs, sections, columns.
+- Names of tables, fields and views in German and English.
+- The sample "Inventory" to install and look around in.
+
+### Working with records
+
+- A grid with editing in the cell, a form in a side panel, optimistic
+  locking, history per record and per workspace with putting back an
+  earlier value.
+- Views: saved, sorted by up to three keys (a choice by the order of
+  its options, a person by name, a link by the label of the linked
+  record), filtered with a filter builder, grouped, with a footer.
+- Search in a table and over the workspace: by words, and from three
+  characters on inside words.
+- One change for everything a view shows; deleting ticked records or
+  everything a view shows; a copy of a record with its lists.
+- Files and pictures with thumbnails, in a directory or (own build) an
+  S3 bucket.
+- Import of CSV, XLSX and JSON with mapping, a check that really runs,
+  and append / update / upsert; export of a view in the three formats.
+  Large imports and exports run in the background.
+
+### Rights
+
+- Roles Administrator, Editor, Viewer and custom roles of an
+  organization; rules per table for read, create, edit and delete with
+  conditions on the record; fields and apps limited to roles.
+- Enforced by PostgreSQL row-level security: the same in pages, exports,
+  file links and the API.
+- Invitations by link, or by mail with an SMTP server.
+
+### For other programs
+
+- A REST API for records with keys per workspace and an OpenAPI
+  description per key.
+- Readable views of every table in the database, and — where the
+  operator allows it — a read-only database login per workspace for
+  reporting tools.
+
+### Running it
+
+- One program and PostgreSQL 18. `init`, `doctor`, `migrate`, `serve`,
+  `worker`, `backup`, `restore`, `admin`.
+- A container image and compose file; units for systemd and launchd.
+- Backup of a workspace into one archive, nightly and before a
+  migration; restore as a new workspace or in the place of one.
+
+### Known limits
+
+See "Not in 0.1" in the guides (`docs/guide/`). The released binaries
+are not signed; their checksums are published with them.

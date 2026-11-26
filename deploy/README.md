@@ -1,0 +1,75 @@
+# Running No50kyear
+
+What is here was built and tested in package 1.11. What is not here yet
+(an interactive installer, packages for Debian, a Windows service) is
+listed in `docs/PROGRESS.md`.
+
+## In containers
+
+```
+cargo build --release --locked --target x86_64-unknown-linux-musl -p no50kyear-cli
+podman build -t no50kyear -f deploy/Containerfile .
+mkdir deploy/secrets
+head -c 18 /dev/urandom | base64 > deploy/secrets/pg_superuser
+echo 'a password of at least ten characters' > deploy/secrets/admin_password
+cd deploy && podman-compose up -d        # or: docker compose up -d
+```
+
+No50kyear is then at http://127.0.0.1:8080; sign in as `admin@example.org`
+with the password from `secrets/admin_password`. The image holds the
+static binary and nothing else; it runs `no50kyear serve --init`, which
+prepares the database on every start and then serves.
+
+`deploy/test.sh` does all of this with podman and checks the result.
+
+## Against a PostgreSQL 18 of your own
+
+No50kyear needs three roles, a database and two extensions. Either give it a
+superuser once (`NO50KYEAR_DB_SUPERUSER`, `NO50KYEAR_DB_SUPERUSER_PASSWORD`) and
+run `no50kyear init`, or let a database administrator run what
+`no50kyear init --print-sql` prints and then run `no50kyear init` without one.
+`no50kyear doctor` says whether the installation is as it should be.
+
+| Setting | Meaning |
+|---|---|
+| `NO50KYEAR_DB_HOST`, `NO50KYEAR_DB_PORT`, `NO50KYEAR_DB_NAME` | the server and the database (default port 5432, name `no50kyear`) |
+| `NO50KYEAR_DB_OWNER_PASSWORD`, `NO50KYEAR_DB_APP_PASSWORD`, `NO50KYEAR_DB_AUTH_PASSWORD` | passwords of the three roles; with a superuser and `NO50KYEAR_DATA_DIR` they are generated and kept there if not given |
+| `NO50KYEAR_DB_TLS` | `off`, `prefer` or `verify`; default `prefer` for a server on this machine, `verify` otherwise or when `NO50KYEAR_DB_CA_FILE` is set |
+| `NO50KYEAR_DB_CA_FILE` | the CA that signed the server's certificate; without it the certificate store of the operating system |
+| `NO50KYEAR_ADMIN_EMAIL`, `NO50KYEAR_ADMIN_PASSWORD` | the first administrator, created while there is no user |
+| `NO50KYEAR_DATA_DIR` | where No50kyear keeps files of its own |
+| `NO50KYEAR_PUBLIC_URL` | the address people reach the instance at (`https://data.example.org`); needed for links in mails |
+| `NO50KYEAR_SMTP_HOST`, `NO50KYEAR_SMTP_PORT`, `NO50KYEAR_SMTP_SECURITY` | mail server; security is `starttls` (port 587), `tls` (465) or `off` (25) |
+| `NO50KYEAR_SMTP_USER`, `NO50KYEAR_SMTP_PASSWORD` | login at the mail server, together or not at all |
+| `NO50KYEAR_SMTP_FROM` | the address mails come from; required with a mail server |
+| `NO50KYEAR_FILES_DIR` | directory for uploaded files |
+| `NO50KYEAR_FILES_MAX_MB` | largest file that is accepted |
+| `NO50KYEAR_BACKUP_DIR` | directory for the backups of workspaces |
+| `NO50KYEAR_BACKUP_KEEP` | newest backups of each workspace the nightly job keeps |
+| `NO50KYEAR_MAP_TILES` | address of a map tile with `{z}`, `{x}`, `{y}`; without it there is no map (location fields are typed) |
+| `NO50KYEAR_MAP_ATTRIBUTION` | text shown with the map, as the tile source asks |
+| `NO50KYEAR_S3_BUCKET`, `NO50KYEAR_S3_ENDPOINT`, `NO50KYEAR_S3_REGION` | a bucket of an S3-compatible service for uploaded files, instead of a directory — only in a binary built with `--features s3`; the released ones are not; the endpoint for everything that is not AWS |
+| `NO50KYEAR_S3_ACCESS_KEY`, `NO50KYEAR_S3_SECRET_KEY` | its credentials, both required with a bucket |
+| `NO50KYEAR_LISTEN` | address to listen on (default `127.0.0.1:8080`) |
+| `NO50KYEAR_TRUSTED_PROXIES` | addresses of reverse proxies whose `X-Forwarded-For` is believed |
+
+Every secret can be given as `NAME_FILE` with a path instead. The same
+settings can be written into a TOML file (`--config`, `NO50KYEAR_CONFIG`, or
+`/etc/no50kyear/no50kyear.toml`); `no50kyear doctor` prints what is in effect.
+
+## Making a release
+
+`deploy/release.sh` builds the static Linux binary for x86_64 and puts
+an archive, a Debian package (cargo-deb, `deploy/deb/`) and their
+checksums into `dist/`. The container image is built from the same
+binary by `deploy/test.sh`.
+
+## As a service
+
+`deploy/systemd/no50kyear.service` and `deploy/launchd/org.no50kyear.server.plist`
+are written and not yet tried on a clean machine.
+
+## Backup and restore
+
+`no50kyear backup <workspace> [--out FILE]` writes one workspace — structure, records, history and files — into one archive; without `--out` into `backups` in the data directory. `no50kyear restore FILE --organization <n> --as <address> [--name NAME]` makes a new workspace of an archive, in the name of an administrator of that organization. Both read the configuration the server uses and need the database and the file store it names. Backups of the whole instance (`pg_dump`, WAL archiving) are PostgreSQL's own business and work as for any database.
+

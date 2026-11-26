@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# No50kyear under systemd. Not yet run on a clean machine (docs/PROGRESS.md,
+# plan amendment 2); the installer flow around it is still open in ADR 5.
+#
+# Expects: the binary at /usr/bin/no50kyear, the configuration in
+# /etc/no50kyear/no50kyear.toml (readable by the group no50kyear only: it names
+# password files), a system user "no50kyear", PostgreSQL 18 reachable.
+
+[Unit]
+Description=No50kyear
+Documentation=https://github.com/Bleiglanz/no50kyear
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=no50kyear
+Group=no50kyear
+ExecStartPre=/usr/bin/no50kyear migrate
+ExecStart=/usr/bin/no50kyear serve
+# The server finishes running requests and jobs on SIGTERM.
+KillSignal=SIGTERM
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=5
+# /var/lib/no50kyear: generated role passwords, later the key file and local files.
+StateDirectory=no50kyear
+StateDirectoryMode=0700
+Environment=NO50KYEAR_DATA_DIR=/var/lib/no50kyear
+
+# Hardening: the service needs the network, its state directory and nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

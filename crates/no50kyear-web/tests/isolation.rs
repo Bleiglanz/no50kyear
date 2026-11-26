@@ -1,0 +1,1220 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The isolation suite: every route of the router, tried by people it is
+//! not for, and every page checked for its structure.
+//!
+//! The table [`ROUTES`] lists every route with every method it answers.
+//! A test compares it with `src/lib.rs`, so a route that is added without
+//! being added here fails the suite.
+//!
+//! The workspace (id 4, app `lab`, table `items` with one record) is made
+//! through the pages by Olga, its administrator. Carol administers a
+//! workspace of another organization; Erin is a member of workspace 4 with
+//! the role "none", which is no membership; nobody is no session at all.
+
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::*;
+use no50kyear_catalog::testing::scalar_text;
+
+/// Whom a route is for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum For {
+    /// Needs no session.
+    Everyone,
+    /// Any signed-in person, about themselves.
+    Self_,
+    /// Instance administrators.
+    Instance,
+    /// Administrators of organization 1.
+    Organization,
+    /// Members of workspace 4.
+    Workspace,
+}
+
+/// (pattern as in `src/lib.rs`, method, an address that exists, form body, for whom)
+const ROUTES: &[(&str, &str, &str, &str, For)] = &[
+    ("/healthz", "GET", "/healthz", "", For::Everyone),
+    (
+        "/assets/{hash}/{*path}",
+        "GET",
+        "/assets/0/css/base.css",
+        "",
+        For::Everyone,
+    ),
+    ("/login", "GET", "/login", "", For::Everyone),
+    (
+        "/login",
+        "POST",
+        "/login",
+        "email=x&password=y",
+        For::Everyone,
+    ),
+    ("/logout", "POST", "/logout", "", For::Everyone),
+    ("/", "GET", "/", "", For::Self_),
+    ("/account", "GET", "/account", "", For::Self_),
+    (
+        "/account",
+        "PATCH",
+        "/account",
+        "form=profile&display_name=X&locale=en&time_zone=UTC",
+        For::Self_,
+    ),
+    ("/admin", "GET", "/admin", "", For::Instance),
+    (
+        "/admin/organizations",
+        "POST",
+        "/admin/organizations",
+        "name=X",
+        For::Instance,
+    ),
+    (
+        "/admin/organizations/{org}",
+        "DELETE",
+        "/admin/organizations/1",
+        "",
+        For::Instance,
+    ),
+    (
+        "/invite/{token}",
+        "GET",
+        "/invite/no-such-token",
+        "",
+        For::Everyone,
+    ),
+    (
+        "/invite/{token}",
+        "POST",
+        "/invite/no-such-token",
+        "display_name=X&password=y",
+        For::Everyone,
+    ),
+    ("/o/{org}/roles", "GET", "/o/1/roles", "", For::Organization),
+    (
+        "/o/{org}/roles",
+        "POST",
+        "/o/1/roles",
+        "name=X",
+        For::Organization,
+    ),
+    (
+        "/o/{org}/roles/{role}",
+        "PATCH",
+        "/o/1/roles/1",
+        "name=X",
+        For::Organization,
+    ),
+    (
+        "/o/{org}/roles/{role}",
+        "DELETE",
+        "/o/1/roles/1",
+        "",
+        For::Organization,
+    ),
+    ("/w/{ws}/history", "GET", "/w/4/history", "", For::Workspace),
+    (
+        "/w/{ws}/search",
+        "GET",
+        "/w/4/search?q=secret",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/files",
+        "POST",
+        "/w/4/files?name=a.txt",
+        "text",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/files/{doc}/{name}",
+        "GET",
+        "/w/4/files/1/a.txt",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/o/{org}/samples/{sample}",
+        "POST",
+        "/o/1/samples/nothing",
+        "",
+        For::Organization,
+    ),
+    (
+        "/w/{ws}/settings/api-keys",
+        "GET",
+        "/w/4/settings/api-keys",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/api-keys",
+        "POST",
+        "/w/4/settings/api-keys",
+        "name=Sync&base_role=viewer",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/database",
+        "GET",
+        "/w/4/settings/database",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/database",
+        "POST",
+        "/w/4/settings/database",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/database",
+        "DELETE",
+        "/w/4/settings/database",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/api-keys/{key}",
+        "DELETE",
+        "/w/4/settings/api-keys/00000000-0000-7000-8000-00000000000a",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/members",
+        "GET",
+        "/w/4/settings/members",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/members",
+        "POST",
+        "/w/4/settings/members",
+        "email=x%40example.org&base_role=viewer",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/members/{user}",
+        "PATCH",
+        "/w/4/settings/members/00000000-0000-7000-8000-00000000000a",
+        "base_role=admin",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/members/{user}",
+        "DELETE",
+        "/w/4/settings/members/00000000-0000-7000-8000-00000000000a",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/invitations/{invitation}",
+        "DELETE",
+        "/w/4/settings/invitations/1",
+        "",
+        For::Workspace,
+    ),
+    ("/o/{org}", "GET", "/o/1", "", For::Organization),
+    ("/o/{org}", "PATCH", "/o/1", "name=X", For::Organization),
+    (
+        "/o/{org}/workspaces",
+        "POST",
+        "/o/1/workspaces",
+        "name=X&main_locale=en",
+        For::Organization,
+    ),
+    (
+        "/o/{org}/workspaces/{ws}",
+        "DELETE",
+        "/o/1/workspaces/4?confirmation=lab",
+        "",
+        For::Organization,
+    ),
+    (
+        "/o/{org}/workspaces/{ws}",
+        "PATCH",
+        "/o/1/workspaces/4",
+        "state=archived",
+        For::Organization,
+    ),
+    (
+        "/o/{org}/workspaces/{ws}/join",
+        "POST",
+        "/o/1/workspaces/4/join",
+        "",
+        For::Organization,
+    ),
+    ("/w/{ws}", "GET", "/w/4", "", For::Workspace),
+    (
+        "/w/{ws}/apps",
+        "POST",
+        "/w/4/apps",
+        "name=X",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings",
+        "GET",
+        "/w/4/settings",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings",
+        "PATCH",
+        "/w/4/settings",
+        "name=X&internal_name=lab&main_locale=en",
+        For::Workspace,
+    ),
+    ("/w/{ws}/a/{app}", "GET", "/w/4/a/lab", "", For::Workspace),
+    (
+        "/w/{ws}/a/{app}",
+        "PATCH",
+        "/w/4/a/lab",
+        "name=X&internal_name=lab",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}",
+        "DELETE",
+        "/w/4/a/lab",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/settings",
+        "GET",
+        "/w/4/a/lab/settings",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/tables",
+        "POST",
+        "/w/4/a/lab/tables",
+        "name=X",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}",
+        "GET",
+        "/w/4/a/lab/t/items",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}",
+        "PATCH",
+        "/w/4/a/lab/t/items",
+        "name=X&internal_name=items",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}",
+        "DELETE",
+        "/w/4/a/lab/t/items?confirm=1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields",
+        "GET",
+        "/w/4/a/lab/t/items/fields",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields",
+        "POST",
+        "/w/4/a/lab/t/items/fields",
+        "name=X&type=text",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields/{field}",
+        "GET",
+        "/w/4/a/lab/t/items/fields/name",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields/{field}",
+        "PATCH",
+        "/w/4/a/lab/t/items/fields/name",
+        "name=X&internal_name=name&type=text",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields/{field}",
+        "DELETE",
+        "/w/4/a/lab/t/items/fields/name?confirm=1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}",
+        "GET",
+        "/w/4/a/lab/t/items/v/all",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}",
+        "PUT",
+        "/w/4/a/lab/t/items/v/all",
+        "rev=1&name=Renamed&internal_name=all",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}",
+        "DELETE",
+        "/w/4/a/lab/t/items/v/all",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/forms/{form}",
+        "GET",
+        "/w/4/a/lab/t/items/forms/default",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/forms/{form}",
+        "PUT",
+        "/w/4/a/lab/t/items/forms/default",
+        "t.0.label=&t.0.s.0.columns=1&t.0.s.0.i.0.kind=field&t.0.s.0.i.0.field=name",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints",
+        "GET",
+        "/w/4/a/lab/t/items/prints",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints",
+        "POST",
+        "/w/4/a/lab/t/items/prints",
+        "name=Mine",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints/{print}",
+        "GET",
+        "/w/4/a/lab/t/items/prints/sheet",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints/{print}",
+        "PUT",
+        "/w/4/a/lab/t/items/prints/sheet",
+        "name=Sheet&internal_name=sheet&rev=1&p.paper=a4&b.body.0.kind=text&b.body.0.text=Hi",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints/{print}",
+        "DELETE",
+        "/w/4/a/lab/t/items/prints/sheet",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints/{print}/preview",
+        "GET",
+        "/w/4/a/lab/t/items/prints/sheet/preview?record=1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/prints/{print}/preview",
+        "POST",
+        "/w/4/a/lab/t/items/prints/sheet/preview",
+        "record=1&p.paper=a4&b.body.0.kind=fields&b.body.0.fields=name",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/print/{print}",
+        "GET",
+        "/w/4/a/lab/t/items/r/1/print/sheet",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/print/{print}",
+        "POST",
+        "/w/4/a/lab/t/items/r/1/print/sheet",
+        "field=name",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/print/{print}",
+        "POST",
+        "/w/4/a/lab/t/items/v/all/print/sheet",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/print/run/{job}",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/print/run/9003",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/rules",
+        "GET",
+        "/w/4/a/lab/t/items/rules",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/rules",
+        "PUT",
+        "/w/4/a/lab/t/items/rules",
+        "roles.read.viewer=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/import",
+        "GET",
+        "/w/4/a/lab/t/items/import",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/import",
+        "POST",
+        "/w/4/a/lab/t/items/import",
+        "doc=1&map.0=name&mode=append",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/import/run/{job}",
+        "GET",
+        "/w/4/a/lab/t/items/import/run/9001",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/bulk",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/bulk",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/bulk",
+        "POST",
+        "/w/4/a/lab/t/items/v/all/bulk",
+        "field=name&value=X",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/bulk",
+        "DELETE",
+        "/w/4/a/lab/t/items/v/all/bulk?count=1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/records",
+        "DELETE",
+        "/w/4/a/lab/t/items/records?id=1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/duplicate",
+        "POST",
+        "/w/4/a/lab/t/items/r/1/duplicate",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/export",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/export?format=csv",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/export",
+        "POST",
+        "/w/4/a/lab/t/items/v/all/export?format=csv",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/export/run/{job}",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/export/run/9002",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/views",
+        "POST",
+        "/w/4/a/lab/t/items/views",
+        "name=Mine&from=all",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/rows",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/rows",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/footer",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/filter",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/filter?field=name&test=eq&value=x",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/records",
+        "POST",
+        "/w/4/a/lab/t/items/records?view=all",
+        "_form=1&f.name=X",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/records",
+        "PATCH",
+        "/w/4/a/lab/t/items/records?view=all",
+        "{\"rows\":[{\"id\":1,\"rev\":1,\"set\":{\"name\":\"X\"}}]}",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/r/{record}",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/r/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}",
+        "GET",
+        "/w/4/a/lab/t/items/r/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}",
+        "PATCH",
+        "/w/4/a/lab/t/items/r/1",
+        "_form=1&rev=1&f.name=X",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}",
+        "DELETE",
+        "/w/4/a/lab/t/items/r/1?rev=1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/history",
+        "GET",
+        "/w/4/a/lab/t/items/r/1/history",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/history",
+        "POST",
+        "/w/4/a/lab/t/items/r/1/history",
+        "seq=1&field=name&rev=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/events",
+        "GET",
+        "/w/4/events?app=lab&table=items",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/board",
+        "GET",
+        "/w/4/a/lab/t/items/v/board/board",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/move",
+        "PATCH",
+        "/w/4/a/lab/t/items/v/board/move",
+        "record=1&rev=1&to=W251bGxd&after=",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/calendar",
+        "GET",
+        "/w/4/a/lab/t/items/v/calendar/calendar?at=2026-11-24",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/day",
+        "PATCH",
+        "/w/4/a/lab/t/items/v/calendar/day",
+        "record=1&rev=1&from=2026-11-24&to=2026-11-25",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/row/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/list/{field}",
+        "GET",
+        "/w/4/a/lab/t/items/r/1/list/parts",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/f/{field}",
+        "GET",
+        "/w/4/a/lab/t/items/r/1/f/name",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/pick/{field}",
+        "GET",
+        "/w/4/a/lab/t/items/pick/part_of",
+        "",
+        For::Workspace,
+    ),
+    ("/w/{ws}/jobs", "GET", "/w/4/jobs", "", For::Workspace),
+    (
+        "/w/{ws}/jobs/{job}",
+        "GET",
+        "/w/4/jobs/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/jobs/{job}",
+        "POST",
+        "/w/4/jobs/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/structure",
+        "GET",
+        "/w/4/structure",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/structure/followups",
+        "POST",
+        "/w/4/structure/followups",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/structure/{migration}",
+        "GET",
+        "/w/4/structure/1",
+        "",
+        For::Workspace,
+    ),
+];
+
+#[test]
+fn the_table_of_routes_is_the_router() {
+    let source = include_str!("../src/lib.rs");
+    // Every route of the router is in the table, and the table names no other.
+    let mut patterns: Vec<&str> = source
+        .match_indices(".route(")
+        .map(|(at, _)| {
+            let rest = &source[at..];
+            let start = rest.find('"').expect("a pattern") + 1;
+            &rest[start..start + rest[start..].find('"').unwrap()]
+        })
+        .collect();
+    patterns.sort();
+    let mut listed: Vec<&str> = ROUTES.iter().map(|r| r.0).collect();
+    listed.sort();
+    listed.dedup();
+    assert_eq!(listed, patterns);
+    // And every method: as many handlers in the router as rows here.
+    let handlers = ["get(", "post(", "patch(", "delete(", "put("]
+        .iter()
+        .map(|method| {
+            source
+                .match_indices(method)
+                .filter(|(at, _)| {
+                    // `get(` after a dot or an opening parenthesis is a handler; `target(` is not.
+                    source[..*at].ends_with(['.', ' ', '(', '\n'])
+                })
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        handlers,
+        ROUTES.len(),
+        "a route or a method was added without adding it to the suite"
+    );
+}
+
+/// Olga's browser (sending like htmx) with workspace 4, app `lab`, table
+/// `items`, field `name` and record 1; and Erin, who has the role "none" there.
+async fn world(site: &Site) -> Browser {
+    with_administrators(site).await;
+    no50kyear_auth::create_user(
+        site.t.db.auth(),
+        no50kyear_auth::NewUser {
+            email: "erin@example.org".into(),
+            display_name: "Erin".into(),
+            password: PASSWORD.into(),
+            locale: "en".into(),
+            time_zone: "UTC".into(),
+            instance_admin: false,
+        },
+    )
+    .await
+    .unwrap();
+    let mut olga = Browser::of(site, "olga").await.htmx(site, None).await;
+    olga.post(site, "/o/1/workspaces", "name=Lab&main_locale=en")
+        .await;
+    olga.post(site, "/w/4/apps", "name=Lab").await;
+    olga.post(site, "/w/4/a/lab/tables", "name=Items").await;
+    olga.post(site, "/w/4/a/lab/t/items/fields", "name=Name&type=text")
+        .await;
+    // A link of the table to itself, for the address that searches linked records.
+    olga.post(
+        site,
+        "/w/4/a/lab/t/items/fields",
+        "name=Part+of&type=link_one&target=items&reverse_name=Parts",
+    )
+    .await;
+    olga.post(site, "/w/4/a/lab/t/items/fields", "name=Due&type=date")
+        .await;
+    let made = olga
+        .post(
+            site,
+            "/w/4/a/lab/t/items/records?view=all",
+            "_form=1&f.name=Secret+bolt&f.due=2026-11-24",
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT);
+    // A second view that is a board, for the addresses of boards.
+    olga.post(site, "/w/4/a/lab/t/items/views", "from=all&name=Board")
+        .await;
+    let board = olga
+        .put(
+            site,
+            "/w/4/a/lab/t/items/v/board",
+            "name=Board&internal_name=board&rev=1&c.name.on=1&no_filter=1&board_by=part_of",
+        )
+        .await;
+    assert_eq!(board.status, StatusCode::NO_CONTENT, "{}", board.body);
+    // And one that is a calendar.
+    olga.post(site, "/w/4/a/lab/t/items/views", "from=all&name=Calendar")
+        .await;
+    let calendar = olga
+        .put(
+            site,
+            "/w/4/a/lab/t/items/v/calendar",
+            "name=Calendar&internal_name=calendar&rev=1&c.name.on=1&no_filter=1&calendar_start=due",
+        )
+        .await;
+    assert_eq!(calendar.status, StatusCode::NO_CONTENT, "{}", calendar.body);
+    // A file of the workspace: number 1.
+    let stored = olga
+        .clone()
+        .with("content-type", "application/octet-stream")
+        .send_raw(
+            site,
+            Method::POST,
+            "/w/4/files?name=a.txt",
+            Some("Secret bolt, the drawing"),
+            false,
+        )
+        .await;
+    assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.body);
+    // A print layout, for the addresses of printing.
+    let sheet = olga
+        .post(site, "/w/4/a/lab/t/items/prints", "name=Sheet")
+        .await;
+    assert_eq!(sheet.status, StatusCode::NO_CONTENT, "{}", sheet.body);
+    site.t
+.owner_sql(
+            "INSERT INTO meta.membership SELECT 4, id, 'none' FROM meta.usr WHERE email = 'erin@example.org'; \
+             INSERT INTO meta.job (workspace_id, kind, state, attempts, last_error, finished_at) \
+             VALUES (4, 'import.csv', 'dead', 5, 'Secret bolt could not be read', now()); \
+             INSERT INTO meta.job (id, workspace_id, kind, state, payload, created_by) OVERRIDING SYSTEM VALUE \
+             SELECT 9001, 4, 'records.import', 'queued', '{\"table\": \"items\"}', id FROM meta.usr WHERE email = 'olga@example.org'; \
+             INSERT INTO meta.job (id, workspace_id, kind, state, payload, created_by) OVERRIDING SYSTEM VALUE \
+             SELECT 9002, 4, 'records.export', 'queued', '{\"table\": \"items\", \"view\": \"all\"}', id FROM meta.usr WHERE email = 'olga@example.org'; \
+             INSERT INTO meta.job (id, workspace_id, kind, state, payload, created_by) OVERRIDING SYSTEM VALUE \
+             SELECT 9003, 4, 'records.print', 'queued', '{\"table\": \"items\", \"view\": \"all\", \"print\": \"sheet\"}', id FROM meta.usr WHERE email = 'olga@example.org'",
+        )
+        .await;
+    olga
+}
+
+/// Everything in the database that a refused request must not have changed.
+async fn fingerprint(site: &Site) -> String {
+    scalar_text(
+        &site.t,
+        "SELECT md5(concat_ws('|', \
+           (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM meta.organization o), \
+           (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.id) FROM meta.workspace w), \
+           (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.workspace_id, m.user_id) FROM meta.membership m), \
+           (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM meta.app a), \
+           (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM meta.tbl t), \
+           (SELECT jsonb_agg(to_jsonb(f) ORDER BY f.id) FROM meta.field f), \
+           (SELECT jsonb_agg(jsonb_build_object('n', u.display_name, 'l', u.locale, 'p', u.password_hash) ORDER BY u.id) FROM meta.usr u), \
+           (SELECT count(*) FROM meta.structure_migration), \
+           (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM ws_4_v.items r), \
+           (SELECT count(*) FROM ws_4.history), \
+           (SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM meta.document d), \
+           (SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'ws\\_%')))",
+    )
+    .await
+}
+
+fn method(name: &str) -> Method {
+    Method::from_bytes(name.as_bytes()).unwrap()
+}
+
+/// Sends one row of the table the way htmx or the grid script would.
+async fn send(browser: &mut Browser, site: &Site, route: &(&str, &str, &str, &str, For)) -> Answer {
+    let (_, name, path, body, _) = *route;
+    match (name, body.starts_with('{')) {
+        ("GET", _) => browser.get(site, path).await,
+        (_, true) => browser.json(site, method(name), path, body).await,
+        _ => browser.send(site, method(name), path, Some(body)).await,
+    }
+}
+
+#[tokio::test]
+async fn nobody_reaches_a_route_that_is_not_for_them() {
+    let site = site().await;
+    let mut olga = world(&site).await;
+
+    // The addresses of the table exist: the administrator of the workspace gets
+    // an answer to every read of the workspace that is not "not found".
+    for route in ROUTES
+        .iter()
+        .filter(|r| r.1 == "GET" && r.4 == For::Workspace && r.0 != EVENTS)
+    {
+        let answer = send(&mut olga, &site, route).await;
+        assert!(
+            matches!(answer.status, StatusCode::OK | StatusCode::SEE_OTHER),
+            "olga GET {}: {}",
+            route.2,
+            answer.status
+        );
+    }
+    let before = fingerprint(&site).await;
+
+    // Carol belongs to another organization; Erin's role in the workspace is "none".
+    for who in ["carol", "erin"] {
+        let mut plain = Browser::of(&site, who).await;
+        let mut browser = plain.htmx(&site, None).await;
+        for route in ROUTES {
+            let expected = match route.4 {
+                For::Everyone | For::Self_ => continue,
+                // They know the instance exists, and that they do not administer it.
+                For::Instance => StatusCode::FORBIDDEN,
+                For::Organization | For::Workspace => StatusCode::NOT_FOUND,
+            };
+            // Deleting an organization is refused as "not theirs" before "not an administrator".
+            let expected = if route.0 == "/admin/organizations/{org}" {
+                StatusCode::NOT_FOUND
+            } else {
+                expected
+            };
+            let answer = send(&mut browser, &site, route).await;
+            assert_eq!(answer.status, expected, "{who} {} {}", route.1, route.2);
+            // Nothing of the workspace is in what they get.
+            for secret in ["Secret bolt", "Items", "ws_4", "t_"] {
+                assert!(
+                    !answer.body.contains(secret),
+                    "{who} {} {}: {secret}",
+                    route.1,
+                    route.2
+                );
+            }
+            // The same as a whole page, for the reads.
+            if route.1 == "GET" {
+                let page = plain.get(&site, route.2).await;
+                assert_eq!(page.status, expected, "{who} GET {} as a page", route.2);
+                assert!(!page.body.contains("Secret bolt"), "{who} GET {}", route.2);
+            }
+        }
+    }
+    assert_eq!(
+        fingerprint(&site).await,
+        before,
+        "a refused request changed something"
+    );
+
+    // Nobody: no session. Reads lead to the login; writes are refused before anything is looked at.
+    let mut nobody = Browser::default();
+    let mut nobody_htmx = Browser::default().with("hx-request", "true");
+    for route in ROUTES.iter().filter(|r| r.4 != For::Everyone) {
+        if route.1 == "GET" {
+            let page = nobody.get(&site, route.2).await;
+            assert_eq!(page.status, StatusCode::SEE_OTHER, "nobody GET {}", route.2);
+            assert!(
+                page.header("location").starts_with("/login?next="),
+                "{}",
+                route.2
+            );
+            let part = nobody_htmx.get(&site, route.2).await;
+            assert_eq!(
+                part.status,
+                StatusCode::UNAUTHORIZED,
+                "nobody GET {} (htmx)",
+                route.2
+            );
+            assert_eq!(part.header("hx-redirect"), "/login");
+            assert!(!part.body.contains("Secret"));
+        } else {
+            let answer = send(&mut nobody_htmx, &site, route).await;
+            assert_eq!(
+                answer.status,
+                StatusCode::FORBIDDEN,
+                "nobody {} {}",
+                route.1,
+                route.2
+            );
+        }
+    }
+    // A signed-in person without the token of their session writes nothing either,
+    // whoever they are; and not with the token of somebody else.
+    let mut olga_plain = Browser::of(&site, "olga").await;
+    let foreign = Browser::of(&site, "carol")
+        .await
+        .get(&site, "/")
+        .await
+        .csrf_header();
+    let mut with_foreign = olga_plain.clone().with("x-csrf-token", &foreign);
+    for route in ROUTES.iter().filter(|r| r.1 != "GET" && r.0 != "/login") {
+        for browser in [&mut olga_plain, &mut with_foreign] {
+            let answer = send(browser, &site, route).await;
+            assert_eq!(
+                answer.status,
+                StatusCode::FORBIDDEN,
+                "no token: {} {}",
+                route.1,
+                route.2
+            );
+        }
+    }
+    assert_eq!(
+        fingerprint(&site).await,
+        before,
+        "a request without a token changed something"
+    );
+}
+
+// ---------------------------------------------------------------- the structure of pages
+
+/// The values of an attribute in a piece of HTML, in order.
+fn attributes<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+    let marker = format!(" {name}=\"");
+    html.match_indices(&marker)
+        .map(|(at, _)| {
+            let start = at + marker.len();
+            &html[start..start + html[start..].find('"').unwrap_or(0)]
+        })
+        .collect()
+}
+
+/// What every full page must be, whatever it shows.
+fn check_page(path: &str, html: &str) {
+    assert!(
+        html.starts_with("<!DOCTYPE html><html lang=\""),
+        "{path}: no doctype"
+    );
+    assert!(html.ends_with("</body></html>"), "{path}: cut off");
+    for (part, times) in [
+        ("<main id=\"nx-content\">", 1),
+        ("<aside id=\"nx-panel\"", 1),
+        ("<div id=\"nx-messages\"", 1),
+        ("<title>", 1),
+        ("<nav class=\"nx-main\"", 1),
+    ] {
+        assert_eq!(html.matches(part).count(), times, "{path}: {part}");
+    }
+    let title = html
+        .split("<title>")
+        .nth(1)
+        .and_then(|t| t.split("</title>").next())
+        .unwrap_or("");
+    assert!(!title.trim().is_empty(), "{path}: empty title");
+    assert!(html.matches("<h1").count() >= 1, "{path}: no heading");
+    // An id names one element.
+    let mut ids = attributes(html, "id");
+    let all = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), all, "{path}: an id is used twice");
+    // htmx sends the token of the session with every request of the page …
+    assert!(
+        html.contains("<body class=\"nx-shell\" hx-headers=\"{&quot;x-csrf-token&quot;:&quot;"),
+        "{path}"
+    );
+    // … and a form that also works without it carries the token itself.
+    for form in html.split("<form ").skip(1) {
+        let form = form.split("</form>").next().unwrap_or("");
+        let head = form.split('>').next().unwrap_or("");
+        if head.contains("method=\"post\"") {
+            assert!(
+                form.contains("name=\"_csrf\""),
+                "{path}: a POST form without the CSRF field: {head}"
+            );
+        }
+        // No form sends to another site.
+        for action in attributes(&format!(" {head}"), "action") {
+            assert!(
+                action.starts_with('/') && !action.starts_with("//"),
+                "{path}: {action}"
+            );
+        }
+    }
+    // Every link and every htmx address stays on this site.
+    for name in ["href", "hx-get", "hx-post", "hx-patch", "hx-delete", "src"] {
+        for address in attributes(html, name) {
+            assert!(
+                address.starts_with('/') && !address.starts_with("//"),
+                "{path}: {name}=\"{address}\""
+            );
+        }
+    }
+    // A message key that has no text would be shown as the key. (The kind of
+    // a job is a name of the same shape; the job list shows it as it is.)
+    let html = &html.replace(">structure.followups", ">");
+    for key in [
+        "form.",
+        "field.",
+        "error.",
+        "view.",
+        "record.",
+        "history.",
+        "structure.",
+        "table.",
+        "workspace.",
+    ] {
+        assert!(
+            !html.contains(&format!(">{key}")),
+            "{path}: an untranslated key starting with {key}"
+        );
+    }
+}
+
+/// A stream of events is no page, and reading it to its end would take as
+/// long as a stream lives. That a member gets it is in `tests/live.rs`.
+const EVENTS: &str = "/w/{ws}/events";
+
+#[tokio::test]
+async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
+    let site = site().await;
+    world(&site).await;
+    // Olga administers organization 1 and workspace 4; Root the instance.
+    let mut olga = Browser::of(&site, "olga").await;
+    let mut root = Browser::of(&site, "root").await;
+    let mut seen = 0;
+    for route in ROUTES
+        .iter()
+        .filter(|r| r.1 == "GET" && r.4 != For::Everyone && r.0 != EVENTS)
+    {
+        let browser = if route.4 == For::Instance {
+            &mut root
+        } else {
+            &mut olga
+        };
+        let page = browser.get(&site, route.2).await;
+        // Addresses that only lead on, or only make a part of a page.
+        if page.status == StatusCode::SEE_OTHER
+            || route.0.ends_with("/rows")
+            || route.0.ends_with("/f/{field}")
+            || route.0.ends_with("/pick/{field}")
+            || route.0.ends_with("/list/{field}")
+            || route.0.ends_with("/row/{record}")
+            || route.0.ends_with("/board")
+            || route.0.ends_with("/calendar")
+            || route.0.ends_with("/footer")
+            || route.0.contains("/files/")
+            || route.0.ends_with("/export")
+            || route.0.ends_with("/bulk")
+            || route.0.ends_with("/preview")
+            || route.0.ends_with("/print/{print}")
+        {
+            continue;
+        }
+        assert_eq!(page.status, StatusCode::OK, "{}", route.2);
+        check_page(route.2, &page.body);
+        seen += 1;
+    }
+    assert!(seen >= 14, "only {seen} pages were checked");
+    // The same pages in German: the language of the page, and no English left in the shell.
+    site.t
+        .owner_sql("UPDATE meta.usr SET locale = 'de' WHERE email = 'olga@example.org'")
+        .await;
+    let mut olga = Browser::of(&site, "olga").await;
+    for route in ROUTES
+        .iter()
+        .filter(|r| r.1 == "GET" && r.4 == For::Workspace && r.0 != EVENTS)
+    {
+        let page = olga.get(&site, route.2).await;
+        if page.status != StatusCode::OK
+            || route.0.ends_with("/rows")
+            || route.0.ends_with("/f/{field}")
+            || route.0.ends_with("/pick/{field}")
+            || route.0.ends_with("/list/{field}")
+            || route.0.ends_with("/row/{record}")
+            || route.0.ends_with("/board")
+            || route.0.ends_with("/calendar")
+            || route.0.ends_with("/footer")
+            || route.0.contains("/files/")
+            || route.0.ends_with("/export")
+            || route.0.ends_with("/bulk")
+            || route.0.ends_with("/preview")
+            || route.0.ends_with("/print/{print}")
+        {
+            continue;
+        }
+        check_page(route.2, &page.body);
+        assert!(
+            page.body.starts_with("<!DOCTYPE html><html lang=\"de\">"),
+            "{}",
+            route.2
+        );
+        for english in [
+            "Sign out",
+            "Workspace settings",
+            "Structure changes",
+            "Main navigation",
+        ] {
+            assert!(!page.body.contains(english), "{}: {english}", route.2);
+        }
+    }
+}

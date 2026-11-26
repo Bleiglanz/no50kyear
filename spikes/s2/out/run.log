@@ -1,0 +1,63 @@
+vectors: 55 hand-written + 20000 random = 20055 cases; 8164 evaluate to true, 11891 to false
+evaluator disagreements (Rust / JS / SQL x3): 0
+hand-written vectors with a wrong expectation: 0
+security: 41 passed, 0 failed
+
+### Without supporting indexes
+
+| Read rule | Rows visible | Page (first) | Page (middle) | count(*) | Grouped aggregate | No-match user: page | No-match user: count |
+|---|---|---|---|---|---|---|---|
+-> Without supporting indexes: no RLS (owner role, reference)
+| no RLS (owner role, reference) | 10000000 | 0.2 ms | 0.1 ms | 340 ms | 979 ms | – | – |
+-> Without supporting indexes: workspace check only
+| workspace check only | 10000000 | 0.2 ms | 0.2 ms | 421 ms | 2.3 s | – | – |
+-> Without supporting indexes: owner: created_by = me
+| owner: created_by = me | 1000 | 308 ms | 186 ms | 287 ms | 288 ms | 308 ms | 285 ms |
+-> Without supporting indexes: role list, user has the role
+| role list, user has the role | 10000000 | 0.3 ms | 0.3 ms | 424 ms | 2.4 s | – | – |
+-> Without supporting indexes: role list, user lacks the role
+| role list, user lacks the role | 0 | 1.7 s | 835 ms | 305 ms | 150 ms | – | – |
+-> Without supporting indexes: field value: status in (open, review)
+| field value: status in (open, review) | 4000000 | 0.2 ms | 0.2 ms | 451 ms | 1.1 s | – | – |
+-> Without supporting indexes: relation: project owner = me, EXISTS
+| relation: project owner = me, EXISTS | 1000 | 141 ms | 152 ms | 981 ms | 1.0 s | 2.3 s | 577 ms |
+-> Without supporting indexes: relation, IN (subquery)
+| relation, IN (subquery) | 1000 | 124 ms | 134 ms | 487 ms | 497 ms | 2.1 s | 295 ms |
+-> Without supporting indexes: relation, = ANY (ARRAY(subquery))
+| relation, = ANY (ARRAY(subquery)) | 1000 | 573 ms | 240 ms | 539 ms | 541 ms | 386 ms | 357 ms |
+-> Without supporting indexes: combination, EXISTS
+| combination, EXISTS | 2000 | 80 ms | 85 ms | 1.0 s | 1.1 s | 2.4 s | 646 ms |
+-> Without supporting indexes: combination, ARRAY
+| combination, ARRAY | 2000 | 75 ms | 78 ms | 597 ms | 600 ms | 2.4 s | 422 ms |
+-> Without supporting indexes: combination, ARRAY + condition repeated in the query
+| combination, ARRAY + condition repeated in the query | 2000 | 663 ms | 154 ms | 638 ms | 667 ms | 449 ms | 424 ms |
+indexes built in 37 s
+
+### With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner)
+
+| Read rule | Rows visible | Page (first) | Page (middle) | count(*) | Grouped aggregate | No-match user: page | No-match user: count |
+|---|---|---|---|---|---|---|---|
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): no RLS (owner role, reference)
+| no RLS (owner role, reference) | 10000000 | 0.2 ms | 0.1 ms | 324 ms | 965 ms | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): workspace check only
+| workspace check only | 10000000 | 0.2 ms | 0.2 ms | 416 ms | 2.3 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): owner: created_by = me
+| owner: created_by = me | 1000 | 1.0 ms | 0.5 ms | 0.2 ms | 0.9 ms | 0.1 ms | 0.1 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): role list, user has the role
+| role list, user has the role | 10000000 | 0.2 ms | 0.2 ms | 424 ms | 2.3 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): role list, user lacks the role
+| role list, user lacks the role | 0 | 1.7 s | 843 ms | 301 ms | 150 ms | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): field value: status in (open, review)
+| field value: status in (open, review) | 4000000 | 0.2 ms | 0.2 ms | 189 ms | 1.1 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): relation: project owner = me, EXISTS
+| relation: project owner = me, EXISTS | 1000 | 138 ms | 147 ms | 978 ms | 3.4 s | 2.3 s | 569 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): relation, IN (subquery)
+| relation, IN (subquery) | 1000 | 121 ms | 127 ms | 484 ms | 489 ms | 2.1 s | 289 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): relation, = ANY (ARRAY(subquery))
+| relation, = ANY (ARRAY(subquery)) | 1000 | 1.2 ms | 0.6 ms | 0.3 ms | 0.9 ms | 0.2 ms | 0.1 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): combination, EXISTS
+| combination, EXISTS | 2000 | 77 ms | 83 ms | 1.1 s | 3.3 s | 2.4 s | 651 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): combination, ARRAY
+| combination, ARRAY | 2000 | 68 ms | 74 ms | 593 ms | 622 ms | 2.4 s | 417 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): combination, ARRAY + condition repeated in the query
+| combination, ARRAY + condition repeated in the query | 2000 | 2.4 ms | 1.2 ms | 1.9 ms | 2.1 ms | 0.3 ms | 0.2 ms |

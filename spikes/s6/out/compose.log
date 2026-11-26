@@ -1,0 +1,15 @@
+compose up on an empty volume: healthy after 2077 ms
+s6c_db_1 Up 1 second (starting)
+s6c_no50kyear_1 Up 1 second (starting)
+   | waiting for PostgreSQL at db:5432
+   | created role no50kyear_owner
+   | created role no50kyear_app
+   | created role no50kyear_auth
+   | created database no50kyear
+   | created the first administrator admin@example.org
+   | bootstrap done in 1245 ms
+   | listening on 0.0.0.0:8080
+users: 1
+wrong password over the compose network refused: 1
+after down / up: users: 1; 'created' lines in the new log: 0
+left over: 0 containers, 0 volumes

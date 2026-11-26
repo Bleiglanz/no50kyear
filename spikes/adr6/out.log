@@ -1,0 +1,88 @@
+ok   migration applies (544 ms)
+     26 tables, 38 policies, 8 functions
+ok   every table has row-level security enabled and forced
+
+## session functions
+ok   alice: user id
+ok   alice: admin in workspace 1
+ok   alice: editor in workspace 2
+ok   alice: nothing in workspace 3
+ok   alice: workspaces
+ok   alice: admin workspaces
+ok   alice: today in her time zone
+ok   bob: base role and custom role
+ok   API key: role in its workspace
+ok   API key: nothing in another workspace its principal belongs to
+ok   disabled user: nothing
+ok   idle-expired session: nothing
+ok   absolutely expired session: nothing
+ok   unknown token: nothing
+ok   archived workspace: no roles
+
+## catalog as no50kyear_app
+ok   alice sees the tables of her workspaces
+ok   carol sees only workspace 3
+ok   carol sees no field, option, rule, view or migration of workspace 1
+ok   without a token the catalog is empty
+ok   alice sees her organization only
+ok   the catalog of one workspace loads in one statement per table
+ok   members of a workspace through the function
+ok   no member list of a foreign workspace
+ok   cannot read users
+ok   cannot read sessions
+ok   cannot read memberships
+ok   cannot read invitations
+ok   cannot read the audit log
+ok   cannot change a table
+ok   cannot add a field
+ok   cannot delete a rule
+ok   cannot change a workspace
+ok   admin saves a view
+ok   viewer cannot save a view
+ok   viewer's update of a view changes nothing
+ok   admin of workspace 1 cannot save a view into workspace 3
+ok   a view cannot point to a table of another workspace
+ok   a definition without version is refused
+ok   enqueue a job in the own workspace
+ok   cannot enqueue into a foreign workspace
+ok   cannot enqueue as someone else
+ok   cannot enqueue an instance job
+ok   cannot change a job
+ok   upload record in the own workspace
+ok   no upload record in a foreign workspace
+ok   audit entry as oneself
+ok   no audit entry in another name
+ok   cannot create a function in meta
+
+## no50kyear_auth
+ok   creates a session
+ok   changes a membership
+ok   reads users for login
+ok   cannot read the structure
+ok   cannot change a workspace
+ok   cannot read user data definitions
+
+## constraints (as owner)
+ok   field of workspace 1 on a table of workspace 3
+ok   link to a table of another workspace
+ok   link field without relation
+ok   link-many field with a column
+ok   second field with the same internal name
+ok   a pending column may carry the name of the field it replaces
+ok   internal name with capitals and space
+ok   physical name that is not t_<n>
+ok   two tables with one physical name in a workspace
+ok   the same physical name in another workspace is fine
+ok   two default views of one table
+ok   second rule for the same action
+ok   after-condition on a read rule
+ok   role token that is not a role
+ok   condition without version
+ok   unknown time zone
+ok   person without e-mail
+ok   two users with the same e-mail in different case
+ok   API key session without workspace
+ok   role assignment without membership
+ok   deleting a workspace removes its catalog
+
+77 passed, 0 failed

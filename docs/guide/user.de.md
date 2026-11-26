@@ -1,0 +1,359 @@
+# Benutzerhandbuch (0.2)
+
+No50kyear hält Ihre Daten in Tabellen, die Sie selbst bauen – ohne zu
+programmieren – und in denen mehrere Personen gleichzeitig arbeiten;
+jede sieht und ändert, was sie darf.
+
+Dieses Handbuch folgt den Seiten. Wörter in „Anführungszeichen“ stehen
+so auf den Seiten.
+
+## Die Teile
+
+- Eine **Organisation** hat eigene Rollen und ihre Arbeitsbereiche.
+- Ein **Arbeitsbereich** ist ein Datenbestand mit seinen Mitgliedern.
+  Alles Folgende liegt in einem Arbeitsbereich.
+- Eine **App** ist eine Gruppe von Tabellen, mit Symbol und Farbe.
+- Eine **Tabelle** hat **Felder** (ihre Spalten) und **Datensätze**
+  (ihre Zeilen).
+- Eine **Ansicht** ist eine Art, eine Tabelle anzusehen: welche Spalten,
+  in welcher Reihenfolge, wie gefiltert und gruppiert.
+
+Jede Tabelle, jedes Feld und jede Ansicht hat einen Namen für Menschen
+und einen internen Namen (Buchstaben, Ziffern, Unterstriche), den
+Adressen und die API verwenden. Der Name lässt sich jederzeit ändern;
+der interne Name auch, aber gespeicherte Links führen dann ins Leere.
+
+## Anfangen
+
+Melden Sie sich an. Die Startseite listet Ihre Arbeitsbereiche. Wer eine
+Organisation verwaltet, kann dort einen Arbeitsbereich anlegen und das
+Beispiel „Inventory“ installieren, um sich umzusehen: Artikel,
+Kategorien, Lagerorte, Lieferanten, Bestellungen, Bestellpositionen und
+Lagerbewegungen. Seine Bestellungen haben ein Board nach ihrem Status
+(„By state“), einen Kalender ihrer Liefertermine („Deliveries“) und ein
+Drucklayout („Purchase order“); seine Lagerorte drucken eine
+„Stock list“. Das Beispiel ist auf Englisch angelegt; Tabellen und Felder
+haben deutsche Namen.
+
+Name, Sprache (Deutsch oder Englisch), Zeitzone und Passwort stehen
+unter Ihrem Namen oben rechts.
+
+## Datensätze ansehen
+
+Öffnen Sie eine App, dann eine Tabelle. Sie sehen ihre erste Ansicht als
+Raster.
+
+- **Sortieren:** Klicken Sie auf einen Spaltenkopf; noch einmal für die
+  andere Richtung. Eine Auswahl wird nach der Reihenfolge ihrer Optionen
+  geordnet, eine Person nach dem Namen, ein verknüpfter Datensatz nach
+  seiner Bezeichnung. Bis zu drei Sortierschlüssel lassen sich in den
+  Einstellungen der Ansicht festlegen.
+- **Suchen:** Das Feld über dem Raster findet die Datensätze, die Ihre
+  Wörter in einem durchsuchbaren Feld haben. Ein Wort darf der Anfang
+  eines Wortes sein; ab drei Buchstaben wird auch Text mitten im Wort
+  gefunden („olt“ findet „Bolt“). Das Suchfeld auf der Seite des
+  Arbeitsbereichs durchsucht alle Tabellen.
+- **Filtern:** Wählen Sie ein Feld, einen Vergleich („enthält“, „ist“,
+  „größer als“ …) und einen Wert. „Weitere Bedingungen …“ öffnet den
+  Filter-Baukasten, in dem Bedingungen mit „Alle davon“ und „Eine
+  davon“ verbunden werden.
+- **Gruppen:** Eine Ansicht kann ihre Datensätze in Gruppen zeigen (nach
+  bis zu zwei Feldern), jede mit ihrer Anzahl und den Summen der
+  Fußzeile.
+- **Fußzeile:** Anzahl der Datensätze und je Spalte: ausgefüllt, Summe,
+  Durchschnitt, kleinster, größter Wert.
+- **Gespeicherte Ansichten** sind die Reiter über dem Raster. Was Sie
+  sortiert, gefiltert und gruppiert haben, steht in der Adresse der
+  Seite: Sie können sie als Lesezeichen ablegen oder verschicken.
+  Administratoren speichern sie als Ansicht („⚙“).
+
+## Boards
+
+Eine Ansicht kann statt eines Rasters ein Board sein (seit 0.2): eine
+Spalte mit Karten für jeden Wert eines Feldes — einer einfachen Auswahl,
+einer Person oder einer Verknüpfung zu einem Datensatz. Ein Administrator
+macht eine Ansicht in ihren Einstellungen zum Board („Board“: das Feld
+für die Spalten und wahlweise ein Zahlenfeld, das je Spalte summiert
+wird). Die Karten zeigen die Spalten der Ansicht, die erste als Titel;
+ein Klick auf den Titel öffnet den Datensatz.
+
+Ziehen Sie eine Karte in eine andere Spalte, erhält der Datensatz den
+Wert dieser Spalte — sofern Sie das Feld ändern dürfen. Ziehen Sie sie
+nach oben oder unten, um die Karten zu ordnen; jedes Board behält seine
+eigene Reihenfolge. Eine Spalte zeigt bis zu 100 Karten und sagt, wie
+viele es noch gibt; filtern oder suchen Sie, um die anderen zu sehen.
+
+## Kalender
+
+Eine Ansicht kann statt eines Rasters ein Kalender sein (seit 0.2). Ein
+Administrator wählt in den Einstellungen der Ansicht („Kalender“) das
+Datums- oder Datum-Zeit-Feld, an dem ein Datensatz beginnt, wahlweise ein
+Feld desselben Typs, an dem er endet, und wahlweise ein Feld mit
+einfacher Auswahl, dessen Optionsfarben die Einträge bekommen. Jeder
+Datensatz steht an den Tagen von seinem Beginn bis zu seinem Ende; einer
+ohne Ende an einem Tag. Datum und Uhrzeit werden in Ihrer Zeitzone
+gezeigt, die Uhrzeit am ersten Tag.
+
+Der Kalender zeigt einen Monat oder eine Woche; die Pfeile gehen zurück
+und weiter, „Heute“ kommt zurück. Die Adresse sagt, wo der Kalender
+steht, ein Link darauf öffnet also denselben Monat. Ziehen Sie einen
+Eintrag auf einen anderen Tag, verschieben sich Beginn und Ende um ebenso
+viele Tage, eine Uhrzeit bleibt — sofern Sie beide Felder ändern dürfen.
+Das „+“ eines Tages öffnet einen neuen Datensatz mit diesem Tag als
+Beginn. Ein Monat oder eine Woche zeigt bis zu 500 Datensätze; filtern
+Sie, um die anderen zu sehen.
+
+## Während andere arbeiten
+
+Eine Seite, die eine Tabelle zeigt, folgt dem, was andere ändern (seit
+0.2). Eine Zeile, die jemand anderes geändert hat, wird von selbst
+ersetzt. Neue Datensätze werden nicht in Ihre Seite geschoben: eine Zeile
+über dem Raster sagt, dass sich die Tabelle geändert hat, und bietet den
+aktuellen Stand an. Ist das Formular eines Datensatzes offen und der
+Datensatz ändert sich inzwischen, sagt das Formular das und bietet an,
+ihn neu zu laden — ein älteres Formular zu speichern wird ohnehin
+abgelehnt.
+
+## Datensätze ändern
+
+Ob Sie das Folgende sehen, hängt von Ihrer Rolle und den Regeln der
+Tabelle ab.
+
+- **Im Raster:** Doppelklick auf eine Zelle (oder Enter), tippen, Enter.
+  Escape lässt sie, wie sie war. Passt der Wert nicht – Buchstaben in
+  einer Zahl –, sagt die Zelle das und behält ihren Wert.
+- **Mehrere Zellen auf einmal:** Umschalt mit einer Pfeiltaste,
+  Umschalt+Klick oder Ziehen mit der Maus markiert einen Bereich. Strg+C
+  kopiert ihn als Text mit Tabulatoren, den eine Tabellenkalkulation so
+  übernimmt; Strg+V fügt solchen Text ab der markierten Zelle ein (ein
+  einzelner Wert, in einen Bereich eingefügt, kommt in jede seiner
+  Zellen). Strg+D füllt die erste Zeile des Bereichs nach unten, Entf
+  leert ihn, Strg+X kopiert und leert. Zellen, die Sie nicht ändern
+  dürfen, Dateien, formatierter Text und Orte werden ausgelassen, und
+  Einfügen legt keine Datensätze an: was über die letzte angezeigte Zeile
+  hinausreicht, wird ausgelassen, und das Raster sagt es. Alles eines
+  Einfügens wird zusammen gespeichert – passt eine Zelle nicht oder hat
+  jemand anders einen Datensatz inzwischen geändert, wird nichts
+  gespeichert, und die Zellen sind markiert. Höchstens 1 000 Zellen auf
+  einmal.
+- **Strg+Z** nimmt die letzte Änderung im Raster dieser Seite zurück,
+  einmal, sofern niemand diese Datensätze inzwischen geändert hat.
+- **Zeilen ankreuzen:** Umschalt+Klick auf ein Kästchen kreuzt alle
+  Zeilen zwischen ihm und dem zuvor angekreuzten an.
+- **Stehende Spalten:** Die erste Spalte bleibt beim seitlichen Blättern
+  stehen; wie viele (keine bis drei), legt ein Administrator in den
+  Einstellungen der Ansicht fest. Die Tasten stehen unter „Tastatur“
+  unter dem Raster.
+- **Im Formular:** „↗“ am Anfang einer Zeile öffnet den Datensatz rechts.
+  „Speichern“ speichert das ganze Formular. Hat inzwischen jemand anders
+  den Datensatz geändert, erfahren Sie das, und nichts wird
+  überschrieben.
+- **„Neuer Datensatz“** öffnet ein leeres Formular.
+- **Löschen:** „×“ in der Zeile, oder mehrere Zeilen ankreuzen und die
+  angekreuzten löschen. Ein Datensatz, auf den andere verweisen, bleibt –
+  außer die Verknüpfung sagt etwas anderes (siehe „Verknüpfungen“).
+- **„Alle ändern …“** setzt ein Feld aller Datensätze, die die Ansicht
+  zeigt – mit Filter und Suche –, auf einen Wert, oder löscht sie alle,
+  nachdem Sie ihre Anzahl bestätigt haben. Alles oder nichts, höchstens
+  10 000.
+- **„Duplizieren“** im Formular macht eine Kopie, mit oder ohne die
+  Datensätze ihrer Listen.
+- **Verlauf:** Der Reiter „Verlauf“ eines Datensatzes zeigt, wer wann was
+  geändert hat, und kann einen früheren Wert zurückholen. Der
+  Arbeitsbereich hat einen Verlauf von allem.
+
+## Feldtypen
+
+Text, Langer Text, Formatierter Text, Zahl (exakte Dezimalzahlen),
+Ja / Nein, Datum, Uhrzeit, Datum und Uhrzeit, Auswahl, Mehrfachauswahl, E-Mail, Telefon,
+Webadresse, Benutzer, Verknüpfung mit einem Datensatz, Liste verknüpfter
+Datensätze, Datei, Mehrere Dateien, Ort.
+
+- Eine **Auswahl** hat Optionen, die Sie benennen, ordnen, einfärben und
+  archivieren. Eine archivierte Option bleibt in den Datensätzen, die
+  sie haben, und wird für neue nicht mehr angeboten.
+- **E-Mail, Telefon und Webadresse** müssen wie eine aussehen.
+- **Formatierter Text** (seit 0.2) wird im Formular des Datensatzes
+  geschrieben, mit Knöpfen für fett, kursiv, unterstrichen,
+  durchgestrichen, Überschriften, Absätze, Listen, Zitate und Links. Was
+  bleibt: Absätze, zwei Ebenen von Überschriften, Listen, Zitate,
+  vorformatierter Text, Zeilenumbrüche, fett, kursiv, unterstrichen,
+  durchgestrichen und Code, und Links auf `http`-, `https`- und
+  `mailto`-Adressen. Alles andere — Farben, Schriften, Bilder, Tabellen,
+  Skripte — wird beim Speichern entfernt, ob es getippt, eingefügt,
+  importiert oder über die REST-API geschickt wurde. Eine Zelle des
+  Rasters, eine Karte und ein Kalendereintrag zeigen die Wörter ohne
+  Formatierung; die Suche findet die Wörter, nicht die Formatierung.
+  Nach formatiertem Text lässt sich nicht sortieren, gruppieren oder
+  filtern. Ein Feld wird zu formatiertem Text, oder hört auf, es zu sein,
+  nur solange seine Tabelle keine Datensätze hat.
+- Ein **Ort** (seit 0.2) ist eine Adresse, ein Punkt oder beides. Das
+  Formular des Datensatzes hat eine Zeile für die Adresse und zwei Felder
+  für Breite und Länge in Grad (WGS 84; ein Komma statt des Punkts geht
+  auch). Die Breite reicht von -90 bis 90, die Länge von -180 bis 180,
+  und ein Punkt braucht beide. Hat Ihre Administration eine Karte
+  eingerichtet (Betriebshandbuch, „Karten“), setzt ein Klick in die
+  Karte daneben den Punkt. Eine Zelle zeigt `Adresse (Breite, Länge)`; so
+  wird ein Ort auch exportiert und beim Import gelesen (die Adresse
+  allein oder `Breite, Länge` allein geht auch). Die Suche findet die
+  Adresse. Eine Ansicht kann fragen, ob ein Ort „gesetzt“ oder „leer“
+  ist; nach einem Ort lässt sich nicht sortieren oder gruppieren, und er
+  hat keinen Vorgabewert. Ein Feld wird zum Ort, oder hört auf, einer zu
+  sein, nur solange seine Tabelle keine Datensätze hat.
+- Ein **Benutzer**-Feld nennt ein Mitglied des Arbeitsbereichs.
+- **Dateien** werden im Formular hochgeladen; Bilder bekommen ein
+  Vorschaubild. Eine Datei sieht, wer einen Datensatz lesen kann, der
+  sie hält.
+
+## Verknüpfungen
+
+Eine „Verknüpfung mit einem Datensatz“ zeigt von einer Tabelle auf einen
+Datensatz einer anderen (oder derselben) Tabelle. Die andere Tabelle
+bekommt von selbst eine „Liste verknüpfter Datensätze“. „Viele zu
+viele“ macht auf beiden Seiten eine Liste.
+
+- Im Formular wählen Sie den verknüpften Datensatz aus einer Liste mit
+  Suchfeld; im Raster können Sie seine Bezeichnung tippen oder `#` und
+  seine Nummer.
+- Das Formular eines Datensatzes zeigt die Datensätze, die auf ihn
+  verweisen, als kleines Raster, und „Datensatz in … anlegen …“ beginnt
+  einen neuen mit ausgefüllter Verknüpfung.
+- Die Einstellungen einer Verknüpfung sagen, was geschieht, wenn der
+  verknüpfte Datensatz gelöscht wird: nicht, solange Datensätze auf ihn
+  verweisen; die Verknüpfung leeren; oder die verweisenden Datensätze
+  mitlöschen. Letzteres geschieht nur, wenn Sie diese alle selbst
+  löschen dürften.
+
+## Import und Export
+
+**Export:** „CSV“, „XLSX“ oder „JSON“ über dem Raster gibt Ihnen die
+Ansicht, wie sie gezeigt wird – Filter, Reihenfolge, Suche, Spalten.
+Eine Ansicht mit mehr als 20 000 Datensätzen wird im Hintergrund
+geschrieben und auf einer Seite angeboten, sobald sie fertig ist; die
+Datei wird einen Tag aufbewahrt.
+
+**Import:** „Importieren …“ nimmt eine CSV-Datei, eine Excel-Mappe (ihr
+erstes Blatt) oder ein JSON-Array von Objekten. Die erste Zeile nennt
+die Spalten.
+
+1. Datei wählen.
+2. Sagen, welche Spalte in welches Feld geht, was mit einer Zeile
+   geschieht (neuer Datensatz; einen vorhandenen ändern; eines von
+   beiden) und woran eine Zeile ihren Datensatz findet (die Nummer des
+   Datensatzes oder ein eindeutiges Feld).
+3. „Prüfen, was geschehen würde“ versucht es wirklich und nimmt es
+   zurück: Sie sehen, wie viele Datensätze angelegt und geändert würden
+   und welche Zeilen warum abgelehnt werden.
+4. Importieren. Gibt es abgelehnte Zeilen, wird nichts importiert, außer
+   Sie kreuzen an, dass die übrigen importiert werden sollen.
+
+Eine leere Zelle bedeutet leer. Dieselbe Datei zweimal zu importieren
+ändert nichts. Eine Datei mit mehr als 20 000 Zeilen wird im Hintergrund
+importiert: Geprüft werden ihre ersten 1 000 Zeilen; die Zeilen, die
+sich schreiben lassen, werden geschrieben, die anderen mit ihrer
+Zeilennummer aufgelistet.
+
+## Drucken
+
+Eine Tabelle kann Drucklayouts haben: wie einer ihrer Datensätze als
+PDF gedruckt wird – eine Bestellung, ein Lieferschein, ein Etikett.
+
+- **Einen Datensatz drucken:** Das Formular des Datensatzes nennt unter
+  „Dokumente“ die Layouts, mit denen Sie drucken dürfen. Ein Klick
+  öffnet die PDF in einem neuen Tab. „Ablegen“ legt die PDF stattdessen
+  in ein Dateifeld des Datensatzes, wo sie beim Datensatz bleibt (dazu
+  brauchen Sie das Recht, den Datensatz zu ändern).
+- **Jeden Datensatz einer Ansicht:** „Jeden angezeigten Datensatz
+  drucken …“ über dem Raster macht eine PDF aus allen Datensätzen, die
+  die Ansicht zeigt – mit ihrem Filter, ihrer Suche und Reihenfolge –,
+  jeder Datensatz auf einer neuen Seite mit eigenen Seitenzahlen. Mit
+  „mit den PDFs der Datensätze“ folgen jedem Datensatz die PDFs aus
+  seinen Dateifeldern. Sie wird im Hintergrund erstellt; die Seite, die
+  sich öffnet, bietet die Datei an, sobald sie fertig ist (bis zu 2 000
+  Datensätze; die Datei wird einen Tag aufbewahrt).
+- **Gedruckt wird, was Sie lesen dürfen:** Ein Feld, das Sie nicht
+  lesen dürfen, fehlt, ebenso eine Liste, deren Bedingung eines nennt.
+  Datumsangaben und Zahlen stehen so da, wie Ihre Sprache sie schreibt,
+  ebenso die Texte des Layouts, wo sie eine Übersetzung haben.
+
+**Ein Layout gestalten** (Administratoren): „Drucklayouts …“ auf der
+Seite der Felder einer Tabelle. Eine Seite hat eine Kopf- und eine
+Fußzeile, die auf jeder Seite gedruckt werden, und dazwischen den
+Hauptteil. Jeder Teil enthält Blöcke, einer unter dem anderen:
+
+- *Text* – `{name}` darin steht für den Wert des Feldes mit diesem
+  internen Namen. Ein zweiter Text für die andere Sprache ist möglich.
+- *Felder* – Felder mit ihren Namen, in einer bis vier Spalten.
+- *Bild* – das erste Bild eines Dateifeldes.
+- *Liste* (nur im Hauptteil) – die Datensätze einer Verknüpfungsliste
+  als Tabelle, die über Seiten weiterläuft und ihren Kopf wiederholt,
+  eine Spalte je Feld und darunter Summe, Durchschnitt, Anzahl, kleinster
+  oder größter Wert. Bedingung und Reihenfolge lassen sich aus einer
+  Ansicht der anderen Tabelle übernehmen.
+- *Spalten* – Blöcke nebeneinander. *Abstand*, *Seitenumbruch*,
+  *Seitenzahl* („Seite 1 von 3“).
+
+„Vorschau“ zeigt einen Datensatz – den ersten oder den mit der
+angegebenen Nummer – durch das Layout, wie es im Formular steht, ohne
+es zu speichern. „Wer damit drucken darf“: alle, die die Tabelle lesen,
+oder nur einige Rollen. Administratoren dürfen immer.
+
+## Bauen (Administratoren eines Arbeitsbereichs)
+
+- **Apps und Tabellen:** „Neue App“ auf der Seite des Arbeitsbereichs,
+  „Neue Tabelle“ auf der Seite der App.
+- **Felder:** „Felder“ unter dem Raster oder „+“ am Ende des
+  Rasterkopfs. Ein Feld kann Pflichtfeld, eindeutig, indiziert und
+  durchsuchbar sein und einen Vorgabewert haben. Den Typ eines Feldes
+  mit Werten zu ändern geschieht im Hintergrund, Wert für Wert; was sich
+  nicht umwandeln lässt, wird leer, und Sie erfahren vor dem Bestätigen,
+  wie viele das sind.
+- **Papierkorb:** Ein Feld oder eine Tabelle, die Sie entfernen, kommt
+  zuerst mit ihren Werten in den Papierkorb und lässt sich wieder
+  herausholen. Aus dem Papierkorb löschen ist endgültig. Bevor ein Feld
+  geht, listet die Seite auf, was es verwendet.
+- **Formular:** „Formular“ auf der Felder-Seite ordnet das Formular des
+  Datensatzes: Reiter, Abschnitte mit einer bis vier Spalten,
+  Überschriften.
+- **Namen in der anderen Sprache:** Tabellen, Felder und Ansichten
+  können einen zweiten Namen haben, den Personen mit dieser Sprache
+  sehen.
+- **„Strukturänderungen“** listet jede Änderung der Struktur mit der
+  Person, die sie gemacht hat.
+
+## Wer was darf
+
+Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,
+**Bearbeiter**, **Betrachter** oder kein Zugriff. Eine Organisation kann
+eigene Rollen festlegen und Mitgliedern je Arbeitsbereich geben.
+
+- **Mitglieder** (Einstellungen des Arbeitsbereichs): jemanden mit
+  E-Mail-Adresse und Rolle einladen. Hat die Installation keinen
+  Mailserver, zeigt die Seite den Link zum Weitergeben.
+- **„Berechtigungen“** einer Tabelle: welche Rollen lesen, anlegen,
+  bearbeiten und löschen dürfen, jeweils mit einer möglichen Bedingung
+  an den Datensatz („nur wo Besitzer der aktuelle Benutzer ist“). Eine
+  neue Tabelle lässt jedes Mitglied lesen und Bearbeiter ändern.
+- **Felder** lassen sich für Lesen und Schreiben auf Rollen beschränken.
+- **Apps** lassen sich auf Rollen beschränken.
+
+Administratoren dürfen immer alles. Was die Regeln verwehren, ist
+überall verwehrt: auf den Seiten, in Exporten, bei Dateilinks und in der
+API.
+
+## Für andere Programme
+
+- **API-Schlüssel** (Einstellungen des Arbeitsbereichs): ein Schlüssel
+  mit einer Rolle für die REST-API unter `/api/v1/workspace/<n>`. Die
+  API-Beschreibung des Schlüssels (OpenAPI) listet, was er kann.
+- **„Datenbankzugang“** (Einstellungen des Arbeitsbereichs): ein
+  Nur-Lese-Zugang zur PostgreSQL-Datenbank für Auswertungswerkzeuge. Er
+  liest jeden Datensatz und jedes Feld des Arbeitsbereichs, an den
+  Berechtigungsregeln vorbei – geben Sie ihn nur Personen, die alles
+  sehen dürfen. Die Betreiber der Installation müssen ihn zuerst
+  erlauben.
+
+## Nicht in 0.2
+
+Formeln und Automationen, Kommentare, öffentliche Links. Sie sind geplant;
+`parity.csv` sagt, für welche Version.

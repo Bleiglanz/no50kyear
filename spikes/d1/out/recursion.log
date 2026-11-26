@@ -1,0 +1,14 @@
+| Rule set | Check | PostgreSQL, SELECT on every table | PostgreSQL, UPDATE on every table |
+|---|---|---|---|
+| a reads through b; b by owner | accepted | runs | runs |
+| chain a → b → c | accepted | runs | runs |
+| a and b read through each other | refused: a → b → a | infinite recursion | infinite recursion |
+| a reads through its own parent | refused: a → a | infinite recursion | infinite recursion |
+| parent visible if a child is; child visible if the parent is | refused: a → b → a | infinite recursion | infinite recursion |
+| a → b → c → a through three tables | refused: a → b → c → a | infinite recursion | infinite recursion |
+| self reference only in the edit rule | refused: a → a | runs | infinite recursion |
+| edit of a reads b, read of b reads a | refused: a → b → a | runs | infinite recursion |
+| edit of c reads b; b and a read through each other | refused: a → b → a | infinite recursion | infinite recursion |
+| edit rules of a and b refer to each other | accepted | runs | runs |
+
+rule sets where the check and PostgreSQL disagree: 0

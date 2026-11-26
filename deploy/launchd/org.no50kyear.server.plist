@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- No50kyear under launchd (macOS). Not yet run on a Mac (docs/PROGRESS.md,
+     plan amendment 2). Copy to /Library/LaunchDaemons/ and load it with
+     launchctl bootstrap system /Library/LaunchDaemons/org.no50kyear.server.plist -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.no50kyear.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/no50kyear</string>
+    <string>--config</string>
+    <string>/usr/local/etc/no50kyear/no50kyear.toml</string>
+    <string>serve</string>
+  </array>
+  <key>UserName</key><string>_no50kyear</string>
+  <key>GroupName</key><string>_no50kyear</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NO50KYEAR_DATA_DIR</key><string>/usr/local/var/no50kyear</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key>
+  <dict><key>SuccessfulExit</key><false/></dict>
+  <key>ExitTimeOut</key><integer>90</integer>
+  <key>StandardOutPath</key><string>/usr/local/var/log/no50kyear.log</string>
+  <key>StandardErrorPath</key><string>/usr/local/var/log/no50kyear.log</string>
+</dict>
+</plist>

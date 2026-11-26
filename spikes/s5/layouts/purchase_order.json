@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "page": { "paper": "a4", "margin": [12, 15, 12, 20], "header": 22, "footer": 8, "font_size": 10 },
+  "header": [
+    { "type": "columns", "columns": [
+      [ { "type": "image", "asset": "logo", "width": 35 } ],
+      [ { "type": "text", "text": "Purchase order {number}", "size": 15, "bold": true, "align": "right" },
+        { "type": "text", "text": "{supplier}", "align": "right" } ]
+    ] }
+  ],
+  "footer": [ { "type": "page_number", "align": "right" } ],
+  "body": [
+    { "type": "fields", "columns": 2, "fields": ["supplier", "status", "ordered_on", "delivery"] },
+    { "type": "spacer", "mm": 4 },
+    { "type": "image", "field": "photo", "width": 40 },
+    { "type": "spacer", "mm": 4 },
+    { "type": "table", "list": "lines", "columns": [
+      { "field": "pos", "align": "right" },
+      { "field": "item", "width": 6 },
+      { "field": "quantity", "width": 2, "align": "right", "total": "sum" },
+      { "field": "price", "width": 2, "align": "right" },
+      { "field": "amount", "width": 2, "align": "right", "total": "sum" }
+    ] },
+    { "type": "spacer", "mm": 6 },
+    { "type": "text", "text": "Please deliver by {delivery}." }
+  ]
+}

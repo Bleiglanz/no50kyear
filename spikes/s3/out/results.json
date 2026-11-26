@@ -1,0 +1,664 @@
+{
+ "checks": [
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 0: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A: invalid number → editor stays with message and input",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A: Escape restores the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A: stale rev → conflict cell, their value shown, nothing overwritten",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A: \"use mine\" saves with the new rev",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A 50: Tab saved the cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: three edits typed without waiting all arrive",
+   "ok": true,
+   "detail": "one1z6gd,two1z6gd,three1z6gd"
+  },
+  {
+   "name": "B 0: two quick edits in one row, no self-conflict",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: paste of 500 cells saved (200 rows loaded)",
+   "ok": true,
+   "detail": "P-1z6gd-0|Kategorie 01|0|1000,50|01.11.2026  …  P-1z6gd-99|Kategorie 20|99|1099,50|16.11.2026"
+  },
+  {
+   "name": "B 0: pasted \"1.099,50\" comes back as 1099,50, the date as 28.11.2026",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 0: undo restores all 500 cells",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B: paste with one invalid cell → 422, nothing saved, cell marked",
+   "ok": true,
+   "detail": "1 of 15 cells are not valid. Nothing was saved."
+  },
+  {
+   "name": "B: fill down over 5 rows",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B: copy gives TSV with quoted multi-line cell",
+   "ok": true,
+   "detail": "\"19.09.2022\\t\\\"two\\nlines\\\"\\n25.12.2022\\t\""
+  },
+  {
+   "name": "B: batch with one stale row → 409, no row saved, fresh row shown and marked",
+   "ok": true,
+   "detail": "1 of 3 rows were changed by someone else. Nothing was saved."
+  },
+  {
+   "name": "B: the same paste again (rows now fresh) is saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B: sort by name",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B: filter keeps the sort",
+   "ok": true,
+   "detail": "?cat=Kategorie%2007&sort=f_name"
+  },
+  {
+   "name": "B: edit after sort and filter",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: typed value saved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: three edits typed without waiting all arrive",
+   "ok": true,
+   "detail": "one0klzk,two0klzk,three0klzk"
+  },
+  {
+   "name": "B 50: two quick edits in one row, no self-conflict",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: paste of 500 cells saved (200 rows loaded)",
+   "ok": true,
+   "detail": "P-0klzk-0|Kategorie 01|0|1000,50|01.11.2026  …  P-0klzk-99|Kategorie 20|99|1099,50|16.11.2026"
+  },
+  {
+   "name": "B 50: pasted \"1.099,50\" comes back as 1099,50, the date as 28.11.2026",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "B 50: undo restores all 500 cells",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "timings": {
+  "A 0 ms": {
+   "click → editor ready": {
+    "n": 10,
+    "median": 16.1,
+    "min": 8.8,
+    "max": 17.8
+   },
+   "blur → saved row shown": {
+    "n": 10,
+    "median": 13.3,
+    "min": 5.5,
+    "max": 14.4
+   },
+   "Tab → next editor ready": {
+    "n": 10,
+    "median": 11,
+    "min": 10,
+    "max": 16
+   },
+   "Enter → editor below ready": {
+    "n": 10,
+    "median": 15.5,
+    "min": 14.9,
+    "max": 18.7
+   },
+   "typing ahead across Tab: input intact": "3 of 5"
+  },
+  "A 50 ms": {
+   "click → editor ready": {
+    "n": 10,
+    "median": 59.6,
+    "min": 57.6,
+    "max": 64
+   },
+   "blur → saved row shown": {
+    "n": 10,
+    "median": 59.8,
+    "min": 56.1,
+    "max": 60.7
+   },
+   "Tab → next editor ready": {
+    "n": 10,
+    "median": 118.4,
+    "min": 115.1,
+    "max": 120.9
+   },
+   "Enter → editor below ready": {
+    "n": 10,
+    "median": 115.4,
+    "min": 111.9,
+    "max": 117.2
+   },
+   "typing ahead, first try: next editor holds": "\"ategorie 05\"",
+   "typing ahead across Tab: input intact": "0 of 5"
+  },
+  "B 0 ms": {
+   "arrow key → cell active": {
+    "n": 10,
+    "median": 0.2,
+    "min": 0.1,
+    "max": 1.1
+   },
+   "Enter → value shown, next cell active": {
+    "n": 10,
+    "median": 0.8,
+    "min": 0.7,
+    "max": 2.9
+   },
+   "Enter → confirmed by server": {
+    "n": 10,
+    "median": 8.6,
+    "min": 4.1,
+    "max": 12.7
+   },
+   "typing ahead across Enter: input intact": "3 of 3",
+   "paste 500 cells: paste → rows confirmed": "55 ms",
+   "paste 500 cells: request + swap": "51 ms",
+   "undo of the 500-cell paste": "51 ms"
+  },
+  "B 50 ms": {
+   "arrow key → cell active": {
+    "n": 10,
+    "median": 0.3,
+    "min": 0.1,
+    "max": 0.5
+   },
+   "Enter → value shown, next cell active": {
+    "n": 10,
+    "median": 0.7,
+    "min": 0.6,
+    "max": 0.8
+   },
+   "Enter → confirmed by server": {
+    "n": 10,
+    "median": 58,
+    "min": 56.5,
+    "max": 58.8
+   },
+   "typing ahead across Enter: input intact": "3 of 3",
+   "paste 500 cells: paste → rows confirmed": "100 ms",
+   "paste 500 cells: request + swap": "97 ms",
+   "undo of the 500-cell paste": "102 ms"
+  }
+ },
+ "sizes": {
+  "htmx.min.js": {
+   "bytes": 52182,
+   "gzip": 16897,
+   "lines": 0
+  },
+  "a.js": {
+   "bytes": 2362,
+   "gzip": 947,
+   "lines": 57
+  },
+  "b.js": {
+   "bytes": 9535,
+   "gzip": 3395,
+   "lines": 266
+  },
+  "grid.css": {
+   "bytes": 1930,
+   "gzip": 833,
+   "lines": 23
+  }
+ },
+ "scroll": [
+  {
+   "rows": 100,
+   "domNodes": 1223801,
+   "heapMB": 9.9,
+   "cellChangeMs": 0.28,
+   "scrollFrameP90Ms": 16.9,
+   "arrowKeyMs": 0.4,
+   "rangeSelectMs": 0.6,
+   "variant": "b",
+   "pageLoadMsLast10": null
+  },
+  {
+   "rows": 1000,
+   "domNodes": 1252774,
+   "heapMB": 15.7,
+   "cellChangeMs": 2.64,
+   "scrollFrameP90Ms": 17.6,
+   "arrowKeyMs": 0.3,
+   "rangeSelectMs": 0.2,
+   "variant": "b",
+   "pageLoadMsLast10": 34
+  },
+  {
+   "rows": 3000,
+   "domNodes": 1317134,
+   "heapMB": 27,
+   "cellChangeMs": 8.97,
+   "scrollFrameP90Ms": 17.3,
+   "arrowKeyMs": 0.7,
+   "rangeSelectMs": 0.4,
+   "variant": "b",
+   "pageLoadMsLast10": 52
+  },
+  {
+   "rows": 10000,
+   "domNodes": 1542341,
+   "heapMB": 15.9,
+   "cellChangeMs": 31.6,
+   "scrollFrameP90Ms": 35.8,
+   "arrowKeyMs": 1.6,
+   "rangeSelectMs": 0.8,
+   "variant": "b",
+   "pageLoadMsLast10": 123
+  },
+  {
+   "rows": 30000,
+   "domNodes": 1251754,
+   "heapMB": 28.4,
+   "cellChangeMs": 110.06,
+   "scrollFrameP90Ms": 110.5,
+   "arrowKeyMs": 4.5,
+   "rangeSelectMs": 2.9,
+   "variant": "b",
+   "pageLoadMsLast10": 337
+  },
+  {
+   "rows": 100,
+   "domNodes": 1249973,
+   "heapMB": 6.6,
+   "cellChangeMs": 0.7,
+   "scrollFrameP90Ms": 16.9,
+   "arrowKeyMs": null,
+   "rangeSelectMs": null,
+   "variant": "a",
+   "pageLoadMsLast10": null
+  },
+  {
+   "rows": 1000,
+   "domNodes": 1278946,
+   "heapMB": 11.4,
+   "cellChangeMs": 3.02,
+   "scrollFrameP90Ms": 17,
+   "arrowKeyMs": null,
+   "rangeSelectMs": null,
+   "variant": "a",
+   "pageLoadMsLast10": 28
+  },
+  {
+   "rows": 3000,
+   "domNodes": 1343306,
+   "heapMB": 20.5,
+   "cellChangeMs": 8.96,
+   "scrollFrameP90Ms": 17,
+   "arrowKeyMs": null,
+   "rangeSelectMs": null,
+   "variant": "a",
+   "pageLoadMsLast10": 43
+  },
+  {
+   "rows": 10000,
+   "domNodes": 1568513,
+   "heapMB": 28.4,
+   "cellChangeMs": 32.72,
+   "scrollFrameP90Ms": 33.4,
+   "arrowKeyMs": null,
+   "rangeSelectMs": null,
+   "variant": "a",
+   "pageLoadMsLast10": 113
+  }
+ ],
+ "server": {
+  "page 1, by id": {
+   "n": 5,
+   "median": 2.2,
+   "min": 1.9,
+   "max": 2.7,
+   "bytes": 40916
+  },
+  "by name": {
+   "n": 5,
+   "median": 1.5,
+   "min": 1.5,
+   "max": 2.1,
+   "bytes": 41914
+  },
+  "by name, deep (cursor near the end)": {
+   "n": 5,
+   "median": 1.6,
+   "min": 1.4,
+   "max": 2.5,
+   "bytes": 39145
+  },
+  "by quantity descending": {
+   "n": 5,
+   "median": 2,
+   "min": 1.4,
+   "max": 16.5,
+   "bytes": 41903
+  },
+  "by quantity, crossing into empty values": {
+   "n": 5,
+   "median": 11.4,
+   "min": 8.8,
+   "max": 11.8,
+   "bytes": 39044
+  },
+  "by quantity, inside empty values": {
+   "n": 5,
+   "median": 8.3,
+   "min": 7.6,
+   "max": 8.9,
+   "bytes": 40105
+  },
+  "filter + sort with matching index (category, name)": {
+   "n": 5,
+   "median": 1.4,
+   "min": 1.3,
+   "max": 1.7,
+   "bytes": 42102
+  },
+  "filter + sort without matching index (category, date)": {
+   "n": 5,
+   "median": 48.1,
+   "min": 43.3,
+   "max": 62.9,
+   "bytes": 42148
+  },
+  "filter + sort, correlated worst case (category, quantity)": {
+   "n": 5,
+   "median": 111.1,
+   "min": 108.1,
+   "max": 113.7,
+   "bytes": 41605
+  },
+  "sort without index (price)": {
+   "n": 5,
+   "median": 2342.2,
+   "min": 2299.3,
+   "max": 2485.2,
+   "bytes": 41701
+  },
+  "PATCH 100 rows × 5 cells": {
+   "n": 5,
+   "median": 25.7,
+   "min": 22.1,
+   "max": 45.8
+  }
+ },
+ "dom": [
+  {
+   "layout": "one table",
+   "rows": 10000,
+   "cellChangeMs": 26.94,
+   "append100RowsMs": 34.1,
+   "scrollFrameP90Ms": 33.6
+  },
+  {
+   "layout": "one table",
+   "rows": 30000,
+   "cellChangeMs": 82.67,
+   "append100RowsMs": 91,
+   "scrollFrameP90Ms": 55.2
+  },
+  {
+   "layout": "table per 100 rows",
+   "rows": 10000,
+   "cellChangeMs": 0.37,
+   "append100RowsMs": 5.3,
+   "scrollFrameP90Ms": 33.6
+  },
+  {
+   "layout": "table per 100 rows",
+   "rows": 30000,
+   "cellChangeMs": 6.47,
+   "append100RowsMs": 55.4,
+   "scrollFrameP90Ms": 58.6
+  },
+  {
+   "layout": "table per 100 rows + content-visibility",
+   "rows": 10000,
+   "cellChangeMs": 0.31,
+   "append100RowsMs": 6.3,
+   "scrollFrameP90Ms": 20.4
+  },
+  {
+   "layout": "table per 100 rows + content-visibility",
+   "rows": 30000,
+   "cellChangeMs": 6.79,
+   "append100RowsMs": 64.2,
+   "scrollFrameP90Ms": 33.9
+  }
+ ]
+}

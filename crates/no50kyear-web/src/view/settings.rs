@@ -1,0 +1,580 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The settings of a saved view, for the administrators of the workspace:
+//! its name, its columns with their order and widths, the order of its
+//! records, the fields it groups by, what its footer says, and the filter.
+//! Also: saving what is on the screen as a new view, and deleting one.
+//!
+//! The form is filled with what the view shows right now — the saved
+//! definition with what the address says instead — so that "save" keeps
+//! what the administrator sees.
+
+use super::*;
+use no50kyear_core::catalog::{
+    VIEW_FREEZE_MAX, VIEW_GROUP_MAX, VIEW_SORT_MAX, ViewColumn, ViewSort,
+};
+use no50kyear_records::views::ViewInput;
+
+/// The controls of a form by name, as it sent them.
+fn typed<'t>(pairs: &'t [(String, String)], name: &str) -> Option<&'t str> {
+    pairs
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.as_str())
+}
+
+/// The filter of an address or a form: an expression as JSON, base64url.
+fn decode_filter(encoded: &str) -> Result<Option<serde_json::Value>, Error> {
+    if encoded.trim().is_empty() {
+        return Ok(None);
+    }
+    let bytes = URL_SAFE_NO_PAD
+        .decode(encoded.trim())
+        .map_err(|_| bad_request())?;
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| bad_request())
+}
+
+fn encode_filter(filter: Option<&serde_json::Value>) -> String {
+    filter.map_or(String::new(), |f| URL_SAFE_NO_PAD.encode(f.to_string()))
+}
+
+/// The settings of the view in the panel. `sent` is what a refused form
+/// held, to show it again.
+pub(super) fn panel(
+    grid: &Grid,
+    query: &ViewQuery,
+    problems: &page::Problems,
+    sent: &[(String, String)],
+) -> Markup {
+    let inside = grid.inside();
+    let l = grid.l();
+    let def = &grid.def;
+    let address = grid.address();
+    let state = query.to(query.sort.as_deref(), query.filter.as_deref(), None);
+    let again = !sent.is_empty();
+    let value = |name: &str, saved: &str| typed(sent, name).unwrap_or(saved).to_string();
+    let ticked = |name: &str, saved: bool| {
+        if again {
+            typed(sent, name).is_some()
+        } else {
+            saved
+        }
+    };
+    let fields: Vec<&Field> = grid
+        .records
+        .readable()
+        .into_iter()
+        .filter(|f| f.physical_column.is_some())
+        .collect();
+    // What is on the screen: the saved definition, with what the address says instead.
+    let keys = query.keys(def);
+    let groups = query.groups(def);
+    let filter = query.condition(def).ok().flatten();
+    let sortable_fields: Vec<(String, String)> = std::iter::once((String::new(), String::new()))
+        .chain(
+            fields
+                .iter()
+                .filter(|f| sortable(f.ty))
+                .map(|f| (f.internal_name.clone(), f.name.clone())),
+        )
+        .collect();
+    let groupable_fields: Vec<(String, String)> = std::iter::once((String::new(), String::new()))
+        .chain(
+            fields
+                .iter()
+                .filter(|f| groupable(f.ty))
+                .map(|f| (f.internal_name.clone(), f.name.clone())),
+        )
+        .collect();
+    let shown = |field: &Field| {
+        def.columns.is_empty() || def.columns.iter().any(|c| c.field == field.internal_name)
+    };
+    let position = |field: &Field| {
+        def.columns
+            .iter()
+            .position(|c| c.field == field.internal_name)
+            .map(|at| (at + 1).to_string())
+            .unwrap_or_default()
+    };
+    let width = |field: &Field| {
+        def.columns
+            .iter()
+            .find(|c| c.field == field.internal_name)
+            .and_then(|c| c.width)
+            .map(|w| w.to_string())
+            .unwrap_or_default()
+    };
+    html! {
+        section.nx-panel-body #nx-view-settings {
+            header.nx-panel-head {
+                h2 { (i18n::t(l, "view.settings")) }
+                a.nx-panel-close href={ (address) (state) } { (i18n::t(l, "form.close")) }
+            }
+            form.nx-form hx-put=(address) hx-target="#nx-view-settings" hx-swap="outerHTML" {
+                (page::form_start(&inside.principal.csrf(), problems))
+                input type="hidden" name="rev" value=(value("rev", &grid.view.rev.to_string()));
+                // The form edits the name in the main language, whatever the reader's is.
+                @let plain = inside.plain.view(grid.view.tbl_id, &grid.view.internal_name).map_or(grid.view.name.as_str(), |v| v.name.as_str());
+                (page::field(&i18n::t(l, "form.name"), "name", "text", &value("name", plain), true, problems))
+                (inside.other_name_field(&value("label_other", &inside.other_name(no50kyear_core::catalog::Labelled::View, grid.view.id)), problems))
+                (page::field(&i18n::t(l, "form.internal_name"), "internal_name", "text", &value("internal_name", &grid.view.internal_name), true, problems))
+                label.nx-check {
+                    input type="checkbox" name="default" value="1" checked[ticked("default", grid.view.is_default)];
+                    span { (i18n::t(l, "view.is_default")) }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "view.columns")) }
+                    @if let Some(problem) = problems.field("columns") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    table {
+                        thead { tr {
+                            th { (i18n::t(l, "field.option.position")) }
+                            th { (i18n::t(l, "view.column_shown")) }
+                            th { (i18n::t(l, "view.column_width")) }
+                        } }
+                        tbody {
+                            @for field in &fields {
+                                @let name = &field.internal_name;
+                                tr {
+                                    td {
+                                        input.nx-option-pos type="number" min="1" name={ "c." (name) ".pos" }
+                                          value=(value(&format!("c.{name}.pos"), &position(field)))
+                                          aria-label=(i18n::t(l, "field.option.position"));
+                                    }
+                                    td {
+                                        label.nx-check {
+                                            input type="checkbox" name={ "c." (name) ".on" } value="1"
+                                              checked[ticked(&format!("c.{name}.on"), shown(field))];
+                                            span { (field.name) }
+                                        }
+                                    }
+                                    td {
+                                        input.nx-option-pos type="number" min="40" max="2000" name={ "c." (name) ".w" }
+                                          value=(value(&format!("c.{name}.w"), &width(field)))
+                                          aria-label=(i18n::t(l, "view.column_width"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    @if let Some(problem) = problems.field("freeze") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "view.freeze")) }
+                        input.nx-option-pos type="number" min="0" max=(VIEW_FREEZE_MAX) name="freeze"
+                          value=(value("freeze", &def.frozen().to_string()));
+                    }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "view.order")) }
+                    @if let Some(problem) = problems.field("sort") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    @for at in 0..VIEW_SORT_MAX {
+                        @let saved = keys.get(at);
+                        div.nx-view-key {
+                            select name={ "s." (at) ".f" } aria-label=(i18n::t_with(l, "view.order_key", &[("n", (at + 1).to_string())])) {
+                                @let chosen = value(&format!("s.{at}.f"), saved.map_or("", |(name, _)| name.as_str()));
+                                @for (name, label) in &sortable_fields {
+                                    option value=(name) selected[*name == chosen] { (label) }
+                                }
+                            }
+                            label.nx-check {
+                                input type="checkbox" name={ "s." (at) ".d" } value="1"
+                                  checked[ticked(&format!("s.{at}.d"), saved.is_some_and(|(_, descending)| *descending))];
+                                span { (i18n::t(l, "view.descending")) }
+                            }
+                        }
+                    }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "board.settings")) }
+                    @for code in ["board_by", "board_sum"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.board.clone().unwrap_or_default();
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "board.by")) }
+                        select name="board_by" {
+                            @let chosen = value("board_by", &saved.by);
+                            option value="" { (i18n::t(l, "board.none")) }
+                            @for field in grid.records.readable().into_iter().filter(|f| no50kyear_records::views::board_field(f.ty)) {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "board.sum")) }
+                        select name="board_sum" {
+                            @let chosen = value("board_sum", saved.sum.as_deref().unwrap_or(""));
+                            option value="" { "—" }
+                            @for field in grid.records.readable().into_iter().filter(|f| f.ty == FieldType::Number) {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    p.nx-note { (i18n::t(l, "board.hint")) }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "calendar.settings")) }
+                    @for code in ["calendar_start", "calendar_end", "calendar_color"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.calendar.clone().unwrap_or_default();
+                    @let dates: Vec<_> = grid.records.readable().into_iter().filter(|f| no50kyear_records::views::calendar_field(f.ty)).collect();
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "calendar.start")) }
+                        select name="calendar_start" {
+                            @let chosen = value("calendar_start", &saved.start);
+                            option value="" { (i18n::t(l, "calendar.none")) }
+                            @for field in &dates {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "calendar.end")) }
+                        select name="calendar_end" {
+                            @let chosen = value("calendar_end", saved.end.as_deref().unwrap_or(""));
+                            option value="" { "—" }
+                            @for field in &dates {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "calendar.color")) }
+                        select name="calendar_color" {
+                            @let chosen = value("calendar_color", saved.color.as_deref().unwrap_or(""));
+                            option value="" { "—" }
+                            @for field in grid.records.readable().into_iter().filter(|f| f.ty == FieldType::Choice) {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    p.nx-note { (i18n::t(l, "calendar.hint")) }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "view.groups")) }
+                    @if let Some(problem) = problems.field("group") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    @for at in 0..VIEW_GROUP_MAX {
+                        select name={ "g." (at) } aria-label=(i18n::t_with(l, "view.group_key", &[("n", (at + 1).to_string())])) {
+                            @let chosen = value(&format!("g.{at}"), groups.get(at).map_or("", String::as_str));
+                            @for (name, label) in &groupable_fields {
+                                option value=(name) selected[*name == chosen] { (label) }
+                            }
+                        }
+                    }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "view.footer")) }
+                    @if let Some(problem) = problems.field("aggregates") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    @for field in &fields {
+                        @let name = &field.internal_name;
+                        @let saved = def.aggregates.get(name).map_or("", |a| a.as_str());
+                        @let chosen = value(&format!("a.{name}"), saved);
+                        label.nx-view-key {
+                            span { (field.name) }
+                            select name={ "a." (name) } {
+                                option value="" selected[chosen.is_empty()] { "" }
+                                @for aggregate in Aggregate::ALL.into_iter().filter(|a| a.fits(field.ty)) {
+                                    option value=(aggregate.as_str()) selected[aggregate.as_str() == chosen] {
+                                        (aggregate_label(l, aggregate))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "view.filter")) }
+                    @if let Some(problem) = problems.field("filter") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    // The filter that is applied right now; the builder changes it.
+                    input type="hidden" name="filter" value=(value("filter", &encode_filter(filter.as_ref())));
+                    p.nx-note data-filter=(if filter.is_some() { "set" } else { "none" }) {
+                        @if filter.is_some() { (i18n::t(l, "view.filter_kept")) } @else { (i18n::t(l, "view.filter_none")) }
+                    }
+                    label.nx-check {
+                        input type="checkbox" name="no_filter" value="1" checked[ticked("no_filter", false)];
+                        span { (i18n::t(l, "view.filter_drop")) }
+                    }
+                }
+                button type="submit" { (i18n::t(l, "form.save")) }
+            }
+
+            // What is on the screen, as a view of its own.
+            form.nx-form hx-post={ (grid.place.base()) "/views" } {
+                h2 { (i18n::t(l, "view.new")) }
+                input type="hidden" name="from" value=(grid.view.internal_name);
+                input type="hidden" name="sort" value=(keys.iter().map(|(name, d)| format!("{}{name}", if *d { "-" } else { "" })).collect::<Vec<_>>().join(","));
+                input type="hidden" name="group" value=(groups.join(","));
+                input type="hidden" name="filter" value=(encode_filter(filter.as_ref()));
+                (page::field(&i18n::t(l, "form.name"), "name", "text", "", true, &page::Problems::none()))
+                button type="submit" { (i18n::t(l, "form.create")) }
+            }
+
+            @if !grid.view.is_default {
+                form.nx-form hx-delete=(address) hx-confirm=(i18n::t(l, "view.delete_confirm_view")) {
+                    button.nx-danger type="submit" { (i18n::t(l, "view.delete")) }
+                }
+            }
+        }
+    }
+}
+
+/// The definition a settings form describes.
+fn definition(grid: &Grid, sent: &[(String, String)]) -> Result<ViewDef, Error> {
+    let fields: Vec<&Field> = grid
+        .records
+        .readable()
+        .into_iter()
+        .filter(|f| f.physical_column.is_some())
+        .collect();
+    // The columns that are ticked, by their numbers; those without one keep their place behind.
+    let mut columns: Vec<(u32, usize, ViewColumn)> = Vec::new();
+    for (at, field) in fields.iter().enumerate() {
+        let name = &field.internal_name;
+        if typed(sent, &format!("c.{name}.on")).is_none() {
+            continue;
+        }
+        let position = typed(sent, &format!("c.{name}.pos"))
+            .and_then(|p| p.trim().parse::<u32>().ok())
+            .unwrap_or(u32::MAX);
+        let width = match typed(sent, &format!("c.{name}.w")).map(str::trim) {
+            None | Some("") => None,
+            Some(w) => Some(w.parse::<u32>().map_err(|_| {
+                Error::not_valid(vec![no50kyear_core::FieldError::new(
+                    "columns",
+                    "view.width_not_valid",
+                )])
+            })?),
+        };
+        columns.push((
+            position,
+            at,
+            ViewColumn {
+                field: name.clone(),
+                width,
+            },
+        ));
+    }
+    columns.sort_by_key(|(position, at, _)| (*position, *at));
+    let in_table_order = columns.windows(2).all(|pair| pair[0].1 < pair[1].1);
+    let plain = columns.len() == fields.len()
+        && in_table_order
+        && columns.iter().all(|(_, _, c)| c.width.is_none());
+    let mut def = ViewDef {
+        // Every field as the table has them: said by listing none, so that new fields show too.
+        columns: if plain {
+            Vec::new()
+        } else {
+            columns.into_iter().map(|(_, _, c)| c).collect()
+        },
+        ..ViewDef::default()
+    };
+    // One column stays by itself: only another number is said.
+    def.freeze = match typed(sent, "freeze").map(str::trim) {
+        None | Some("") => None,
+        Some(n) => match n.parse::<u32>() {
+            Ok(1) => None,
+            Ok(n) => Some(n),
+            Err(_) => {
+                return Err(Error::not_valid(vec![no50kyear_core::FieldError::new(
+                    "freeze",
+                    "view.freeze_not_valid",
+                )]));
+            }
+        },
+    };
+    for at in 0..VIEW_SORT_MAX {
+        if let Some(field) = typed(sent, &format!("s.{at}.f")).filter(|f| !f.is_empty()) {
+            def.sort.push(ViewSort {
+                field: field.to_string(),
+                desc: typed(sent, &format!("s.{at}.d")).is_some(),
+            });
+        }
+    }
+    for at in 0..VIEW_GROUP_MAX {
+        if let Some(field) = typed(sent, &format!("g.{at}")).filter(|f| !f.is_empty()) {
+            def.group.push(field.to_string());
+        }
+    }
+    for field in &fields {
+        if let Some(chosen) =
+            typed(sent, &format!("a.{}", field.internal_name)).filter(|a| !a.is_empty())
+        {
+            let aggregate = Aggregate::parse(chosen).ok_or_else(bad_request)?;
+            def.aggregates
+                .insert(field.internal_name.clone(), aggregate);
+        }
+    }
+    if typed(sent, "no_filter").is_none() {
+        def.filter = decode_filter(typed(sent, "filter").unwrap_or(""))?;
+    }
+    // A field to make columns of: the view is a board.
+    // A start field: the view is a calendar.
+    if let Some(start) = typed(sent, "calendar_start").filter(|f| !f.is_empty()) {
+        let other = |name: &str| {
+            typed(sent, name)
+                .filter(|f| !f.is_empty())
+                .map(String::from)
+        };
+        def.calendar = Some(no50kyear_core::catalog::Calendar {
+            start: start.to_string(),
+            end: other("calendar_end"),
+            color: other("calendar_color"),
+        });
+    }
+    if let Some(by) = typed(sent, "board_by").filter(|f| !f.is_empty()) {
+        def.board = Some(no50kyear_core::catalog::Board {
+            by: by.to_string(),
+            sum: typed(sent, "board_sum")
+                .filter(|f| !f.is_empty())
+                .map(String::from),
+        });
+    }
+    Ok(def)
+}
+
+/// Saves the settings of a view (PUT `…/v/{view}`).
+pub async fn save_view(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, view)): ViewPath,
+    axum::Form(sent): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    grid!(state, session, ws, app, table, view => inside, tx, grid);
+    let l = grid.l();
+    let saved = async {
+        let rev: i64 = typed(&sent, "rev")
+            .and_then(|r| r.parse().ok())
+            .ok_or_else(bad_request)?;
+        let input = ViewInput {
+            name: typed(&sent, "name").unwrap_or("").to_string(),
+            internal_name: typed(&sent, "internal_name").unwrap_or("").to_string(),
+            def: definition(&grid, &sent)?,
+        };
+        let name = grid
+            .records
+            .update_view(&mut tx, &grid.view.internal_name, rev, &input)
+            .await?;
+        if typed(&sent, "default").is_some() && !grid.view.is_default {
+            grid.records
+                .make_default_view(&mut tx, &grid.view.internal_name)
+                .await?;
+        }
+        tx.commit().await.map_err(Error::internal)?;
+        inside
+            .save_other_name(
+                &state,
+                no50kyear_ddl::structure::Named::View,
+                grid.view.id,
+                typed(&sent, "label_other"),
+            )
+            .await?;
+        Ok::<_, Error>(name)
+    }
+    .await;
+    match saved {
+        Ok(name) => page::go(&inside.visitor, &format!("{}/v/{name}", grid.place.base())),
+        Err(e) if page::Problems::belongs_in_form(&e) => {
+            let problems = page::Problems::of(&e, &inside.visitor);
+            let panel = panel(&grid, &ViewQuery::default(), &problems, &sent);
+            page::form_again(
+                &e,
+                &inside.visitor,
+                &inside.principal,
+                &i18n::t(l, "view.settings"),
+                panel,
+            )
+        }
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// A new view of the table (POST `…/views`): the columns and the footer of
+/// the view it was made from, with the order, the groups and the filter
+/// that were on the screen.
+pub async fn create_view(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+    axum::Form(sent): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    let from = typed(&sent, "from")
+        .filter(|f| !f.is_empty())
+        .unwrap_or("all")
+        .to_string();
+    grid!(state, session, ws, app, table, from => inside, tx, grid);
+    let made = async {
+        let shown = ViewQuery {
+            sort: typed(&sent, "sort").map(String::from),
+            group: typed(&sent, "group").map(String::from),
+            ..ViewQuery::default()
+        };
+        let mut def = grid.def.clone();
+        def.sort = shown
+            .keys(&grid.def)
+            .into_iter()
+            .map(|(field, desc)| ViewSort { field, desc })
+            .collect();
+        def.group = shown.groups(&grid.def);
+        if let Some(filter) = typed(&sent, "filter") {
+            def.filter = decode_filter(filter)?;
+        }
+        let input = ViewInput {
+            name: typed(&sent, "name").unwrap_or("").to_string(),
+            internal_name: String::new(),
+            def,
+        };
+        let name = grid.records.create_view(&mut tx, &input).await?;
+        tx.commit().await.map_err(Error::internal)?;
+        Ok::<_, Error>(name)
+    }
+    .await;
+    match made {
+        Ok(name) => page::go(&inside.visitor, &format!("{}/v/{name}", grid.place.base())),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// Deletes a view (DELETE `…/v/{view}`) and leads to the table.
+pub async fn delete_view(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, view)): ViewPath,
+) -> Response {
+    grid!(state, session, ws, app, table, view => inside, tx, grid);
+    let done = async {
+        grid.records
+            .delete_view(&mut tx, &grid.view.internal_name)
+            .await?;
+        tx.commit().await.map_err(Error::internal)
+    }
+    .await;
+    match done {
+        Ok(()) => page::go(&inside.visitor, &grid.place.base()),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}

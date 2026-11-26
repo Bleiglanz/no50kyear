@@ -1,0 +1,1140 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The `no50kyear` binary.
+
+mod bootstrap;
+mod settings;
+
+use anyhow::Context;
+use clap::{Parser, Subcommand};
+use no50kyear_catalog::migrate::{self, MIGRATIONS};
+use no50kyear_catalog::{CatalogCache, Db};
+use no50kyear_core::config::{Config, Database, LogFormat, LogLevel};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+/// Exit code for a configuration that cannot be used (ADR 5).
+const EXIT_CONFIG: u8 = 2;
+/// Exit code when the database is older than PostgreSQL 18 (ADR 5).
+const EXIT_DB_VERSION: u8 = 3;
+/// Exit code when a database administrator must act: a refused login, or
+/// something only a superuser can provide is missing (ADR 5).
+const EXIT_NEEDS_DBA: u8 = 4;
+/// Exit code when the database cannot be reached or refuses the login.
+const EXIT_DB_UNREACHABLE: u8 = 5;
+/// Exit code when migrations are pending, or the database does not fit this release.
+const EXIT_MIGRATIONS: u8 = 6;
+
+#[derive(Parser)]
+#[command(
+    name = "no50kyear",
+    version,
+    about = "No50kyear: a self-hosted relational low-code platform"
+)]
+struct Cli {
+    /// Configuration file. Default: $NO50KYEAR_CONFIG, then /etc/no50kyear/no50kyear.toml if it exists.
+    #[arg(long, global = true, value_name = "FILE")]
+    config: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the web server and the job workers
+    Serve {
+        /// Run `no50kyear init` first: for containers, where one command is all there is
+        #[arg(long)]
+        init: bool,
+    },
+    /// Run job workers only
+    Worker,
+    /// Prepare the database from the configuration: roles, database and
+    /// extensions (with a superuser), migrations, the first administrator
+    Init {
+        /// Print what a database administrator has to run when No50kyear gets no superuser
+        #[arg(long)]
+        print_sql: bool,
+    },
+    /// Check the configuration and the installation
+    Doctor {
+        /// Only ask the running server whether it answers (the health check of the container image)
+        #[arg(long)]
+        alive: bool,
+    },
+    /// Apply pending database migrations
+    Migrate {
+        /// Only report what is pending; exit with 6 if anything is
+        #[arg(long)]
+        check: bool,
+        /// Do not back up the workspaces before migrations are applied
+        #[arg(long)]
+        no_backup: bool,
+    },
+    /// Write a backup of a workspace: its structure, records, history and files in one archive
+    Backup {
+        /// The number of the workspace
+        workspace: i64,
+        /// Where the archive is written; by default into `backups` in the data directory
+        #[arg(long)]
+        out: Option<String>,
+    },
+    /// Restore a backup: as a new workspace of an organization, or in the place of a workspace
+    Restore {
+        /// The archive `no50kyear backup` wrote
+        file: String,
+        /// The number of the organization a new workspace is made in
+        #[arg(long, required_unless_present = "replace", conflicts_with = "replace")]
+        organization: Option<i64>,
+        /// The number of a workspace whose content is replaced by the backup's.
+        /// It keeps its number, name, members and API keys; everything else it
+        /// holds is gone afterwards.
+        #[arg(long)]
+        replace: Option<i64>,
+        /// The address of an administrator (of the organization, or of the
+        /// workspace that is replaced), in whose name it is done
+        #[arg(long = "as")]
+        acting: String,
+        /// Another name for the new workspace
+        #[arg(long, conflicts_with = "replace")]
+        name: Option<String>,
+    },
+    /// Administrative tasks: users, passwords
+    Admin {
+        #[command(subcommand)]
+        task: AdminTask,
+    },
+}
+
+#[derive(Subcommand)]
+enum AdminTask {
+    /// Create a person who can log in
+    CreateUser {
+        #[arg(long)]
+        email: String,
+        /// The name shown in the application
+        #[arg(long)]
+        name: String,
+        /// Make the user an administrator of the instance
+        #[arg(long)]
+        admin: bool,
+        /// Language of the user: de or en. Default: the instance default
+        #[arg(long)]
+        locale: Option<String>,
+        #[arg(long, default_value = "UTC")]
+        time_zone: String,
+        /// Read the password from the first line of standard input instead of generating one
+        #[arg(long)]
+        password_stdin: bool,
+    },
+    /// Set a new password for a user and end their sessions
+    ResetPassword {
+        #[arg(long)]
+        email: String,
+        /// Read the password from the first line of standard input instead of generating one
+        #[arg(long)]
+        password_stdin: bool,
+    },
+}
+
+fn init_logging(config: &Config) {
+    let level = match config.log.level {
+        LogLevel::Error => tracing::Level::ERROR,
+        LogLevel::Warn => tracing::Level::WARN,
+        LogLevel::Info => tracing::Level::INFO,
+        LogLevel::Debug => tracing::Level::DEBUG,
+        LogLevel::Trace => tracing::Level::TRACE,
+    };
+    // Logs go to stdout; under systemd the journal collects them from there.
+    let builder = tracing_subscriber::fmt().with_max_level(level);
+    match config.log.format {
+        LogFormat::Json => builder.json().flatten_event(true).init(),
+        LogFormat::Text => builder.init(),
+    }
+}
+
+/// A failure with the exit code the documentation names for it.
+struct Failure(u8, String);
+
+impl From<anyhow::Error> for Failure {
+    fn from(e: anyhow::Error) -> Self {
+        Failure(1, format!("{e:#}"))
+    }
+}
+
+fn database(config: &Config) -> Result<&Database, Failure> {
+    config.database.as_ref().ok_or_else(|| {
+        Failure(EXIT_CONFIG, "no database is configured: set NO50KYEAR_DB_HOST and the role passwords, or the [database] section".into())
+    })
+}
+
+async fn connect(cfg: &Database) -> Result<Db, Failure> {
+    let db = Db::connect(cfg).await.map_err(|e| {
+        Failure(
+            EXIT_DB_UNREACHABLE,
+            format!(
+                "cannot connect to PostgreSQL at {}:{} as no50kyear_app: {e}",
+                cfg.host, cfg.port
+            ),
+        )
+    })?;
+    let (num, name): (String, String) = sqlx_version(&db).await.map_err(|e| {
+        Failure(
+            EXIT_DB_UNREACHABLE,
+            format!("cannot read the server version: {e}"),
+        )
+    })?;
+    if num.parse::<u32>().unwrap_or(0) < 180_000 {
+        return Err(Failure(
+            EXIT_DB_VERSION,
+            format!("PostgreSQL {name} found; No50kyear needs PostgreSQL 18 or newer"),
+        ));
+    }
+    Ok(db)
+}
+
+async fn sqlx_version(db: &Db) -> Result<(String, String), no50kyear_catalog::db::Error> {
+    no50kyear_catalog::db::server_version(&db.app).await
+}
+
+/// The migration state, read as no50kyear_app.
+async fn migration_state(db: &Db) -> Result<migrate::Status, Failure> {
+    let mut conn = db
+        .app
+        .acquire()
+        .await
+        .map_err(|e| Failure(EXIT_DB_UNREACHABLE, e.to_string()))?;
+    migrate::status(&mut conn, MIGRATIONS)
+        .await
+        .map_err(|e| Failure(EXIT_MIGRATIONS, e.to_string()))
+}
+
+/// Connects and makes sure the database fits this release.
+async fn ready(config: &Config) -> Result<(Db, migrate::Status), Failure> {
+    let db = connect(database(config)?).await?;
+    let state = migration_state(&db).await?;
+    if !state.up_to_date() {
+        return Err(Failure(
+            EXIT_MIGRATIONS,
+            format!(
+                "{} database migration(s) pending ({:?}); run `no50kyear migrate` first",
+                state.pending.len(),
+                state.pending
+            ),
+        ));
+    }
+    Ok((db, state))
+}
+
+type Stop = tokio::sync::watch::Receiver<bool>;
+
+/// The worker and the scheduler of this process. Their tasks end when `stop` turns true.
+/// The store of uploaded files as the configuration names it. The web
+/// server and the workers of an instance must see the same one.
+fn file_store(config: &Config) -> Result<std::sync::Arc<no50kyear_files::Files>, Failure> {
+    let max = config.files.max_bytes;
+    let files = match (&config.files.s3, &config.files.dir) {
+        (Some(s3), _) => {
+            no50kyear_files::Files::s3(s3, max).map_err(|problem| Failure(EXIT_CONFIG, problem))?
+        }
+        (None, Some(dir)) => no50kyear_files::Files::directory(dir, max)
+            .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+        (None, None) => no50kyear_files::Files::none(max),
+    };
+    Ok(std::sync::Arc::new(files))
+}
+
+async fn start_jobs(
+    config: &Config,
+    db: &Db,
+    files: std::sync::Arc<no50kyear_files::Files>,
+    stop: Stop,
+) -> Result<Vec<tokio::task::JoinHandle<()>>, Failure> {
+    no50kyear_jobs::builtin::ensure_schedules(db.owner())
+        .await
+        .map_err(|e| {
+            Failure(
+                EXIT_DB_UNREACHABLE,
+                format!("cannot connect as no50kyear_owner: {e}"),
+            )
+        })?;
+    no50kyear_ddl::history::ensure_schedule(db.owner())
+        .await
+        .map_err(|e| {
+            Failure(
+                EXIT_DB_UNREACHABLE,
+                format!("cannot connect as no50kyear_owner: {e}"),
+            )
+        })?;
+    no50kyear_files::ensure_schedule(db).await.map_err(|e| {
+        Failure(
+            EXIT_DB_UNREACHABLE,
+            format!("cannot connect as no50kyear_owner: {e:?}"),
+        )
+    })?;
+    no50kyear_files::backup::ensure_backup_schedule(db)
+        .await
+        .map_err(|e| {
+            Failure(
+                EXIT_DB_UNREACHABLE,
+                format!("cannot connect as no50kyear_owner: {e:?}"),
+            )
+        })?;
+    // The jobs' own cache of catalogs: each read checks the workspace's
+    // structure number on its connection, so it needs no listener.
+    let cache = CatalogCache::new();
+    let options = no50kyear_jobs::Options {
+        concurrency: config.jobs.workers as usize,
+        per_workspace: i64::from(config.jobs.per_workspace),
+        ..no50kyear_jobs::Options::default()
+    };
+    let worker = no50kyear_jobs::Worker::new(
+        db.clone(),
+        no50kyear_jobs::builtin::registry()
+            .register(
+                no50kyear_ddl::engine::FOLLOWUP_JOB,
+                no50kyear_ddl::followup::job,
+            )
+            .register(
+                no50kyear_ddl::history::PARTITIONS_JOB,
+                no50kyear_ddl::history::job,
+            )
+            .register(
+                no50kyear_files::THUMBNAIL_JOB,
+                no50kyear_files::thumbnail_job(files.clone()),
+            )
+            .register(
+                no50kyear_web::import::IMPORT_JOB,
+                no50kyear_web::import::job(files.clone(), cache.clone()),
+            )
+            .register(
+                no50kyear_web::view::export::EXPORT_JOB,
+                no50kyear_web::view::export::job(files.clone(), cache.clone()),
+            )
+            .register(
+                no50kyear_web::view::print::PRINT_JOB,
+                no50kyear_web::view::print::job(files.clone(), cache.clone()),
+            )
+            .register(
+                no50kyear_files::CLEANUP_JOB,
+                no50kyear_files::cleanup_job(files.clone()),
+            )
+            .register(
+                no50kyear_files::backup::BACKUP_JOB,
+                no50kyear_files::backup::backup_job(
+                    files,
+                    config.backup.dir.as_ref().map(std::path::PathBuf::from),
+                    config.backup.keep as usize,
+                ),
+            ),
+        options,
+    );
+    let worker_stop = stop.clone();
+    let every = std::time::Duration::from_secs(30);
+    let scheduler = tokio::spawn(no50kyear_jobs::schedule::run(
+        db.owner().clone(),
+        every,
+        stop,
+    ));
+    let worker = tokio::spawn(async move {
+        if let Err(e) = worker.run(worker_stop).await {
+            tracing::error!(error = %e, "worker ended");
+        }
+    });
+    Ok(vec![worker, scheduler])
+}
+
+async fn serve(config: &Config) -> Result<(), Failure> {
+    let (db, state) = ready(config).await?;
+    let cache = CatalogCache::new();
+    let listener = no50kyear_catalog::cache::listen(cache.clone(), &db.app)
+        .await
+        .map_err(|e| {
+            Failure(
+                EXIT_DB_UNREACHABLE,
+                format!("cannot listen for catalog changes: {e}"),
+            )
+        })?;
+    let live = no50kyear_web::live::Hub::new();
+    let record_listener = no50kyear_web::live::listen(live.clone(), &db.app)
+        .await
+        .map_err(|e| {
+            Failure(
+                EXIT_DB_UNREACHABLE,
+                format!("cannot listen for record changes: {e}"),
+            )
+        })?;
+    let files = file_store(config)?;
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let jobs = if config.jobs.workers > 0 {
+        start_jobs(config, &db, files.clone(), stopped).await?
+    } else {
+        Vec::new()
+    };
+
+    let settings = no50kyear_auth::Settings {
+        idle: std::time::Duration::from_secs(u64::from(config.session.idle_hours) * 3600),
+        absolute: std::time::Duration::from_secs(u64::from(config.session.absolute_days) * 86400),
+        ..no50kyear_auth::Settings::default()
+    };
+    let mut auth = no50kyear_auth::Auth::new(db.clone(), settings);
+    // The configuration has checked that the public address is there with the mail server.
+    if let (Some(mail), Some(public_url)) = (&config.mail, &config.server.public_url) {
+        auth = auth.with_mailer(
+            no50kyear_auth::Mailer::new(mail, public_url)
+                .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+        );
+    }
+    let app = no50kyear_web::router(no50kyear_web::AppState {
+        db: db.clone(),
+        catalog: cache.clone(),
+        auth: std::sync::Arc::new(auth),
+        default_locale: no50kyear_core::i18n::Locale::from_code(&config.instance.default_locale)
+            .unwrap_or(no50kyear_core::i18n::Locale::En),
+        secure_cookies: config.server.secure_cookies,
+        trusted_proxies: std::sync::Arc::new(config.server.trusted_proxies.clone()),
+        files,
+        live: live.clone(),
+        map: config.map.clone().map(std::sync::Arc::new),
+    });
+    // The peer address is the key of the login limit per client.
+    let service = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+    // The streams of open pages would keep the server from stopping. The
+    // signal handlers are installed here, before "listening" is logged: inside
+    // the async block they would wait for the server's first poll, and a
+    // SIGTERM in between would kill the process (CI run of c5545ca).
+    let signalled = shutdown();
+    let stop_requested = async move {
+        signalled.await;
+        live.close();
+    };
+
+    let socket = tokio::net::TcpListener::bind(config.server.listen)
+        .await
+        .with_context(|| format!("cannot listen on {}", config.server.listen))?;
+    tracing::info!(
+        listen = %socket.local_addr().map_err(anyhow::Error::from)?,
+        version = env!("CARGO_PKG_VERSION"),
+        migration = state.applied.last().copied().unwrap_or(0),
+        workers = config.jobs.workers,
+        "listening"
+    );
+    axum::serve(socket, service)
+        .with_graceful_shutdown(stop_requested)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let _ = stop.send(true);
+    for task in jobs {
+        let _ = task.await;
+    }
+    listener.abort();
+    record_listener.abort();
+    db.close().await;
+    tracing::info!("stopped");
+    Ok(())
+}
+
+/// `no50kyear worker`: job workers and the scheduler without the web server.
+async fn worker(config: &Config) -> Result<(), Failure> {
+    if config.jobs.workers == 0 {
+        let message =
+            "jobs.workers (NO50KYEAR_JOBS_WORKERS) is 0; a worker process needs at least 1";
+        return Err(Failure(EXIT_CONFIG, message.into()));
+    }
+    let stop_requested = shutdown();
+    let (db, _) = ready(config).await?;
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let jobs = start_jobs(config, &db, file_store(config)?, stopped).await?;
+    stop_requested.await;
+    let _ = stop.send(true);
+    for task in jobs {
+        let _ = task.await;
+    }
+    db.close().await;
+    tracing::info!("stopped");
+    Ok(())
+}
+
+async fn run_migrations(config: &Config, check: bool, no_backup: bool) -> Result<(), Failure> {
+    let db = connect(database(config)?).await?;
+    if check {
+        let state = migration_state(&db).await?;
+        println!("applied: {:?}", state.applied);
+        println!("pending: {:?}", state.pending);
+        return if state.up_to_date() {
+            Ok(())
+        } else {
+            Err(Failure(EXIT_MIGRATIONS, "migrations are pending".into()))
+        };
+    }
+    // Before a database that has workspaces is changed: a backup of each, kept
+    // apart from the nightly ones. A database that is new has nothing to keep.
+    let state = migration_state(&db).await?;
+    if !state.pending.is_empty() && !state.applied.is_empty() && !no_backup {
+        match &config.backup.dir {
+            None => println!(
+                "no backup before the migration: no backup directory is configured (backup.dir or server.data_dir)"
+            ),
+            Some(dir) => {
+                let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
+                let into = std::path::Path::new(dir).join(format!(
+                    "before-migration-{}-{stamp}",
+                    state.pending.first().copied().unwrap_or_default()
+                ));
+                let written = file_store(config)?
+                    .backup_all(&db, &into, usize::MAX)
+                    .await
+                    .map_err(|e| {
+                        Failure(
+                            EXIT_MIGRATIONS,
+                            format!(
+                                "the backup before the migration failed, nothing was migrated: {} ({:?}); \
+                                 run again with --no-backup to migrate without one",
+                                e.code,
+                                std::error::Error::source(&e)
+                            ),
+                        )
+                    })?;
+                if written > 0 {
+                    println!("backed up {written} workspace(s) to {}", into.display());
+                }
+            }
+        }
+    }
+    let applied = migrate::run(db.owner(), MIGRATIONS)
+        .await
+        .map_err(|e| Failure(EXIT_MIGRATIONS, e.to_string()))?;
+    if applied.is_empty() {
+        println!(
+            "nothing to do: the database is at migration {}",
+            MIGRATIONS.last().map_or(0, |m| m.version)
+        );
+    } else {
+        println!("applied migration(s) {applied:?}");
+    }
+    Ok(())
+}
+
+/// The password for an admin task: from standard input, or generated.
+/// Returns it with a flag saying whether it was generated.
+fn password_for(from_stdin: bool) -> Result<(String, bool), Failure> {
+    if !from_stdin {
+        return Ok((no50kyear_auth::password::generate(), true));
+    }
+    let mut line = String::new();
+    std::io::stdin()
+        .read_line(&mut line)
+        .context("cannot read the password from standard input")?;
+    Ok((line.trim_end_matches(['\r', '\n']).to_string(), false))
+}
+
+/// A service error in the words of the command line.
+fn explain(e: &no50kyear_core::error::Error) -> String {
+    let one = |code: &str| -> String {
+        match code {
+            "auth.email_taken" => "a user with this e-mail address exists already".into(),
+            "auth.user_not_found" => "no user has this e-mail address".into(),
+            "auth.email_not_valid" => "--email is not an e-mail address".into(),
+            "auth.name_not_valid" => "--name must have 1 to 200 characters".into(),
+            "auth.locale_not_valid" => "--locale must be de or en".into(),
+            "auth.time_zone_not_valid" => {
+                "--time-zone is not a time zone the database knows (example: Europe/Berlin)".into()
+            }
+            "auth.password_too_short" => format!(
+                "the password must have at least {} characters",
+                no50kyear_auth::password::MIN_CHARS
+            ),
+            "auth.password_too_long" => format!(
+                "the password must have at most {} bytes",
+                no50kyear_auth::password::MAX_BYTES
+            ),
+            other => format!("{other} (see the log of the database)"),
+        }
+    };
+    if e.fields.is_empty() {
+        match std::error::Error::source(e) {
+            Some(cause) => format!("{}: {cause}", one(e.code)),
+            None => one(e.code),
+        }
+    } else {
+        let all: Vec<String> = e.fields.iter().map(|f| one(f.code)).collect();
+        all.join("; ")
+    }
+}
+
+async fn admin(config: &Config, task: AdminTask) -> Result<(), Failure> {
+    let (db, _) = ready(config).await?;
+    let result = match task {
+        AdminTask::CreateUser {
+            email,
+            name,
+            admin,
+            locale,
+            time_zone,
+            password_stdin,
+        } => {
+            let (password, generated) = password_for(password_stdin)?;
+            let new = no50kyear_auth::NewUser {
+                email: email.clone(),
+                display_name: name,
+                password: password.clone(),
+                locale: locale.unwrap_or_else(|| config.instance.default_locale.clone()),
+                time_zone,
+                instance_admin: admin,
+            };
+            no50kyear_auth::create_user(db.auth(), new).await.map(|id| {
+                println!("created user {} ({id})", email.trim());
+                if generated {
+                    println!("password: {password}");
+                    println!("It is shown once. The user should change it after the first login.");
+                }
+            })
+        }
+        AdminTask::ResetPassword {
+            email,
+            password_stdin,
+        } => {
+            let (password, generated) = password_for(password_stdin)?;
+            no50kyear_auth::set_password(db.auth(), &email, &password)
+                .await
+                .map(|_| {
+                    println!(
+                        "new password set for {}; their sessions are ended",
+                        email.trim()
+                    );
+                    if generated {
+                        println!("password: {password}");
+                        println!("It is shown once.");
+                    }
+                })
+        }
+    };
+    db.close().await;
+    result.map_err(|e| Failure(1, explain(&e)))
+}
+
+/// Resolves when the process is asked to stop. The handlers are installed
+/// when this is called, not when the result is first awaited: a signal that
+/// arrives right after the "listening" line must not kill the process.
+fn shutdown() -> impl std::future::Future<Output = ()> {
+    #[cfg(unix)]
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .expect("signal handler");
+    #[cfg(unix)]
+    let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
+        .expect("signal handler");
+    async move {
+        #[cfg(unix)]
+        tokio::select! { _ = term.recv() => {}, _ = interrupt.recv() => {} }
+        #[cfg(not(unix))]
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// Configuration, then what can be said about the database. Returns whether everything is in order.
+async fn doctor(config: &Config, origin: &str) -> bool {
+    println!("configuration: ok ({origin})");
+    println!("  server.listen            {}", config.server.listen);
+    println!(
+        "  log.level / log.format   {:?} / {:?}",
+        config.log.level, config.log.format
+    );
+    println!(
+        "  instance.default_locale  {}",
+        config.instance.default_locale
+    );
+    println!(
+        "  jobs.workers / per ws    {} / {}",
+        config.jobs.workers, config.jobs.per_workspace
+    );
+    println!(
+        "  session idle / absolute  {} h / {} d",
+        config.session.idle_hours, config.session.absolute_days
+    );
+    // Never the secret key.
+    let store = match (&config.files.s3, &config.files.dir) {
+        (Some(s3), _) => format!(
+            "bucket {} at {} ({})",
+            s3.bucket,
+            s3.endpoint.as_deref().unwrap_or("AWS"),
+            s3.region
+        ),
+        (None, Some(dir)) => dir.clone(),
+        (None, None) => "(no store: uploads are refused)".to_string(),
+    };
+    println!(
+        "  files                    {store}, at most {} MB each",
+        config.files.max_bytes / (1024 * 1024)
+    );
+    println!(
+        "  server.public_url        {}",
+        config.server.public_url.as_deref().unwrap_or("(not set)")
+    );
+    match &config.mail {
+        // Never the password.
+        Some(mail) => println!(
+            "  mail                     {}:{} ({:?}), from {}{}",
+            mail.host,
+            mail.port,
+            mail.security,
+            mail.from,
+            if mail.login.is_some() {
+                ", with a login"
+            } else {
+                ""
+            }
+        ),
+        None => {
+            println!("  mail                     (no server: invitations are links to pass on)")
+        }
+    }
+    println!(
+        "  server.secure_cookies    {:?}",
+        config.server.secure_cookies
+    );
+    println!(
+        "  server.trusted_proxies   {}",
+        if config.server.trusted_proxies.is_empty() {
+            "none".to_string()
+        } else {
+            let all: Vec<String> = config
+                .server
+                .trusted_proxies
+                .iter()
+                .map(|p| p.to_string())
+                .collect();
+            all.join(", ")
+        }
+    );
+    println!(
+        "  server.data_dir          {}",
+        config.server.data_dir.as_deref().unwrap_or("not set")
+    );
+    println!(
+        "  first administrator      {}",
+        config
+            .instance
+            .first_admin
+            .as_ref()
+            .map_or("not configured", |(email, _)| email.as_str())
+    );
+    let Some(d) = &config.database else {
+        println!("  database                 not configured");
+        println!("database: not checked, none is configured");
+        return false;
+    };
+    println!(
+        "  database                 {}:{} / {}",
+        d.host, d.port, d.name
+    );
+    println!(
+        "  database.superuser       {}",
+        d.superuser
+            .as_ref()
+            .map_or("not configured", |(u, _)| u.as_str())
+    );
+    println!("  role passwords           set (not shown)");
+    println!(
+        "  database.tls             {}{}",
+        match d.tls {
+            no50kyear_core::config::Tls::Off => "off",
+            no50kyear_core::config::Tls::Prefer =>
+                "prefer (used if the server offers it, certificate not checked)",
+            no50kyear_core::config::Tls::Verify => "verify (certificate and host name checked)",
+        },
+        d.ca_file
+            .as_ref()
+            .map_or(String::new(), |f| format!(", CA from {f}"))
+    );
+    let db = match connect(d).await {
+        Ok(db) => db,
+        Err(Failure(_, message)) => {
+            println!("database: FAILED: {message}");
+            return false;
+        }
+    };
+    println!("database: ok (connected as no50kyear_app, PostgreSQL 18 or newer)");
+    let ok = match migration_state(&db).await {
+        Ok(state) if state.up_to_date() => {
+            println!(
+                "migrations: ok (at {})",
+                state.applied.last().copied().unwrap_or(0)
+            );
+            true
+        }
+        Ok(state) => {
+            println!(
+                "migrations: {} pending {:?}; run `no50kyear migrate`",
+                state.pending.len(),
+                state.pending
+            );
+            false
+        }
+        Err(Failure(_, message)) => {
+            println!("migrations: FAILED: {message}");
+            false
+        }
+    };
+    let prepared = installation(&db, config).await;
+    db.close().await;
+    ok && prepared
+}
+
+/// Asks the server of this configuration for `/healthz`. No database, no
+/// output: the exit code is the answer (0 alive, 1 not).
+async fn alive(config: &Config) -> Result<(), Failure> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut address = config.server.listen;
+    // A server that listens on every address is asked on the local one.
+    if address.ip().is_unspecified() {
+        address.set_ip(if address.is_ipv4() {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        });
+    }
+    let asked = async {
+        let mut stream = tokio::net::TcpStream::connect(address).await?;
+        stream
+            .write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            .await?;
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).await?;
+        Ok::<_, std::io::Error>(answer)
+    };
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(3), asked).await;
+    match answer {
+        Ok(Ok(bytes))
+            if bytes.starts_with(b"HTTP/1.0 200") || bytes.starts_with(b"HTTP/1.1 200") =>
+        {
+            Ok(())
+        }
+        Ok(Ok(_)) => Err(Failure(
+            1,
+            format!("the server at {address} does not answer /healthz with 200"),
+        )),
+        Ok(Err(e)) => Err(Failure(1, format!("no server at {address}: {e}"))),
+        Err(_) => Err(Failure(
+            1,
+            format!("the server at {address} did not answer within 3 s"),
+        )),
+    }
+}
+
+/// What `doctor` checks beyond the migrations: that the database is set up
+/// the way the permission model needs it (ADR 1, ADR 2 §7), and room on disk.
+async fn installation(db: &Db, config: &Config) -> bool {
+    let mut ok = true;
+    let mut owner = match db.owner().acquire().await {
+        Ok(owner) => owner,
+        Err(e) => {
+            println!("privileges: FAILED: cannot connect as no50kyear_owner: {e}");
+            return false;
+        }
+    };
+    // What only a superuser can provide.
+    match bootstrap::missing(&mut owner).await {
+        Ok(missing) if missing.is_empty() => {
+            println!(
+                "privileges: ok (extensions, no50kyear_owner bypasses row-level security, PUBLIC revoked)"
+            )
+        }
+        Ok(missing) => {
+            ok = false;
+            println!("privileges: a superuser has to run:");
+            for statement in missing {
+                println!("  {statement}");
+            }
+        }
+        Err(e) => {
+            ok = false;
+            println!("privileges: FAILED: {e}");
+        }
+    }
+    // The roles of request traffic must stay small: injected SQL can do what they can.
+    let too_strong: Result<Vec<String>, sqlx::Error> = sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles WHERE rolname IN ('no50kyear_app', 'no50kyear_auth') \
+         AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR pg_has_role(oid, 'no50kyear_owner', 'MEMBER')) \
+         ORDER BY rolname",
+    )
+    .fetch_all(&mut *owner)
+    .await;
+    match too_strong {
+        Ok(roles) if roles.is_empty() => {
+            println!(
+                "roles: ok (no50kyear_app and no50kyear_auth are plain logins, not members of no50kyear_owner)"
+            )
+        }
+        Ok(roles) => {
+            ok = false;
+            println!(
+                "roles: {} must be a plain login role: no superuser, BYPASSRLS, CREATEROLE, CREATEDB, not a member of no50kyear_owner",
+                roles.join(", ")
+            );
+        }
+        Err(e) => {
+            ok = false;
+            println!("roles: FAILED: {e}");
+        }
+    }
+    // Every table of the catalog and of every workspace: row-level security enabled and forced.
+    let open: Result<Vec<String>, sqlx::Error> = sqlx::query_scalar(
+        "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition \
+           AND (n.nspname = 'meta' OR n.nspname ~ '^ws_[0-9]+$') \
+           AND NOT (c.relrowsecurity AND c.relforcerowsecurity) ORDER BY 1",
+    )
+    .fetch_all(&mut *owner)
+    .await;
+    match open {
+        Ok(tables) if tables.is_empty() => {
+            println!(
+                "row-level security: ok (enabled and forced on every table of meta and of the workspaces)"
+            )
+        }
+        Ok(tables) => {
+            ok = false;
+            println!(
+                "row-level security: NOT forced on {} table(s):",
+                tables.len()
+            );
+            for table in tables.iter().take(20) {
+                println!("  {table}");
+            }
+        }
+        Err(e) => {
+            ok = false;
+            println!("row-level security: FAILED: {e}");
+        }
+    }
+    let failed: Result<i64, sqlx::Error> =
+        sqlx::query_scalar("SELECT count(*) FROM meta.structure_followup WHERE state = 'failed'")
+            .fetch_one(&mut *owner)
+            .await;
+    match failed {
+        Ok(0) => println!("structure follow-ups: ok (none failed)"),
+        Ok(n) => {
+            // Not a broken installation: an administrator of the workspace has to look at them.
+            println!("structure follow-ups: {n} failed; see \"Structure changes\" in the workspace")
+        }
+        Err(e) => {
+            ok = false;
+            println!("structure follow-ups: FAILED: {e}");
+        }
+    }
+    // Room where No50kyear writes: its data directory, or where it runs.
+    let place = config.server.data_dir.clone().unwrap_or_else(|| ".".into());
+    match fs4::available_space(&place) {
+        Ok(bytes) => {
+            let free = bytes / (1024 * 1024);
+            if free < 1024 {
+                ok = false;
+                println!("disk space: only {free} MiB free in {place}");
+            } else {
+                println!("disk space: ok ({} GiB free in {place})", free / 1024);
+            }
+        }
+        Err(e) => {
+            ok = false;
+            println!("disk space: FAILED: {place}: {e}");
+        }
+    }
+    // The store of uploaded files: written to, read from and cleaned up once.
+    if config.files.s3.is_none() && config.files.dir.is_none() {
+        println!("files: no store configured; uploads are refused");
+    } else {
+        let checked = match file_store(config) {
+            Ok(files) => files.check().await,
+            Err(Failure(_, problem)) => Err(problem),
+        };
+        match checked {
+            Ok(()) => println!("files: ok"),
+            Err(problem) => {
+                ok = false;
+                println!("files: FAILED: {problem}");
+            }
+        }
+    }
+    ok
+}
+
+/// Writes the backup of a workspace and says where it is.
+async fn backup(config: &Config, workspace: i64, out: Option<String>) -> Result<(), Failure> {
+    let (db, _) = ready(config).await?;
+    let files = file_store(config)?;
+    let path = match (out, &config.backup.dir) {
+        (Some(out), _) => std::path::PathBuf::from(out),
+        (None, Some(dir)) => {
+            no50kyear_files::backup::backup_path(std::path::Path::new(dir), workspace)
+        }
+        (None, None) => {
+            return Err(Failure(
+                EXIT_CONFIG,
+                "say where the backup goes with --out FILE, or set backup.dir (NO50KYEAR_BACKUP_DIR) or server.data_dir (NO50KYEAR_DATA_DIR)".into(),
+            ));
+        }
+    };
+    let written = files.backup(&db, workspace, &path).await.map_err(|e| {
+        let code = if e.kind == no50kyear_core::ErrorKind::NotFound {
+            EXIT_CONFIG
+        } else {
+            1
+        };
+        Failure(
+            code,
+            format!(
+                "backup of workspace {workspace} failed: {} ({:?})",
+                e.code,
+                std::error::Error::source(&e)
+            ),
+        )
+    })?;
+    db.close().await;
+    println!(
+        "backup of workspace {workspace} written to {}: {} bytes, {} of {} files",
+        path.display(),
+        written.bytes,
+        written.files,
+        written.documents
+    );
+    Ok(())
+}
+
+/// Where a restore puts the backup.
+enum Target {
+    /// A new workspace of this organization, under this name if one is given.
+    New(i64, Option<String>),
+    /// In the place of what this workspace holds.
+    Replace(i64),
+}
+
+/// Restores a backup, in the name of an administrator.
+async fn restore(config: &Config, file: &str, target: Target, acting: &str) -> Result<(), Failure> {
+    let (db, _) = ready(config).await?;
+    let files = file_store(config)?;
+    let auth = no50kyear_auth::Auth::new(db.clone(), no50kyear_auth::Settings::default());
+    let told = |e: no50kyear_core::Error| {
+        Failure(
+            if e.kind == no50kyear_core::ErrorKind::Internal {
+                1
+            } else {
+                EXIT_CONFIG
+            },
+            format!(
+                "restore failed: {} ({:?})",
+                e.code,
+                std::error::Error::source(&e)
+            ),
+        )
+    };
+    let who = auth.act_as(acting).await.map_err(|_| {
+        Failure(
+            EXIT_CONFIG,
+            format!("--as {acting}: there is no active user with this address"),
+        )
+    })?;
+    let path = std::path::Path::new(file);
+    let done = match &target {
+        Target::New(organization, name) => {
+            files
+                .restore(&db, &who, path, *organization, name.as_deref())
+                .await
+        }
+        Target::Replace(workspace) => files.restore_over(&db, &who, path, *workspace).await,
+    };
+    // The session of the command ends with it, whatever happened.
+    let _ = auth.end(&who).await;
+    let restored = done.map_err(told)?;
+    db.close().await;
+    println!(
+        "restored {} workspace {}: {} tables, {} records, {} history entries, {} files",
+        match target {
+            Target::New(..) => "as",
+            Target::Replace(_) => "over",
+        },
+        restored.loaded.workspace,
+        restored.loaded.tables,
+        restored.loaded.records,
+        restored.loaded.history,
+        restored.files
+    );
+    for note in &restored.notes {
+        println!("  not carried over: {note}");
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let (config, origin) = match settings::load(cli.config.as_deref()) {
+        Ok(found) => found,
+        Err(e) => {
+            eprint!("{e:#}");
+            return ExitCode::from(EXIT_CONFIG);
+        }
+    };
+    let result = match cli.command {
+        Command::Doctor { alive: true } => alive(&config).await,
+        Command::Doctor { alive: false } => {
+            if doctor(&config, &origin).await {
+                Ok(())
+            } else {
+                Err(Failure(1, "doctor found problems".into()))
+            }
+        }
+        Command::Migrate { check, no_backup } => run_migrations(&config, check, no_backup).await,
+        Command::Backup { workspace, out } => backup(&config, workspace, out).await,
+        Command::Restore {
+            file,
+            organization,
+            replace,
+            acting,
+            name,
+        } => {
+            let target = match (replace, organization) {
+                (Some(workspace), _) => Target::Replace(workspace),
+                (None, Some(organization)) => Target::New(organization, name),
+                // clap asks for one of the two.
+                (None, None) => Target::New(0, name),
+            };
+            restore(&config, &file, target, &acting).await
+        }
+        Command::Init { print_sql: true } => match database(&config) {
+            Ok(db) => {
+                print!("{}", bootstrap::sql_for_dba(db));
+                Ok(())
+            }
+            Err(e) => Err(e),
+        },
+        Command::Init { print_sql: false } => bootstrap::run(&config).await,
+        Command::Serve { init } => {
+            // The bootstrap prints plain lines; the log starts after it.
+            let prepared = if init {
+                bootstrap::run(&config).await
+            } else {
+                Ok(())
+            };
+            match prepared {
+                Ok(()) => {
+                    init_logging(&config);
+                    serve(&config).await
+                }
+                Err(e) => Err(e),
+            }
+        }
+        Command::Worker => {
+            init_logging(&config);
+            worker(&config).await
+        }
+        Command::Admin { task } => admin(&config, task).await,
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure(code, message)) => {
+            eprintln!("error: {message}");
+            ExitCode::from(code)
+        }
+    }
+}

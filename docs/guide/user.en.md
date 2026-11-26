@@ -1,0 +1,316 @@
+# User guide (0.2)
+
+No50kyear keeps your data in tables that you build yourself — without
+programming — and that several people work in at once, each seeing and
+changing what they are allowed to.
+
+This guide follows the pages. Words in “quotes” are what the pages say.
+
+## The parts
+
+- An **organization** holds people's custom roles and its workspaces.
+- A **workspace** is one body of data with its members. Everything below
+  is inside one workspace.
+- An **app** is a group of tables, with an icon and a colour.
+- A **table** has **fields** (its columns) and **records** (its rows).
+- A **view** is a way to look at a table: which columns, in which order,
+  filtered and grouped how.
+
+Every table, field and view has a name for people and an internal name
+(letters, digits, underscores) that addresses and the API use. The name
+can change at any time; so can the internal name, but links you saved
+then point nowhere.
+
+## Starting
+
+Sign in. The start page lists your workspaces. An administrator of an
+organization can make a workspace there, and can install the sample
+“Inventory” to look around in: items, categories, storage locations,
+suppliers, purchase orders, order lines and stock movements. Its
+purchase orders have a board by their state (“By state”), a calendar of
+their deliveries (“Deliveries”) and a print layout (“Purchase order”);
+its storage locations print a “Stock list”.
+
+Your name, language (English or German), time zone and password are
+under your name at the top right.
+
+## Looking at records
+
+Open an app, then a table. You see its first view as a grid.
+
+- **Sort:** click the head of a column; again for the other direction.
+  A choice is ordered by the order of its options, a person by name, a
+  linked record by its label. Up to three sort keys can be set in the
+  view's settings.
+- **Search:** the box above the grid finds the records that have your
+  words in a searchable field. A word may be the beginning of one; from
+  three letters on, text inside a word is found too (“olt” finds
+  “Bolt”). The search box on the workspace's page searches every table.
+- **Filter:** choose a field, a test (“contains”, “is”, “greater than”
+  …) and a value. “More conditions …” opens the filter builder, where
+  conditions are combined with “All of these” and “Any of these”.
+- **Groups:** a view can show its records in groups (by up to two
+  fields), each with its number of records and the totals of the footer.
+- **Footer:** number of records and, per column, filled / sum / average
+  / smallest / largest.
+- **Saved views** are the tabs above the grid. What you sorted, filtered
+  and grouped is in the address of the page: you can bookmark it or send
+  it. Administrators save it as a view (“⚙”).
+
+## Boards
+
+A view can be a board instead of a grid (since 0.2): a column of cards
+for every value of one field — a single choice, a person, or a link to
+one record. An administrator turns a view into a board in its settings
+("Board": the field to make columns of, and optionally a number field to
+sum up per column). The cards show the view's columns, the first as
+their title; a click on the title opens the record.
+
+Drag a card to another column and the record gets that column's value —
+if you may edit the field. Drag it up or down to order the cards; every
+board keeps its own order. A column shows up to 100 cards and says how
+many more there are; filter or search to see the others.
+
+## Calendars
+
+A view can be a calendar instead of a grid (since 0.2). An administrator
+chooses in the view's settings ("Calendar") the date or date-time field
+where a record begins, optionally a field of the same type where it ends,
+and optionally a single-choice field whose option colours the entries
+get. Every record is shown on the days from its start to its end; a
+record without an end is on one day. A date-time is shown in your time
+zone, with its time on the first day.
+
+The calendar shows a month or a week; the arrows go back and ahead, and
+"Today" comes back. The address says where the calendar stands, so a
+link to it opens the same month. Drag an entry to another day and its
+start and end move by as many days, a date-time keeping its time of day
+— if you may edit both fields. The "+" of a day opens a new record with
+that day as its start. A month or a week shows up to 500 records; filter
+to see the others.
+
+## While others work
+
+A page that shows a table follows what others change (since 0.2). A row
+someone else changed is replaced by itself. New records are not pushed
+into your page: a line above the grid says that the table has changed
+and offers the current state. If you have a record's form open and the
+record changes meanwhile, the form says so and offers to load it again —
+saving an older form is refused in any case.
+
+## Changing records
+
+Whether you see the following depends on your role and the table's
+rules.
+
+- **In the grid:** double-click a cell (or press Enter on it), type,
+  press Enter. Escape leaves it as it was. If the value does not fit —
+  letters in a number — the cell says so and keeps its value.
+- **Several cells at once:** Shift with an arrow key, Shift+click or a
+  drag with the mouse marks a range of cells. Ctrl+C copies it as text
+  with tabs, which a spreadsheet takes as it is; Ctrl+V pastes such text
+  from the marked cell on (one value pasted into a range goes into every
+  cell of it). Ctrl+D fills the first row of the range down, Delete
+  empties it, Ctrl+X copies and empties it. Cells you may not
+  change, files, rich text and places are left out, and a paste does not
+  add records: what reaches past the last row shown is left out, and the
+  grid says so. Everything of one paste is saved together — if one cell
+  does not fit or a record was changed by someone else, nothing is saved
+  and the cells are marked. At most 1 000 cells at once.
+- **Ctrl+Z** takes back the last change made in the grid of this page,
+  once, unless someone changed those records since.
+- **Ticking rows:** Shift+click on a tick ticks every row between it and
+  the one ticked before.
+- **Columns that stay:** the first column stays in place when the grid is
+  scrolled sideways; in the view's settings an administrator chooses how
+  many (none to three). The keys are listed under “Keyboard” below the
+  grid.
+- **In the form:** “↗” at the start of a row opens the record in the
+  panel on the right. “Save” saves the whole form. If someone else
+  changed the record in the meantime, you are told and nothing is
+  overwritten.
+- **“New record”** opens an empty form.
+- **Delete:** “×” in the row, or tick several rows and “Delete the
+  ticked records”. A record that others link to stays, unless the link
+  says otherwise (see “Links”).
+- **“Change all …”** sets one field of every record the view shows —
+  with its filter and search — to one value, or deletes them all after
+  you confirmed their number. All or nothing, at most 10 000.
+- **“Duplicate”** in the form makes a copy, with or without the records
+  of its lists.
+- **History:** the tab “History” of a record shows who changed what and
+  when, and can put an earlier value back. The workspace has a history
+  of everything.
+
+## Field types
+
+Text, Long text, Rich text, Number (exact decimals), Yes / No, Date,
+Time, Date and time, Choice, Multiple choice, E-mail, Phone, Web address, User, Link to
+a record, List of linked records, File, Several files, Location.
+
+- A **choice** has options you name, order, colour and archive. An
+  archived option stays in the records that have it and is not offered
+  for new ones.
+- **E-mail, phone and web address** must look like one.
+- **Rich text** (since 0.2) is written in the record form with buttons
+  for bold, italic, underlined, struck through, headings, paragraphs,
+  lists, quotations and links. What is kept: paragraphs, two levels of
+  heading, lists, quotations, preformatted text, line breaks, bold,
+  italic, underlined, struck-through and code, and links to `http`,
+  `https` and `mailto` addresses. Everything else — colours, fonts,
+  pictures, tables, scripts — is taken out when the record is saved,
+  whether it was typed, pasted, imported or sent through the REST API. A
+  grid cell, a card and a calendar entry show the words without
+  formatting; the search finds the words, not the formatting. Rich text
+  cannot be sorted, grouped or filtered by. A field becomes rich text, or
+  stops being it, only while its table has no records.
+- A **location** (since 0.2) is an address, a point, or both. The record
+  form has a line for the address and two boxes for latitude and
+  longitude in degrees (WGS 84; a comma works in place of the point).
+  Latitude goes from -90 to 90, longitude from -180 to 180, and a point
+  needs both. If your administrator has set up a map (operator guide,
+  “Maps”), a click on the map beside them sets the point. A cell shows
+  `address (latitude, longitude)`; that is also how a location is
+  written in an export and read in an import (the address alone, or
+  `latitude, longitude` alone, works too). The search finds the address.
+  A view can ask whether a location “is set” or “is empty”; it cannot be
+  sorted or grouped by, and it has no default value. A field becomes a
+  location, or stops being one, only while its table has no records.
+- A **user** field names a member of the workspace.
+- **Files** are uploaded in the form; pictures get a thumbnail. A file
+  is seen by whoever can read a record that holds it.
+
+## Links
+
+A “Link to a record” points from one table to a record of another (or
+the same) table. The other table gets a “List of linked records”
+automatically. “Many to many” makes a list on both sides.
+
+- In the form you pick the linked record from a list with a search box;
+  in the grid you can type its label or `#` and its number.
+- The form of a record shows the records that link to it as a small
+  grid, and “Add a record to …” starts a new one with the link filled
+  in.
+- The settings of a link say what happens when the linked record is
+  deleted: not while records link to it; empty the link; or delete the
+  linking records too. The last happens only if you may delete all of
+  those yourself.
+
+## Import and export
+
+**Export:** “CSV”, “XLSX” or “JSON” above the grid gives you the view as
+it is shown — filter, order, search, columns. A view with more than
+20 000 records is written in the background and offered on a page when
+it is done; the file is kept for one day.
+
+**Import:** “Import …” takes a CSV file, an Excel workbook (its first
+sheet) or a JSON array of objects. The first row names the columns.
+
+1. Choose the file.
+2. Say which column goes into which field, what happens to a row (new
+   record; change an existing one; either), and what a row finds its
+   record by (the record number or a unique field).
+3. “Check what would happen” really tries it and takes it back: you see
+   how many records would be made and changed and which rows are
+   refused and why.
+4. “Import now”. With refused rows nothing is imported unless you tick
+   that the others shall be.
+
+An empty cell means empty. Importing the same file twice changes
+nothing. A file with more than 20 000 rows is imported in the
+background: the check looks at its first 1 000 rows, the rows that can
+be written are written, the others are listed with their row number.
+
+## Printing
+
+A table can have print layouts: how one of its records is printed as a
+PDF — a purchase order, a delivery note, a label.
+
+- **Printing a record:** the record form lists, under “Documents”, the
+  layouts you may print with. A click opens the PDF in a new tab.
+  “Keep” puts the PDF into a file field of the record instead, where it
+  stays with the record (you need the right to change the record).
+- **Every record of a view:** “Print every record shown …” above the
+  grid makes one PDF of all records the view shows — with its filter,
+  search and order — each record starting on a page of its own, with its
+  own page numbers. Tick “with the PDFs of the records” to have the PDFs
+  in the records' file fields follow each record. It is made in the
+  background; the page that opens offers the file when it is done (up to
+  2 000 records; the file is kept for a day).
+- **What is printed** is what you may read: a field you may not read is
+  left out, and so is a list whose condition names one. Dates and
+  numbers are written as your language writes them, and so are the
+  texts of the layout where they have a translation.
+
+**Designing a layout** (administrators): “Print layouts …” on the page
+of a table's fields. A page has a header and a footer, printed on every
+page, and a body between them. Each holds blocks, one under the other:
+
+- *Text* — `{name}` in it stands for the value of the field with that
+  internal name. A second text for the other language can be given.
+- *Fields* — fields with their names, in one to four columns.
+- *Picture* — the first picture of a file field.
+- *List* (body only) — the records of a list of links as a table that
+  continues over pages, its head repeated, with a column per field and
+  under it a sum, an average, a count, the smallest or the largest. The
+  condition and order can be taken from a view of the other table.
+- *Columns* — blocks side by side. *Space*, *Page break*, *Page number*
+  (“Page 1 of 3”).
+
+“Preview” shows a record — the first, or the one whose number you give —
+through the layout as the form has it, without saving. “Who may print
+with it”: everyone who reads the table, or only some roles.
+Administrators always may.
+
+## Building (administrators of a workspace)
+
+- **Apps and tables:** “New app” on the workspace's page, “New table” on
+  the app's page.
+- **Fields:** “Fields” under the grid, or “+” at the end of the grid's
+  head. A field can be required, unique, indexed, searchable, and have a
+  default. Changing the type of a field that has values is done in the
+  background, value by value; what cannot be converted becomes empty and
+  you are told how many before you confirm.
+- **Trash:** a field or table you remove goes to the trash first, with
+  its values, and can be taken out again. Deleting it from the trash is
+  final. Before a field goes, the page lists what uses it.
+- **Form:** “Form” on the fields page arranges the record form: tabs,
+  sections of one to four columns, headings.
+- **Names in the other language:** tables, fields and views can have a
+  second name, shown to people who use that language.
+- **“Structure changes”** lists every change of structure with who made
+  it.
+
+## Who may do what
+
+Members have a role in the workspace: **Administrator**, **Editor**,
+**Viewer** or no access. An organization can define roles of its own and
+give them to members per workspace.
+
+- **“Members”** (workspace settings): invite someone by e-mail address
+  and role. If the installation has no mail server, the page shows the
+  link to pass on.
+- **“Permissions”** of a table: which roles may read, create, edit and
+  delete, each with an optional condition on the record (“only where
+  Owner is the current user”). A new table lets every member read and
+  editors change.
+- **Fields** can be limited to roles for reading and for writing.
+- **Apps** can be limited to roles.
+
+Administrators may always do everything. What the rules deny is denied
+everywhere: in pages, in exports, in file links and in the API.
+
+## For other programs
+
+- **“API keys”** (workspace settings): a key with a role, for the REST
+  API under `/api/v1/workspace/<n>`. The page of the key's API
+  description (OpenAPI) lists what it can do.
+- **“Database access”** (workspace settings): a read-only login to the
+  PostgreSQL database for reporting tools. It reads every record and
+  field of the workspace, past the permission rules — give it only to
+  people who may see everything. Whoever runs the installation has to
+  allow it first.
+
+## Not in 0.2
+
+Formulas and automations, comments, public links. They are planned; `parity.csv` says for which release.

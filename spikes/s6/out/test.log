@@ -1,0 +1,71 @@
+## build
+    Finished `release` profile [optimized] target(s) in 0.14s
+binary: 3357160 bytes, ELF 64-bit LSB pie executable, x86-64, static-pie linked
+image: 3361996 bytes, user 10001:10001
+
+## compose file
+ok   compose.yaml parses (podman version 4.9.3)
+   not started through compose: this podman has no DNS between containers (network backend: cni)
+
+## first start on an empty volume (same settings as compose.yaml, in one pod)
+ok   healthy 1826 ms after start (includes PostgreSQL initialising its data directory; the app waited for it)
+   | waiting for PostgreSQL at 10.0.2.100:5432
+   | created role no50kyear_owner
+   | created role no50kyear_app
+   | created role no50kyear_auth
+   | created database no50kyear
+   | created the first administrator admin@example.org
+   | bootstrap done in 1203 ms
+   | listening on 0.0.0.0:8080
+ok   page shows one user
+ok   htmx comes out of the binary
+ok   the page refers to no other host
+ok   three roles, owner with BYPASSRLS
+ok   extensions pg_trgm and btree_gist
+ok   TEMPORARY revoked from PUBLIC
+ok   admin password stored as argon2id hash
+ok   app role cannot read the user table
+ok   app role logs in with the password full of quotes
+ok   container runs as uid 10001, read-only root, no capabilities
+ok   no role password in the PostgreSQL log
+
+## restart, remove and start again
+   stop on SIGTERM: 232 ms
+ok   restart: healthy after 156 ms
+   | bootstrap done in 1203 ms
+   | bootstrap done in 65 ms
+ok   restart created nothing again
+ok   containers removed and started again: data kept (still one user)
+ok   changed db_app secret: the role's password follows on restart
+ok   health check command inside the container
+
+## two app containers starting at the same moment on an empty server
+ok   both healthy
+ok   one administrator, not two
+ok   no error in either log
+   app1 created: 5
+   app2 created: 0
+
+## configuration errors (against the server of the previous case)
+ok   missing passwords: exit 2 — configuration error: NO50KYEAR_DB_OWNER_PASSWORD (or NO50KYEAR_DB_OWNER_PASSWORD_FILE) is not set
+ok   value and _FILE both set: exit 2 — configuration error: NO50KYEAR_DB_APP_PASSWORD and NO50KYEAR_DB_APP_PASSWORD_FILE are both set; use one
+ok   wrong superuser password: exit 4 at once — error: connecting as postgres to database postgres: password authentication failed for user "postgres" at line 317
+ok   no server: exit 5 after 60445 ms — error: no PostgreSQL at 127.0.0.1:5432 after 60 s: error communicating with database: Connection ref
+
+## PostgreSQL 17
+ok   refused with exit 3 — error: PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) found; No50kyear needs PostgreSQL 18 or newer
+ok   nothing was created on the old server
+
+## without a superuser connection
+ok   empty server: exit 4 and the SQL to run is printed
+ok   one extension left out by the administrator: exit 4, names it — CREATE EXTENSION btree_gist;
+ok   after the administrator ran the printed SQL: starts without a superuser
+
+## network without internet access
+ok   the internal network really has no way out
+ok   bootstrap and page work there
+ok   script and stylesheet load there
+ok   no failed lookup or connection attempt in the app log
+
+35 passed, 0 failed
+exit 0

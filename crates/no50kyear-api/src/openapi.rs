@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The OpenAPI document of a workspace, made from its catalog as the key
+//! sees it: the tables of the apps open to the key, each with the fields
+//! the key may read. Nothing is described that the key could not call.
+
+use axum::response::{IntoResponse, Response};
+use no50kyear_core::catalog::{FieldType, TableState};
+use no50kyear_records::Records;
+use serde_json::{Map, Value as Json, json};
+
+use crate::{ApiError, Caller};
+
+/// The JSON schema of a value of a field type, as the API sends it.
+fn value_schema(ty: FieldType) -> Json {
+    match ty {
+        FieldType::Number => {
+            json!({ "type": "string", "description": "An exact decimal, e.g. \"12.50\"." })
+        }
+        FieldType::Bool => json!({ "type": "boolean" }),
+        FieldType::Date => json!({ "type": "string", "format": "date" }),
+        FieldType::Time => json!({ "type": "string", "description": "HH:MM:SS" }),
+        FieldType::Datetime => json!({ "type": "string", "format": "date-time" }),
+        FieldType::Choice => json!({ "type": "integer", "description": "The id of an option." }),
+        FieldType::MultiChoice => json!({ "type": "array", "items": { "type": "integer" } }),
+        FieldType::User => json!({ "type": "string", "format": "uuid" }),
+        FieldType::LinkOne | FieldType::File => json!({ "type": "integer" }),
+        FieldType::Files => json!({ "type": "array", "items": { "type": "integer" } }),
+        FieldType::RichText => json!({
+            "type": "string",
+            "description": "HTML; what is not on the allow-list of the user guide (\"Field types\") is taken out when it is written."
+        }),
+        FieldType::Location => json!({
+            "type": "object",
+            "description": "An address, a point (WGS 84, degrees), or both; latitude and longitude come together.",
+            "properties": {
+                "address": { "type": "string", "nullable": true },
+                "lat": { "type": "number", "minimum": -90, "maximum": 90, "nullable": true },
+                "lon": { "type": "number", "minimum": -180, "maximum": 180, "nullable": true }
+            },
+            "additionalProperties": false
+        }),
+        _ => json!({ "type": "string" }),
+    }
+}
+
+pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
+    let catalog = caller.catalog.clone();
+    let ws = catalog.workspace.id;
+    let mut paths = Map::new();
+    let mut schemas = Map::new();
+    let error = json!({ "$ref": "#/components/responses/Error" });
+    for app in catalog
+        .apps()
+        .iter()
+        .filter(|a| a.visible_to(&caller.tokens))
+    {
+        for table in catalog
+            .tables()
+            .iter()
+            .filter(|t| t.app_id == app.id && t.state == TableState::Active)
+        {
+            // A table the key may not read is not part of its API.
+            let Ok(records) = Records::open(&mut caller.tx, &catalog, &table.internal_name).await
+            else {
+                continue;
+            };
+            let name = format!("{}_{}", app.internal_name, table.internal_name);
+            let mut properties = Map::new();
+            for field in records.readable() {
+                let mut schema = value_schema(field.ty);
+                schema["title"] = Json::String(field.name.clone());
+                schema["nullable"] = Json::Bool(!field.required);
+                if !records.may_write(field) {
+                    schema["readOnly"] = Json::Bool(true);
+                }
+                properties.insert(field.internal_name.clone(), schema);
+            }
+            schemas.insert(
+                name.clone(),
+                json!({
+                    "type": "object",
+                    "title": table.name,
+                    "properties": {
+                        "id": { "type": "integer", "readOnly": true },
+                        "rev": { "type": "integer", "readOnly": true },
+                        "created_at": { "type": "string", "format": "date-time", "readOnly": true },
+                        "updated_at": { "type": "string", "format": "date-time", "readOnly": true },
+                        "fields": { "type": "object", "properties": properties },
+                    },
+                }),
+            );
+            let record = json!({ "$ref": format!("#/components/schemas/{name}") });
+            let base = format!(
+                "/api/v1/workspace/{ws}/modules/{}/tables/{}/records",
+                app.internal_name, table.internal_name
+            );
+            let body = |schema: Json| json!({ "required": true, "content": { "application/json": { "schema": schema } } });
+            let answer = |schema: Json| json!({ "description": "OK", "content": { "application/json": { "schema": schema } } });
+            let tag = json!([table.name]);
+            paths.insert(
+                base.clone(),
+                json!({
+                    "get": {
+                        "tags": tag, "summary": format!("List records of {}", table.name),
+                        "parameters": [
+                            { "name": "fields", "in": "query", "schema": { "type": "string" }, "description": "Internal names, comma-separated." },
+                            { "name": "filter", "in": "query", "schema": { "type": "string" }, "description": "An expression (AST v1) as JSON or base64url." },
+                            { "name": "sort", "in": "query", "schema": { "type": "string" }, "description": "Internal names, comma-separated; '-' in front for descending." },
+                            { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Words to search for." },
+                            { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 500, "default": 50 } },
+                            { "name": "after", "in": "query", "schema": { "type": "string" }, "description": "'next' of the page before." },
+                        ],
+                        "responses": { "200": answer(json!({ "type": "object", "properties": {
+                            "records": { "type": "array", "items": record }, "next": { "type": "string", "nullable": true } } })), "default": error },
+                    },
+                    "post": {
+                        "tags": tag, "summary": format!("Create records of {}", table.name),
+                        "requestBody": body(json!({ "type": "object", "properties": { "fields": { "type": "object" } } })),
+                        "responses": { "201": answer(record.clone()), "default": error },
+                    },
+                    "patch": {
+                        "tags": tag, "summary": format!("Change several records of {}", table.name),
+                        "requestBody": body(json!({ "type": "object", "properties": {
+                            "records": { "type": "array", "items": { "type": "object" } }, "override": { "type": "boolean" } } })),
+                        "responses": { "200": answer(json!({ "type": "object" })), "default": error },
+                    },
+                }),
+            );
+            let id = json!([{ "name": "record", "in": "path", "required": true, "schema": { "type": "integer" } }]);
+            paths.insert(
+                format!("{base}/{{record}}"),
+                json!({
+                    "parameters": id,
+                    "get": { "tags": tag, "summary": "One record", "responses": { "200": answer(record.clone()), "default": error } },
+                    "patch": {
+                        "tags": tag, "summary": "Change a record",
+                        "description": "Needs `_expected.rev` (409 if the record changed since) or `override`.",
+                        "requestBody": body(json!({ "type": "object", "properties": {
+                            "fields": { "type": "object" },
+                            "_expected": { "type": "object", "properties": { "rev": { "type": "integer" } } },
+                            "override": { "type": "boolean" } } })),
+                        "responses": { "200": answer(record.clone()), "default": error },
+                    },
+                    "delete": {
+                        "tags": tag, "summary": "Delete a record",
+                        "parameters": [
+                            { "name": "rev", "in": "query", "schema": { "type": "integer" } },
+                            { "name": "override", "in": "query", "schema": { "type": "boolean" } },
+                        ],
+                        "responses": { "204": { "description": "Deleted" }, "default": error },
+                    },
+                }),
+            );
+            paths.insert(
+                format!("{base}/upsert"),
+                json!({ "post": {
+                    "tags": tag, "summary": "Create or change records by a unique field",
+                    "requestBody": body(json!({ "type": "object", "required": ["key", "records"], "properties": {
+                        "key": { "type": "string" }, "records": { "type": "array", "items": { "type": "object" } } } })),
+                    "responses": { "200": answer(json!({ "type": "object" })), "default": error },
+                } }),
+            );
+            paths.insert(
+                format!("{base}/changes"),
+                json!({ "get": {
+                    "tags": tag, "summary": "What happened to the records, newest first",
+                    "parameters": [
+                        { "name": "since", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+                        { "name": "after", "in": "query", "schema": { "type": "string" } },
+                        { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 200, "default": 100 } },
+                    ],
+                    "responses": { "200": answer(json!({ "type": "object" })), "default": error },
+                } }),
+            );
+            paths.insert(
+                format!("{base}/import/csv"),
+                json!({ "post": {
+                    "tags": tag, "summary": "Import a CSV file",
+                    "parameters": [
+                        { "name": "mode", "in": "query", "schema": { "type": "string", "enum": ["append", "update", "upsert"] } },
+                        { "name": "key", "in": "query", "schema": { "type": "string" } },
+                        { "name": "style", "in": "query", "schema": { "type": "string", "enum": ["en", "de"] } },
+                        { "name": "dry_run", "in": "query", "schema": { "type": "boolean" } },
+                        { "name": "skip_rejected", "in": "query", "schema": { "type": "boolean" } },
+                    ],
+                    "requestBody": { "required": true, "content": { "text/csv": { "schema": { "type": "string" } } } },
+                    "responses": { "200": answer(json!({ "type": "object" })), "default": error },
+                } }),
+            );
+        }
+    }
+    let document = json!({
+        "openapi": "3.0.3",
+        "info": { "title": catalog.workspace.name, "version": catalog.workspace.structure_rev.to_string() },
+        "security": [{ "key": [] }],
+        "paths": paths,
+        "components": {
+            "securitySchemes": { "key": { "type": "http", "scheme": "bearer" } },
+            "schemas": schemas,
+            "responses": { "Error": {
+                "description": "An error",
+                "content": { "application/json": { "schema": { "type": "object", "properties": { "error": {
+                    "type": "object",
+                    "properties": {
+                        "message": { "type": "string" },
+                        "code": { "type": "string" },
+                        "fields": { "type": "array", "items": { "type": "object" } },
+                        "request_id": { "type": "string" },
+                    } } } } } },
+            } },
+        },
+    });
+    Ok(axum::Json(document).into_response())
+}

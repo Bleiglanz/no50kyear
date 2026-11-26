@@ -1,0 +1,55 @@
+# Spike S6a: No50kyear with its own PostgreSQL 18.
+# Before the first start, put one password per file into ./secrets/:
+#   pg_superuser  db_owner  db_app  db_auth  admin_password
+services:
+  db:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser
+    secrets: [pg_superuser]
+    volumes:
+      # PostgreSQL 18 images keep the data in a versioned directory below this path.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  no50kyear:
+    image: localhost/no50kyear-s6:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NO50KYEAR_DB_HOST: db
+      NO50KYEAR_DB_SUPERUSER: postgres
+      NO50KYEAR_DB_SUPERUSER_PASSWORD_FILE: /run/secrets/pg_superuser
+      NO50KYEAR_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner
+      NO50KYEAR_DB_APP_PASSWORD_FILE: /run/secrets/db_app
+      NO50KYEAR_DB_AUTH_PASSWORD_FILE: /run/secrets/db_auth
+      NO50KYEAR_ADMIN_EMAIL: admin@example.org
+      NO50KYEAR_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [pg_superuser, db_owner, db_app, db_auth, admin_password]
+    ports:
+      - "127.0.0.1:${NO50KYEAR_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/no50kyear", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+secrets:
+  pg_superuser: { file: ./secrets/pg_superuser }
+  db_owner: { file: ./secrets/db_owner }
+  db_app: { file: ./secrets/db_app }
+  db_auth: { file: ./secrets/db_auth }
+  admin_password: { file: ./secrets/admin_password }
+
+volumes:
+  pgdata:

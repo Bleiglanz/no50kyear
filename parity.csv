@@ -1,0 +1,57 @@
+area,feature,tier,status,package,notes,doc
+Tenancy,Organization → workspace → app; label and stable internal name on every object,MVP,done,1.5,,docs/guide/user.en.md#the-parts
+Tenancy,"Members, invitations, workspace roles Admin / Editor / Viewer / None",MVP,done,2.5,"Invitations by link, by mail when an SMTP server is configured (PROGRESS Q94, Q96)",docs/guide/user.en.md#who-may-do-what
+Tenancy,Org-level custom roles used in app / table / field permissions,MVP,done,2.5,"Roles of an organization, given per workspace; named in rules, field and app permissions (Q93–Q95)",docs/guide/user.en.md#who-may-do-what
+Tenancy,"App settings: icon, colour, allowed roles, hide from home, hide navigation",MVP,partial,1.5 / 2.5,"Icon, colour, allowed roles and hidden are built; ""hide navigation"" is not",docs/guide/user.en.md#who-may-do-what
+Tenancy,"Branding (logo, colours)",V2,not started,,,
+Tenancy,"Templates: gallery, org-published templates, app bundle export/import",V2,partial,2.13,"One sample bundle (Inventory, with a board, a calendar and two print layouts since 0.2) that an organization's administrator installs; no gallery, no bundles of one's own beyond backup and restore (Q109)",docs/guide/user.en.md#the-parts
+Tenancy,Quotas / usage screen,OPT,dropped,,Decision log of step 0,
+Data model,"Tables, schema editor, navigation order, hide from navigation",MVP,partial,1.6,Tables and fields are built and changed in builder mode; order and hiding in the navigation are not built,docs/guide/user.en.md#building-administrators-of-a-workspace
+Data model,"Fields: text, multi-line, number, yes/no, date, time, date-time, single/multi choice, email, phone, URL, user, file",MVP,done,1.6 / 2.2 / 2.6,"File: one file or several (ADR 11, Q98)",docs/guide/user.en.md#field-types
+Data model,"Field: rich text, written in the record form, sanitised on every write",MVP,done,3.4,"HTML from an allow-list (ammonia); not sortable, groupable or filterable; type changes to and from it only on empty tables (PROGRESS Q116)",docs/guide/user.en.md#field-types
+Data model,"Field: location (address, latitude, longitude), typed or set on a map",MVP,done,3.5,"One column of type meta.location; map only with a tile source (Leaflet vendored); filters is set / is empty; PostGIS (spatial index, within distance) deferred (PROGRESS Q117)",docs/guide/user.en.md#field-types
+Data model,"Fields: appointment, duration, colour, icon, signature, dynamic (multi-)choice",V1,not started,,,
+Data model,"Relations: link one, link many, n:m, embedded form for link-one",MVP,partial,2.3,"Links and lists are built (Q91); the records that link to a record are a small grid in its form, with a link that adds one. An embedded form for the linked record is not built. A deletion takes linking records along only if the user could delete them",docs/guide/user.en.md#links
+Data model,"Field settings: required, unique, indexed, default, display, per-role permission, visibility condition",MVP,partial,1.6 / 2.5,"Required, unique, indexed, default and per-role read / write are built; visibility conditions are not",docs/guide/user.en.md#building-administrators-of-a-workspace
+Data model,"Logic fields (declarative, rollups)",V1,not started,,,
+Data model,"Logic fields (JS, stored)",V1,dropped,,Decision log of step 0 (C4),
+Data model,Dependency inspection before destructive changes; structure migration log,MVP,done,1.6 / 2.11,What names a field is listed before it goes (Q105 d); a table that others link to is refused,docs/guide/user.en.md#building-administrators-of-a-workspace
+Data model,Data-model graph editor,V2,not started,,,
+Data model,"generic Low Code Database 3 extras: composition subtables, barcode, auto-number formats",OPT,dropped,,Decision log of step 0 (A1),
+Records,"Create, read, update, delete, duplicate; inline edit; form side panel; optimistic locking",MVP,done,1.7–1.9 / 2.11,Duplicate with or without the linked records of its lists (Q105 c),docs/guide/user.en.md#changing-records
+Records,"Bulk edit, multi-select actions",MVP,done,2.11,"One change for everything a view shows; deleting ticked records, or everything a view shows after a confirmation that names the number (Q105); in the grid a range of cells is pasted into, filled down or emptied in one batch, and rows are ticked with Shift (3.6, PROGRESS Q118)",docs/guide/user.en.md#changing-records
+Records,Attachments per record,MVP,done,2.6,A field for several files that a table can be created with (ADR 11),docs/guide/user.en.md#changing-records
+Records,History per record and per workspace; restore prior values,MVP,done,1.10 / 2.7,Restoring a deleted record is not built (Q101 g),docs/guide/user.en.md#changing-records
+Records,"Search (table and workspace), bookmarks",MVP,partial,2.7,Search by words and inside words from three characters on (Q101 a); bookmarks are not built,docs/guide/user.en.md#looking-at-records
+Records,"Comments, mentions, notifications",V1,not started,,,
+Views,"Table view: filter, sort, group, columns, footer aggregates; saved views",MVP,done,1.8 / 2.4,"Sorting by an option, a user and a linked record follows what the reader sees (Q92 g); groups by an option are ordered by id",docs/guide/user.en.md#looking-at-records
+Views,"Full grid: keyboard, range selection, copy as TSV, paste as one batch, fill down, undo of the last batch, frozen columns",MVP,done,1.8 / 3.6,"Paste does not add records; undo once, of this page's last batch; no resizing or reordering of columns by dragging (PROGRESS Q118)",docs/guide/user.en.md#changing-records
+Views,"Conditional formatting, view-local logic columns",V1,not started,,,
+Views,"Kanban: a view as a board, columns from a choice, a person or a link, cards dragged between and within columns",MVP,done,3.2,"The order of cards is kept per view; up to 100 cards a column (PROGRESS Q114)",docs/guide/user.en.md#boards
+Views,"Calendar: a view on a date or date-time field, a month or a week, entries dragged to another day, coloured by a choice",MVP,done,3.3,"No appointment type yet (5.1); up to 500 records a month (PROGRESS Q115)",docs/guide/user.en.md#calendars
+Views,"Gallery, chart, pivot",V1,not started,,,
+Views,"Gantt, map",V2,not started,,,
+Views,View sharing by link,V2,not started,,Read-only public view links are planned for step 5,
+Views,"Live updates: a changed row is fetched again by open pages, new records are announced, an open record form says when it is out of date (SSE)",MVP,done,3.1,"One stream per tab and table; events carry ids only, the row is fetched as the visitor (PROGRESS Q113)",docs/guide/user.en.md#while-others-work
+Forms,"Auto-generated form; layout designer with sections, columns, tabs, embedded link-many grids",MVP,partial,1.9 / 2.10,"Layout with tabs, sections, columns, headings, separators and lists of links, edited on a page of its own; no dragging, no grids edited in place (Q104)",docs/guide/user.en.md#building-administrators-of-a-workspace
+Forms,"Visibility / editability conditions, role-specific layouts",V1,not started,,"""Not changed in this form"" per field exists as layout, not as permission",
+Pages,"Canvas + components: text, button, table, metric card, charts, container, tabs, accordion, input",V1,not started,,,
+Pages,Kanban / calendar / gantt / map components,V1–V2,not started,,,
+Pages,Custom component,V2,not started,,,
+Logic,"Buttons, app ""on open"", global functions (browser JS)",V1,not started,,,
+Logic,Record automations on create / update / delete,V1,not started,,,
+Logic,"Scheduled jobs, inbound and outbound webhooks",V1,partial,2.1,The job queue and schedules exist for the system's own jobs; none for builders yet,docs/guide/user.en.md
+Documents,"Print layouts, PDF for one record or a whole view",V1,done,3.7,"Block designer with a PDF preview, lists of links over pages with totals, every record of a view by a job, the PDFs of a record appended, a PDF kept in a file field; no REST endpoint, no free canvas (7.7) (PROGRESS Q119)",docs/guide/user.en.md#printing
+Documents,Workspace documents area,V2,not started,,,
+Import/export,"CSV, XLSX, JSON; staging, mapping, dry run, append / update / upsert",MVP,done,2.8,"Import with mapping, dry run and the three modes; export of a view in the three formats. Beyond 20 000 rows or records a job does it: staged rows, a page that shows how far it is and which rows were refused; the export file is offered when done (Q102). 100 000 rows in one import have not been run",docs/guide/user.en.md#import-and-export
+Import/export,"Synced tables, connectors",V2,not started,,,
+Import/export,"Importer for generic Low Code Database exports (structure + data, no logic)",OPT,not started,,Planned as step 4,
+Integration,"REST records API, API keys, OpenAPI",MVP,partial,2.9,"Records, schema, upsert, changes, CSV import, an OpenAPI document per key. No offset paging, no file endpoints; semantics not checked against the product the plan names (Q103)",docs/guide/user.en.md#for-other-programs
+Integration,"Direct SQL access for reporting tools: readable views, read-only login per workspace",MVP,done,1.6 / 2.14,"Readable views per table; a login per workspace that an administrator makes, reads everything of the workspace past the rules, writes nothing (Q9). Off until the operator lets the owner role create roles",docs/guide/user.en.md#for-other-programs
+Integration,"Structure API (apps, tables, fields)",V1,not started,,,
+Integration,Outbound mail from logic,V1,not started,,Mail exists for invitations only,
+Integration,"Email inbox, linking mails to records",V2,dropped,,Decision log of step 0 (F7),
+AI,"Structure proposals, natural-language filter, script drafting, MCP server",OPT,not started,,Planned for step 5,
+Operations,"Installer, doctor, migrations, backup/restore CLI",MVP,partial,1.11 / 2.12,"Container bootstrap, doctor, migrations, backup, restore as a new workspace or in the place of one (restore --replace), nightly backup. No interactive installer or packages yet (Q84)",docs/guide/operator.md
+Operations,"TOTP, session management UI, metrics endpoint",V1,not started,,,
+Operations,"OIDC SSO, backup UI",V2,not started,,,

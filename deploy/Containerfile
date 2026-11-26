@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The No50kyear image: the static binary and nothing else (ADR 5 §4).
+# Build the binary on the host first, then the image from the repository root:
+#   cargo build --release --locked --target x86_64-unknown-linux-musl -p no50kyear-cli
+#   podman build -t no50kyear -f deploy/Containerfile .
+FROM scratch
+ARG TARGET=x86_64-unknown-linux-musl
+COPY target/${TARGET}/release/no50kyear /no50kyear
+# A numeric user, so that "run as non-root" can be checked without a passwd file.
+USER 10001:10001
+ENV NO50KYEAR_LISTEN=0.0.0.0:8080
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s CMD ["/no50kyear", "doctor", "--alive"]
+ENTRYPOINT ["/no50kyear"]
+# Prepare the database from the environment on every start, then serve.
+CMD ["serve", "--init"]

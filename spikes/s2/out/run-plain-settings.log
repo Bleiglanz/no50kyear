@@ -1,0 +1,123 @@
+
+## setup
+setup done: database no50kyear_s2
+
+## vectors
+vectors: 55 hand-written + 20000 random = 20055 cases; 8164 evaluate to true, 11891 to false
+evaluator disagreements (Rust / JS / SQL x3): 0
+hand-written vectors with a wrong expectation: 0
+
+## security
+     policy | CREATE POLICY p_select ON ws_2.t_docs FOR SELECT TO no50kyear_app USING (current_setting('no50kyear.ws', true) = '2' AND (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['admin']::text[], false) OR (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['editor', 'viewer']::text[], false) AND (created_by = nullif(current_setting('no50kyear.user_id', true), '')::uuid OR f_status = 'public'))))
+     policy | CREATE POLICY p_insert ON ws_2.t_docs FOR INSERT TO no50kyear_app WITH CHECK (current_setting('no50kyear.ws', true) = '2' AND (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['admin']::text[], false) OR (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['editor']::text[], false) AND created_by = nullif(current_setting('no50kyear.user_id', true), '')::uuid)))
+     policy | CREATE POLICY p_update ON ws_2.t_docs FOR UPDATE TO no50kyear_app USING (current_setting('no50kyear.ws', true) = '2' AND (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['admin']::text[], false) OR (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['editor']::text[], false) AND (created_by = nullif(current_setting('no50kyear.user_id', true), '')::uuid AND (f_status <> 'locked' OR f_status IS NULL))))) WITH CHECK (current_setting('no50kyear.ws', true) = '2' AND (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['admin']::text[], false) OR (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['editor']::text[], false) AND (created_by = nullif(current_setting('no50kyear.user_id', true), '')::uuid OR f_status = 'public'))))
+     policy | CREATE POLICY p_delete ON ws_2.t_docs FOR DELETE TO no50kyear_app USING (current_setting('no50kyear.ws', true) = '2' AND (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['admin']::text[], false) OR (coalesce(string_to_array(current_setting('no50kyear.roles', true), ',') && ARRAY['editor']::text[], false) AND created_by = nullif(current_setting('no50kyear.user_id', true), '')::uuid)))
+PASS | A reads: own rows and public rows | 4 rows (expected 4)
+PASS | B reads: own rows and public rows | 3 rows (expected 3)
+PASS | viewer reads: public rows only | 2 rows (expected 2)
+PASS | workspace admin reads everything | 5 rows (expected 5)
+PASS | no session context: nothing | 0 rows (expected 0)
+PASS | A with another workspace's context: nothing | 0 rows (expected 0)
+PASS | admin of another workspace: nothing | 0 rows (expected 0)
+PASS | member without any role: nothing | 0 rows (expected 0)
+PASS | A through the readable view | 4 rows (expected 4)
+PASS | A filters on a hidden row's value | 0 rows (expected 0)
+PASS | A locks a hidden row with SELECT ... FOR UPDATE | 0 rows (expected 0)
+PASS | SET row_security = off does not bypass, it refuses | query would be affected by row-level security policy for table "t_docs"
+PASS | A updates B's hidden row | 0 rows affected (expected 0)
+PASS | A updates B's public row (visible, not editable) | 0 rows affected (expected 0)
+PASS | A updates own locked row | 0 rows affected (expected 0)
+PASS | A updates own row | 1 rows affected (expected 1)
+PASS | A updates all rows: only the editable ones change | 2 rows affected (expected 2)
+PASS | A locks own row (allowed: the edit condition applies to the old row) | 1 rows affected (expected 1)
+PASS | A changes created_by of own row | permission denied for table t_docs
+PASS | A changes the id of own row | column "id" can only be updated to DEFAULT
+PASS | viewer updates a public row | 0 rows affected (expected 0)
+PASS | A inserts own row | 1 rows affected (expected 1)
+PASS | A inserts own row with RETURNING | 1 rows affected (expected 1)
+PASS | A inserts a row as B | new row violates row-level security policy for table "t_docs"
+PASS | viewer inserts own row | new row violates row-level security policy for table "t_docs"
+PASS | no context inserts | new row violates row-level security policy for table "t_docs"
+PASS | A upserts onto B's hidden row via the unique code | new row violates row-level security policy (USING expression) for table "t_docs"
+PASS | A deletes B's hidden row | 0 rows affected (expected 0)
+PASS | A deletes B's public row | 0 rows affected (expected 0)
+PASS | A deletes own row | 1 rows affected (expected 1)
+PASS | viewer deletes a public row | 0 rows affected (expected 0)
+PASS | A truncates | permission denied for table t_docs
+PASS | A exports with COPY TO: visible rows only | 4 rows (expected 4)
+PASS | A imports a row as B with COPY FROM | COPY FROM not supported with row-level security
+PASS | meta.tbl: A sees the tables of workspace 2 only | 2 rows (expected 2)
+PASS | meta.tbl: no context sees nothing | 0 rows (expected 0)
+PASS | pg_stats hides column statistics of an RLS table | 0 rows (expected 0)
+PASS | A creates a temporary table (TEMPORARY revoked from PUBLIC) | permission denied to create temporary tables in database "no50kyear_s2"
+PASS | with TEMPORARY granted: a zero-cost function in WHERE saw 4 titles; hidden ones among them | 0 rows (expected 0)
+INFO | unique constraint reveals that a hidden row has code 'B1' | duplicate key value violates unique constraint "t_docs_f_code_key"
+INFO | pg_class.reltuples reveals the total row count estimate | 5 (A may read 4)
+INFO | create rule 'created_by = me' only: A links a note to B's hidden doc | 1 row inserted; the foreign key does not check visibility
+PASS | create rule + linked(doc, always): A links a note to B's hidden doc | new row violates row-level security policy for table "t_notes"
+PASS | create rule + linked(doc, always): A links a note to a visible doc | 1 rows affected (expected 1)
+security: 41 passed, 0 failed
+
+## gen
+gen: 10000000 tasks, 100000 projects, 10000 users in 70 s; table 1280 MB, indexes 214 MB
+
+## bench
+
+### Without supporting indexes
+
+| Read rule | Rows visible | Page (first) | Page (middle) | count(*) | Grouped aggregate | No-match user: page | No-match user: count |
+|---|---|---|---|---|---|---|---|
+-> Without supporting indexes: no RLS (owner role, reference)
+| no RLS (owner role, reference) | 10000000 | 0.2 ms | 0.1 ms | 326 ms | 989 ms | – | – |
+-> Without supporting indexes: workspace check only
+| workspace check only | 10000000 | 0.2 ms | 0.1 ms | 742 ms | 2.7 s | – | – |
+-> Without supporting indexes: owner: created_by = me
+| owner: created_by = me | 1000 | 1.9 s | 422 ms | 1.9 s | 1.9 s | 1.9 s | 1.9 s |
+-> Without supporting indexes: role list, user has the role
+| role list, user has the role | 10000000 | 0.2 ms | 0.2 ms | 2.3 s | 4.2 s | – | – |
+-> Without supporting indexes: role list, user lacks the role
+| role list, user lacks the role | 0 | 6.2 s | 3.1 s | 2.1 s | 1.8 s | – | – |
+-> Without supporting indexes: field value: status in (open, review)
+| field value: status in (open, review) | 4000000 | 0.2 ms | 0.2 ms | 628 ms | 1.3 s | – | – |
+-> Without supporting indexes: relation: project owner = me, EXISTS
+| relation: project owner = me, EXISTS | 1000 | 214 ms | 222 ms | 1.7 s | 1.8 s | 3.1 s | 1.3 s |
+-> Without supporting indexes: relation, IN (subquery)
+| relation, IN (subquery) | 1000 | 161 ms | 167 ms | 527 ms | 535 ms | 2.2 s | 341 ms |
+-> Without supporting indexes: relation, = ANY (ARRAY(subquery))
+| relation, = ANY (ARRAY(subquery)) | 1000 | 949 ms | 333 ms | 931 ms | 929 ms | 742 ms | 746 ms |
+-> Without supporting indexes: combination, EXISTS
+| combination, EXISTS | 2000 | 292 ms | 298 ms | 7.3 s | 7.8 s | 9.8 s | 7.2 s |
+-> Without supporting indexes: combination, ARRAY
+| combination, ARRAY | 2000 | 277 ms | 291 ms | 3.9 s | 4.0 s | 9.9 s | 3.7 s |
+-> Without supporting indexes: combination, ARRAY + condition repeated in the query
+| combination, ARRAY + condition repeated in the query | 2000 | 3.8 s | 465 ms | 4.0 s | 4.0 s | 3.6 s | 3.7 s |
+indexes built in 37 s
+
+### With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner)
+
+| Read rule | Rows visible | Page (first) | Page (middle) | count(*) | Grouped aggregate | No-match user: page | No-match user: count |
+|---|---|---|---|---|---|---|---|
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): no RLS (owner role, reference)
+| no RLS (owner role, reference) | 10000000 | 0.2 ms | 0.1 ms | 323 ms | 965 ms | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): workspace check only
+| workspace check only | 10000000 | 0.2 ms | 0.2 ms | 744 ms | 2.7 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): owner: created_by = me
+| owner: created_by = me | 1000 | 1.3 ms | 0.6 ms | 0.2 ms | 1.1 ms | 0.1 ms | 0.1 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): role list, user has the role
+| role list, user has the role | 10000000 | 0.2 ms | 0.2 ms | 2.2 s | 4.4 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): role list, user lacks the role
+| role list, user lacks the role | 0 | 6.1 s | 3.1 s | 2.0 s | 1.8 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): field value: status in (open, review)
+| field value: status in (open, review) | 4000000 | 0.2 ms | 0.2 ms | 323 ms | 1.3 s | – | – |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): relation: project owner = me, EXISTS
+| relation: project owner = me, EXISTS | 1000 | 179 ms | 187 ms | 1.7 s | 4.3 s | 3.1 s | 1.3 s |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): relation, IN (subquery)
+| relation, IN (subquery) | 1000 | 120 ms | 129 ms | 470 ms | 488 ms | 2.1 s | 282 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): relation, = ANY (ARRAY(subquery))
+| relation, = ANY (ARRAY(subquery)) | 1000 | 1.5 ms | 0.7 ms | 0.4 ms | 1.1 ms | 0.2 ms | 0.1 ms |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): combination, EXISTS
+| combination, EXISTS | 2000 | 246 ms | 260 ms | 7.3 s | 10.5 s | 9.8 s | 6.8 s |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): combination, ARRAY
+| combination, ARRAY | 2000 | 238 ms | 255 ms | 3.9 s | 3.9 s | 9.8 s | 3.7 s |
+-> With supporting indexes: (created_by, id), (status, id), (project, id), projects (owner): combination, ARRAY + condition repeated in the query
+| combination, ARRAY + condition repeated in the query | 2000 | 4.2 ms | 2.2 ms | 3.8 ms | 4.2 ms | 0.3 ms | 0.2 ms |

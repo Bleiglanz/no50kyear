@@ -1,0 +1,24 @@
+[package]
+name = "no50kyear-query"
+description = "Query builder: the statements that read and write records of user tables."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+no50kyear-core = { version = "0.2.0", path = "../no50kyear-core" }
+serde_json = "1.0.154"
+sea-query = { version = "1.0.2", default-features = false, features = ["backend-postgres", "with-chrono", "with-uuid"] }
+sea-query-sqlx = { version = "0.9.1", default-features = false, features = ["sqlx-postgres", "with-chrono", "with-uuid"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
+uuid = "1.29.3"
+
+[dev-dependencies]
+no50kyear-catalog = { path = "../no50kyear-catalog", features = ["testing"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

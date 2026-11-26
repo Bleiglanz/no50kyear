@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# After the package is unpacked: the user the service runs as, and the
+# configuration readable by its group only. The service is not started:
+# it needs a database first (see the operator guide).
+set -e
+if [ "$1" = "configure" ]; then
+    if ! getent passwd no50kyear >/dev/null; then
+        adduser --system --group --home /var/lib/no50kyear --no-create-home no50kyear
+    fi
+    chgrp no50kyear /etc/no50kyear/no50kyear.toml
+    chmod 640 /etc/no50kyear/no50kyear.toml
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+    fi
+    if [ -z "$2" ]; then
+        echo "No50kyear is installed. Prepare the database (no50kyear init), then:"
+        echo "  systemctl enable --now no50kyear"
+        echo "The operator guide is in /usr/share/doc/no50kyear/operator.md"
+    fi
+fi

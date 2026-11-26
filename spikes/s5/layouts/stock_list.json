@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "page": { "paper": "a4", "margin": [12, 15, 12, 15], "header": 10, "footer": 8, "font_size": 9 },
+  "header": [ { "type": "field", "field": "name", "label": true } ],
+  "footer": [ { "type": "page_number", "align": "center" } ],
+  "body": [
+    { "type": "table", "list": "items", "columns": [
+      { "field": "sku", "width": 2 },
+      { "field": "name", "width": 6 },
+      { "field": "stock", "width": 2, "align": "right", "total": "sum" },
+      { "field": "value", "width": 2, "align": "right", "total": "sum" }
+    ] }
+  ]
+}

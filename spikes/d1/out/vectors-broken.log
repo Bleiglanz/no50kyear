@@ -1,0 +1,5 @@
+vectors: 155 hand-written + 5000 random = 5155 cases; 2047 evaluate to true, 3108 to false
+nodes used: and 4167, any_linking 1653, const 3, contains 315, current_user 870, date_add 357, date_of 248, date_start 377, ends_with 303, eq 5191, field 10076, ge 302, gt 329, has_all 254, has_any 280, has_role 938, in 1743, is_empty 1095, le 327, linked 1741, lit 13495, lt 300, ne 1824, not 2616, now 365, or 4108, starts_with 304, today 463
+evaluator disagreements (Rust / JS / SQL x2): 37
+hand-written vectors with a wrong expectation: 0
+broken compiler: noticed

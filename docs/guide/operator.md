@@ -1,0 +1,258 @@
+# Operator guide (0.2)
+
+For whoever installs and runs No50kyear. What people do inside it is in
+the user guide (`user.en.md`, `user.de.md`). What is built and what is
+not is in `parity.csv`; `docs/PROGRESS.md` has the decisions behind it.
+
+No50kyear is one program, `no50kyear`, and one PostgreSQL database.
+There is nothing else to run: no cache, no queue, no search server.
+
+## What you need
+
+- PostgreSQL 18 or newer. `no50kyear doctor` refuses older servers.
+- The extensions `pg_trgm` and `btree_gist` (both come with PostgreSQL).
+- A directory for uploaded files and for backups.
+- For mails (invitations): an SMTP server. Without one, invitations are
+  links that the page shows.
+
+## Install
+
+### In containers
+
+`deploy/README.md` has the commands: build the image, write two secrets,
+`podman-compose up -d` (or `docker compose up -d`). The image runs
+`no50kyear serve --init`, which prepares the database on every start and
+then serves. `deploy/test.sh` does the same and checks the result.
+
+### From the archive or the Debian package
+
+A release has the program for Linux on x86_64 in two forms, with their
+SHA-256 checksums in `SHA256SUMS` (the files are not signed):
+
+- `no50kyear-<version>-x86_64-unknown-linux-musl.tar.gz`: the static
+  program, which needs nothing installed, with the systemd unit, the
+  container files and the guides.
+- `no50kyear_<version>-1_amd64.deb`: the same program as `/usr/bin/no50kyear`,
+  the unit, a configuration file `/etc/no50kyear/no50kyear.toml` to fill
+  in, the guides under `/usr/share/doc/no50kyear`, and a system user
+  `no50kyear`. Installing it starts nothing: prepare the database
+  (below), then `systemctl enable --now no50kyear`. Removing it leaves
+  the data in `/var/lib/no50kyear` and the database alone.
+
+For Windows, macOS and Linux on aarch64, build it yourself for now:
+`cargo build --release --locked -p no50kyear-cli` with the Rust version
+`rust-toolchain.toml` names.
+
+### Against a PostgreSQL of your own
+
+No50kyear uses three roles and never a superuser while it runs:
+
+| Role | Used for |
+|---|---|
+| `no50kyear_owner` | owns the tables; changes of structure, migrations, maintenance |
+| `no50kyear_app` | every request of a user; bound by row-level security |
+| `no50kyear_auth` | logins, sessions, memberships, invitations |
+
+Either give `no50kyear init` a superuser once (`NO50KYEAR_DB_SUPERUSER`,
+`NO50KYEAR_DB_SUPERUSER_PASSWORD`), or let a database administrator run
+what `no50kyear init --print-sql` prints and then run `no50kyear init`
+without one. `init` creates the first administrator from
+`NO50KYEAR_ADMIN_EMAIL` and `NO50KYEAR_ADMIN_PASSWORD` while there is no
+user.
+
+Then:
+
+    no50kyear doctor     # configuration, database, migrations, privileges, disk
+    no50kyear serve      # the web server and the job workers
+
+`deploy/systemd/no50kyear.service` and
+`deploy/launchd/org.no50kyear.server.plist` run it as a service. They are
+written and not yet tried on a clean machine.
+
+### Settings
+
+Settings are environment variables (`NO50KYEAR_…`) or the same names in
+a TOML file (`--config`, `NO50KYEAR_CONFIG`, or
+`/etc/no50kyear/no50kyear.toml`). Every secret can be given as
+`NAME_FILE` with a path instead. The table of all settings is in
+`deploy/README.md`; `no50kyear doctor` prints what is in effect, without
+secrets.
+
+The ones to decide on a real installation:
+
+- `NO50KYEAR_PUBLIC_URL` — the address people use. Needed for links in mails.
+- `NO50KYEAR_LISTEN` — default `127.0.0.1:8080`. Put a reverse proxy with
+  TLS in front and name it in `NO50KYEAR_TRUSTED_PROXIES`. Open pages keep
+  a stream of events (`/w/…/events`, live updates): the proxy must not
+  buffer it (nginx: `proxy_buffering off;` for that path, or it honours the
+  answer's `X-Accel-Buffering: no`) and should let a silent connection
+  live at least 30 seconds — the server writes every 20. With HTTP/2
+  between browser and proxy, many open tabs share one connection.
+- `NO50KYEAR_DB_TLS` — `verify` for a database on another machine.
+- `NO50KYEAR_FILES_DIR`, `NO50KYEAR_FILES_MAX_MB` — where uploads go and how
+  large one may be. An import file is an upload too.
+- `NO50KYEAR_BACKUP_DIR`, `NO50KYEAR_BACKUP_KEEP` — see "Backup".
+- `NO50KYEAR_MAP_TILES`, `NO50KYEAR_MAP_ATTRIBUTION` — see "Maps".
+
+## Running it
+
+- `no50kyear serve` runs the web server and the job workers in one
+  process. `no50kyear worker` runs workers only, for a second machine or
+  process; both can run side by side.
+- `GET /healthz` answers while the server is up. `no50kyear doctor
+  --alive` is the health check of the container.
+- Logs go to standard output, one JSON object a line. A request has an
+  id that also stands in the error page a user sees ("Reference: …").
+- Jobs (index builds after a change of structure, thumbnails, large
+  imports and exports, the nightly backup and cleanup) are rows of the
+  database. Administrators of a workspace see theirs under "Background jobs" and
+  can start a failed one again.
+
+## Upgrade
+
+1. Stop the server.
+2. Replace the program.
+3. `no50kyear migrate`. It writes a backup of every workspace first
+   (into the backup directory) and then applies the migrations that are
+   pending. `--no-backup` skips the backup; `--check` only says what is
+   pending.
+4. Start the server. It refuses to start while migrations are pending.
+
+`no50kyear serve --init` (the container) migrates on start, without a
+backup: take one before you change the image.
+
+Migration 7 of 0.1 adds a search column to every table and fills it, and
+migration 9 adds constraints to existing columns: on a large installation
+`migrate` takes as long as that takes. Where existing values do not fit
+the type of their column (written past the pages, with SQL), migration 9
+says so in a notice and leaves that one constraint unvalidated.
+
+### From 0.1 to 0.2
+
+The steps are the same. Migrations 11 to 14 add a trigger for live
+updates, a column for the places of cards on boards (to every table; it
+starts empty), the type of a location and the table of print layouts;
+none of them rewrites a table. Records, views, form layouts, rules and
+history stay as they were (`deploy/test-upgrade.sh` checks that with the
+binary of 0.1.0).
+
+Two things are new for operators. Pages follow changes through a stream
+(`/w/<n>/events`) that a reverse proxy must not buffer (see "Settings"
+above). And PDFs are made inside the program with the fonts it carries,
+which makes it about 40 MB larger; nothing is installed for it.
+
+## Backup
+
+There are two kinds, and you want both.
+
+**The whole instance** is PostgreSQL's business: `pg_dump`, base backups
+and WAL archiving work as for any database. Add the directory of uploaded
+files. This is the backup for a lost machine.
+
+**One workspace** is what No50kyear writes itself: structure, records,
+history and files in one archive.
+
+    no50kyear backup <workspace> [--out FILE]
+
+Without `--out` it goes into the backup directory. A job writes every
+workspace there each night (02:53 UTC) and keeps the newest
+`NO50KYEAR_BACKUP_KEEP` of each.
+
+### Restore
+
+As a new workspace, beside what is there:
+
+    no50kyear restore FILE --organization <n> --as <address> [--name NAME]
+
+In the place of what a workspace holds:
+
+    no50kyear restore FILE --replace <workspace> --as <address>
+
+`--as` names the person in whose name it happens: an administrator of the
+organization for a new workspace, an administrator of the workspace for
+a replacement. The same checks apply as in the pages, and the logs name
+that person.
+
+A replacement keeps the workspace's number and name, its members with
+their roles, its API keys and its database login. Its apps, tables,
+records, history, views, forms, rules and files are those of the backup
+afterwards. It is one transaction: a restore that fails leaves the
+workspace as it was.
+
+What a restore does with what it finds:
+
+- Records keep their numbers. Tables and fields get new internal numbers;
+  addresses use names and stay.
+- People are matched by their account, then by their e-mail address. A
+  person the instance does not know becomes a placeholder that cannot
+  log in.
+- A custom role that the organization does not have is left out of rules
+  and field permissions; the command says which.
+- What was in the trash comes back in the trash.
+- Not restored: memberships of a replaced workspace (they stay as they
+  are), custom role assignments, API keys, thumbnails.
+
+Restoring into another instance follows the same code and has not been
+run on a second machine yet.
+
+## Large imports and exports
+
+An import of more than 20 000 rows and an export of more than 20 000
+records are done by a job; the page shows how far it is. They need a
+running worker (`serve` has one). Limits: 500 000 rows or records, an
+import file of 100 MB and within `NO50KYEAR_FILES_MAX_MB`. An export file
+is kept for one day.
+
+## Maps
+
+A location field (since 0.2) is typed: an address and coordinates. A map
+to set the point by a click is there only when the instance has a tile
+source, because the browsers fetch the map pictures from it — not the
+server. Without one, nothing goes out, and an installation without
+internet works as it is.
+
+- `NO50KYEAR_MAP_TILES` (`[map] tiles`) — the address of one tile with
+  `{z}`, `{x}` and `{y}` in it, for example a tile server of your own, or
+  `https://tile.openstreetmap.org/{z}/{x}/{y}.png` (mind the tile usage
+  policy of a public server).
+- `NO50KYEAR_MAP_ATTRIBUTION` (`[map] attribution`) — the text the tile
+  source asks to be shown with its map, such as
+  `© OpenStreetMap contributors`.
+
+The map script (Leaflet) is part of the binary; only the tiles come from
+outside. In a reporting tool, a location column is one value with three
+parts: `(place).address`, `(place).lat`, `(place).lon`.
+
+## Database access for reporting tools
+
+An administrator of a workspace can make a read-only login to the
+database for it ("Database access" in the workspace's settings): the
+role `<database>_ro_<workspace>`. It reads the tables of that workspace
+under their names, in the schema `ws_<n>_v` — every record and field,
+past the permission rules — and nothing else, and it cannot write.
+
+It is off until you allow the application to create database roles:
+
+    ALTER ROLE no50kyear_owner CREATEROLE;
+
+You also decide whether the database can be reached at all: the address
+PostgreSQL listens on, `pg_hba.conf`, the firewall. No50kyear changes
+none of that. To take the possibility away again, remove the logins in
+the pages first and then:
+
+    ALTER ROLE no50kyear_owner NOCREATEROLE;
+
+## Administrator accounts
+
+    no50kyear admin create-user --email <address> --name <name> [--admin]
+    no50kyear admin reset-password --email <address>
+
+for when nobody can log in any more. Both make a password and print it
+once, or read one from standard input with `--password-stdin`. A new
+password ends the sessions of that person.
+
+## Not in 0.2
+
+An interactive installer, packages (`.deb`), a Windows service, single
+sign-on, signed releases, files in an S3 bucket in the released binaries
+(build with `--features s3` for that).

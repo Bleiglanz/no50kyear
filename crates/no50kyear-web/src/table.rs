@@ -1,0 +1,1943 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Tables and their fields in builder mode, and the structure log
+//! (ADR 7: `…/t/{table}`, `…/t/{table}/fields`, `/w/{ws}/structure`).
+//!
+//! Every change goes to the DDL engine. A destructive one comes back as
+//! `structure.confirmation_needed`; the answer is then the plan of the
+//! change in the panel, with a button that sends the request again,
+//! confirmed.
+
+use crate::admin::id;
+use crate::error::respond;
+use crate::page::{self, Problems, chip, field, form_start, select};
+use crate::session::{AppState, SessionTx};
+use crate::workspace::Inside;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use chrono_tz::Tz;
+use maud::{Markup, html};
+use no50kyear_core::catalog::{
+    App, COLORS, Field, FieldState, FieldType, Labelled, OnDelete, Table, TableState,
+};
+use no50kyear_core::error::{Error, ErrorKind};
+use no50kyear_core::format;
+use no50kyear_core::i18n::{self, Locale};
+use no50kyear_ddl::engine::{
+    self, Change, Class, FieldInput, LinkInput, OptionInput, Plan, TableInput,
+};
+use no50kyear_ddl::followup;
+use serde::Deserialize;
+use serde_json::Value;
+
+/// The field types a builder can choose in this release.
+const TYPES: [FieldType; 19] = [
+    FieldType::Text,
+    FieldType::Multiline,
+    FieldType::RichText,
+    FieldType::Number,
+    FieldType::Bool,
+    FieldType::Date,
+    FieldType::Time,
+    FieldType::Datetime,
+    FieldType::Choice,
+    FieldType::MultiChoice,
+    FieldType::Email,
+    FieldType::Phone,
+    FieldType::Url,
+    FieldType::User,
+    FieldType::LinkOne,
+    FieldType::LinkMany,
+    FieldType::File,
+    FieldType::Files,
+    FieldType::Location,
+];
+
+pub fn type_label(l: Locale, ty: FieldType) -> String {
+    match ty {
+        FieldType::Text => i18n::t(l, "field.type.text"),
+        FieldType::Multiline => i18n::t(l, "field.type.multiline"),
+        FieldType::RichText => i18n::t(l, "field.type.rich_text"),
+        FieldType::Location => i18n::t(l, "field.type.location"),
+        FieldType::Number => i18n::t(l, "field.type.number"),
+        FieldType::Bool => i18n::t(l, "field.type.bool"),
+        FieldType::Date => i18n::t(l, "field.type.date"),
+        FieldType::Time => i18n::t(l, "field.type.time"),
+        FieldType::Datetime => i18n::t(l, "field.type.datetime"),
+        FieldType::Choice => i18n::t(l, "field.type.choice"),
+        FieldType::MultiChoice => i18n::t(l, "field.type.multi_choice"),
+        FieldType::Email => i18n::t(l, "field.type.email"),
+        FieldType::Phone => i18n::t(l, "field.type.phone"),
+        FieldType::Url => i18n::t(l, "field.type.url"),
+        FieldType::User => i18n::t(l, "field.type.user"),
+        FieldType::LinkOne => i18n::t(l, "field.type.link_one"),
+        FieldType::LinkMany => i18n::t(l, "field.type.link_many"),
+        FieldType::File => i18n::t(l, "field.type.file"),
+        FieldType::Files => i18n::t(l, "field.type.files"),
+    }
+}
+
+fn class_label(l: Locale, class: &str) -> String {
+    match class {
+        "scan" => i18n::t(l, "structure.class.scan"),
+        "rewrite" => i18n::t(l, "structure.class.rewrite"),
+        "destructive" => i18n::t(l, "structure.class.destructive"),
+        _ => i18n::t(l, "structure.class.instant"),
+    }
+}
+
+pub(crate) fn zone(inside: &Inside) -> Tz {
+    inside.principal.time_zone.parse().unwrap_or(Tz::UTC)
+}
+
+/// A default as typed, in the visitor's language, into its canonical form
+/// (ADR 3). `Err` if the text is not a value of the type.
+fn default_from_text(ty: FieldType, text: &str, l: Locale, zone: Tz) -> Result<Option<Value>, ()> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let value = match ty {
+        FieldType::Text | FieldType::Multiline => Value::String(text.to_string()),
+        // Checked and tidied like a value of a record.
+        FieldType::Email | FieldType::Phone | FieldType::Url => {
+            match no50kyear_core::value::Value::from_text(ty, text, l, zone) {
+                Ok(value) if !value.is_null() => value.to_json(),
+                _ => return Err(()),
+            }
+        }
+        // The control of a choice sends the id of the option.
+        FieldType::Choice => Value::from(text.parse::<i32>().map_err(|_| ())?),
+        FieldType::Number => Value::String(format::parse_number(l, text).ok_or(())?),
+        FieldType::Bool => match text {
+            "true" => Value::Bool(true),
+            "false" => Value::Bool(false),
+            _ => return Err(()),
+        },
+        FieldType::Date => Value::String(format::parse_date(l, text).ok_or(())?.to_string()),
+        FieldType::Time => Value::String(
+            format::parse_time(text)
+                .ok_or(())?
+                .format("%H:%M:%S")
+                .to_string(),
+        ),
+        FieldType::Datetime => {
+            let local = format::parse_date_time(l, text).ok_or(())?;
+            let instant = local.and_local_timezone(zone).earliest().ok_or(())?;
+            Value::String(
+                instant
+                    .to_utc()
+                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            )
+        }
+        _ => return Err(()),
+    };
+    Ok(Some(value))
+}
+
+/// A stored default as the visitor would type it.
+fn default_to_text(ty: FieldType, value: Option<&Value>, l: Locale, zone: Tz) -> String {
+    let shown = match (ty, value) {
+        (_, None) => None,
+        (FieldType::Bool, Some(Value::Bool(b))) => Some(b.to_string()),
+        (FieldType::Number, Some(Value::String(s))) => Some(format::decimal(l, s)),
+        (FieldType::Date, Some(Value::String(s))) => s
+            .parse::<chrono::NaiveDate>()
+            .ok()
+            .map(|d| format::date(l, d)),
+        (FieldType::Time, Some(Value::String(s))) => {
+            chrono::NaiveTime::parse_from_str(s, "%H:%M:%S")
+                .ok()
+                .map(format::time)
+        }
+        (FieldType::Datetime, Some(Value::String(s))) => chrono::DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|t| format::instant(l, t.to_utc(), zone)),
+        (_, Some(Value::String(s))) => Some(s.clone()),
+        (FieldType::Choice, Some(Value::Number(id))) => Some(id.to_string()),
+        _ => None,
+    };
+    shown.unwrap_or_default()
+}
+
+// ---------------------------------------------------------------- finding things
+
+/// What the addresses of this module have in common.
+pub(crate) struct Place<'a> {
+    pub(crate) inside: &'a Inside,
+    pub(crate) app: &'a App,
+    pub(crate) table: &'a Table,
+}
+
+impl Place<'_> {
+    pub(crate) fn base(&self) -> String {
+        format!(
+            "/w/{}/a/{}/t/{}",
+            self.inside.ws(),
+            self.app.internal_name,
+            self.table.internal_name
+        )
+    }
+}
+
+fn no_table(inside: &Inside) -> Box<Response> {
+    let e = Error::new(ErrorKind::NotFound, "table.not_found");
+    Box::new(respond(&e, &inside.visitor))
+}
+
+fn no_field(inside: &Inside) -> Box<Response> {
+    let e = Error::new(ErrorKind::NotFound, "field.not_found");
+    Box::new(respond(&e, &inside.visitor))
+}
+
+/// The table of an address, which must belong to the app of the address.
+/// Trashed tables are found for administrators only, on request.
+pub(crate) fn place<'a>(
+    inside: &'a Inside,
+    app: &str,
+    table: &str,
+    trashed_too: bool,
+) -> Result<Place<'a>, Box<Response>> {
+    let app = inside.app(app)?;
+    let found = inside
+        .catalog
+        .tables()
+        .iter()
+        .find(|t| t.internal_name == table && t.app_id == app.id)
+        .filter(|t| t.state == TableState::Active || (trashed_too && inside.admin()))
+        .ok_or_else(|| no_table(inside))?;
+    Ok(Place {
+        inside,
+        app,
+        table: found,
+    })
+}
+
+/// A field with a column, active or in the trash.
+fn find_field<'a>(place: &Place<'a>, name: &str) -> Result<&'a Field, Box<Response>> {
+    place
+        .table
+        .fields
+        .iter()
+        .find(|f| f.internal_name == name && f.state != FieldState::Pending)
+        .ok_or_else(|| no_field(place.inside))
+}
+
+// ---------------------------------------------------------------- answers
+
+/// The plan of a change that waits for confirmation, for the panel.
+///
+/// `again` is what the confirmed request sends once more: nothing for a
+/// deletion, whose address says it all, the fields of the form for a change.
+fn confirmation(
+    l: Locale,
+    plan: &Plan,
+    method: &str,
+    address: &str,
+    again: &[(String, String)],
+    references: &[String],
+) -> Markup {
+    html! {
+        section.nx-panel-body #nx-confirm {
+            header.nx-panel-head {
+                h2 { (i18n::t(l, "structure.confirm_title")) }
+            }
+            p { (i18n::t(l, "structure.confirm_text")) }
+            // What names the thing that goes: it stops working, or goes too.
+            @if !references.is_empty() {
+                p { (i18n::t(l, "reference.intro")) }
+                ul.nx-references {
+                    @for reference in references { li { (reference) } }
+                }
+            }
+            @if plan.unconvertible > 0 {
+                p.nx-message-error {
+                    (i18n::t_with(l, "structure.unconvertible", &[("count", plan.unconvertible.to_string())]))
+                }
+            }
+            ul.nx-statements {
+                @for statement in &plan.statements {
+                    li data-class=(statement.class.as_str()) { code { (statement.sql) } }
+                }
+            }
+            @if method == "delete" {
+                form.nx-form hx-delete=(address) {
+                    button.nx-danger type="submit" { (i18n::t(l, "structure.confirm_yes")) }
+                }
+            } @else {
+                form.nx-form hx-patch=(address) {
+                    @for (name, value) in again.iter().filter(|(n, _)| n != "confirm") {
+                        input type="hidden" name=(name) value=(value);
+                    }
+                    input type="hidden" name="confirm" value="1";
+                    button.nx-danger type="submit" { (i18n::t(l, "structure.confirm_yes")) }
+                }
+            }
+        }
+    }
+}
+
+/// What names the field or the table a change removes, as lines for the
+/// confirmation: views, the form, rules, labels and links.
+fn references(inside: &Inside, change: &Change) -> Vec<String> {
+    use no50kyear_core::catalog::Reference;
+    let l = inside.visitor.locale;
+    let catalog = &inside.catalog;
+    let found = match change {
+        Change::TrashField { table, field } | Change::PurgeField { table, field } => catalog
+            .tables()
+            .iter()
+            .find(|t| t.internal_name == *table)
+            .map(|t| catalog.references_to_field(t.id, field))
+            .unwrap_or_default(),
+        Change::TrashTable { table } | Change::PurgeTable { table } => catalog
+            .tables()
+            .iter()
+            .find(|t| t.internal_name == *table)
+            .map(|t| catalog.references_to_table(t.id))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    found
+        .into_iter()
+        .map(|reference| match reference {
+            Reference::View { table, view } => {
+                i18n::t_with(l, "reference.view", &[("table", table), ("view", view)])
+            }
+            Reference::Form { table } => i18n::t_with(l, "reference.form", &[("table", table)]),
+            Reference::Print { table, print } => {
+                i18n::t_with(l, "reference.print", &[("table", table), ("print", print)])
+            }
+            Reference::Rule { table, action } => i18n::t_with(
+                l,
+                "reference.rule",
+                &[("table", table), ("action", action.as_str().to_string())],
+            ),
+            Reference::Label { table } => i18n::t_with(l, "reference.label", &[("table", table)]),
+            Reference::Link { table, field } => {
+                i18n::t_with(l, "reference.link", &[("table", table), ("field", field)])
+            }
+        })
+        .collect()
+}
+
+/// Applies a change. A destructive one that is not confirmed is answered
+/// with its plan in the panel; `confirm_address` is where the confirmed
+/// request goes.
+async fn apply(
+    state: &AppState,
+    inside: &Inside,
+    change: &Change,
+    confirmed: bool,
+    confirm_address: &str,
+) -> Result<engine::Applied, Box<Response>> {
+    let done = engine::apply(&state.db, &inside.principal, inside.ws(), change, confirmed).await;
+    match done {
+        Ok(applied) => Ok(applied),
+        Err(e) if e.code == "structure.confirmation_needed" => {
+            let plan = match engine::plan(&state.db, &inside.principal, inside.ws(), change).await {
+                Ok(plan) => plan,
+                Err(e) => return Err(Box::new(respond(&e, &inside.visitor))),
+            };
+            let body = confirmation(
+                inside.visitor.locale,
+                &plan,
+                "delete",
+                confirm_address,
+                &[],
+                &references(inside, change),
+            );
+            Err(Box::new(ask(body)))
+        }
+        Err(e) => Err(Box::new(respond(&e, &inside.visitor))),
+    }
+}
+
+/// The answer that puts a confirmation into the panel.
+fn ask(body: Markup) -> Response {
+    let mut response = (StatusCode::CONFLICT, body).into_response();
+    let headers = response.headers_mut();
+    headers.insert("hx-retarget", HeaderValue::from_static("#nx-panel"));
+    headers.insert("hx-reswap", HeaderValue::from_static("innerHTML"));
+    headers.insert("cache-control", HeaderValue::from_static("no-store"));
+    response
+}
+
+// ---------------------------------------------------------------- tables
+
+#[derive(Deserialize, Default)]
+pub struct NewTable {
+    #[serde(default)]
+    name: String,
+    /// Set: the table starts with a field for the attachments of its records.
+    #[serde(default)]
+    attachments: Option<String>,
+}
+
+fn new_table_form(
+    l: Locale,
+    csrf: &str,
+    ws: i64,
+    app: &str,
+    name: &str,
+    problems: &Problems,
+) -> Markup {
+    let action = format!("/w/{ws}/a/{app}/tables");
+    html! {
+        form.nx-form method="post" action=(action) hx-post=(action) hx-target="this" hx-swap="outerHTML" {
+            h2 { (i18n::t(l, "table.new")) }
+            (form_start(csrf, problems))
+            (field(&i18n::t(l, "form.name"), "name", "text", name, true, problems))
+            label.nx-check {
+                input type="checkbox" name="attachments" value="1";
+                span { (i18n::t(l, "table.with_attachments")) }
+            }
+            button type="submit" { (i18n::t(l, "form.create")) }
+        }
+    }
+}
+
+/// The tables of an app, for its page: the active ones for every member,
+/// the trash and the form for a new one for administrators.
+pub(crate) fn tables_of(inside: &Inside, app: &App) -> Markup {
+    let l = inside.visitor.locale;
+    let ws = inside.ws();
+    let of_app = |state: TableState| {
+        inside
+            .catalog
+            .tables()
+            .iter()
+            .filter(move |t| t.app_id == app.id && t.state == state)
+    };
+    html! {
+        h2 { (i18n::t(l, "table.list")) }
+        @if of_app(TableState::Active).next().is_none() {
+            p.nx-empty { (i18n::t(l, "app.no_tables")) }
+        }
+        @for t in of_app(TableState::Active) {
+            a.nx-card href={ "/w/" (ws) "/a/" (app.internal_name) "/t/" (t.internal_name) } data-table=(t.internal_name) {
+                (chip(t.icon.as_deref(), None, &t.name))
+                span.nx-card-name { (t.name) }
+            }
+        }
+        @if inside.admin() {
+            @if of_app(TableState::Trash).next().is_some() {
+                h2 { (i18n::t(l, "structure.trash")) }
+            }
+            @for t in of_app(TableState::Trash) {
+                @let address = format!("/w/{ws}/a/{}/t/{}", app.internal_name, t.internal_name);
+                div.nx-row data-table=(t.internal_name) data-trashed {
+                    span.nx-row-name { (t.name) }
+                    code { (t.internal_name) }
+                    form.nx-inline hx-patch=(address) {
+                        input type="hidden" name="state" value="active";
+                        button type="submit" { (i18n::t(l, "structure.restore")) }
+                    }
+                    form.nx-inline.nx-inline-next hx-delete={ (address) "?purge=1" } {
+                        button.nx-danger type="submit" { (i18n::t(l, "structure.purge")) }
+                    }
+                }
+            }
+            (new_table_form(l, &inside.principal.csrf(), ws, &app.internal_name, "", &Problems::none()))
+        }
+    }
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app)): Path<(String, String)>,
+    axum::Form(given): axum::Form<NewTable>,
+) -> Response {
+    let SessionTx {
+        principal,
+        visitor,
+        tx,
+    } = session;
+    drop(tx);
+    let ws = match id(&ws) {
+        Ok(ws) => ws,
+        Err(e) => return respond(&e, &visitor),
+    };
+    let change = Change::CreateTable {
+        app: app.clone(),
+        table: TableInput {
+            name: given.name.clone(),
+            attachments: given
+                .attachments
+                .is_some()
+                .then(|| i18n::t(visitor.locale, "table.attachments_field")),
+            ..TableInput::default()
+        },
+    };
+    match engine::apply(&state.db, &principal, ws, &change, false).await {
+        Ok(done) => {
+            let table = done.table.unwrap_or_default();
+            page::go(&visitor, &format!("/w/{ws}/a/{app}/t/{table}/fields"))
+        }
+        Err(e) if Problems::belongs_in_form(&e) => {
+            let l = visitor.locale;
+            let form = new_table_form(
+                l,
+                &principal.csrf(),
+                ws,
+                &app,
+                &given.name,
+                &Problems::of(&e, &visitor),
+            );
+            page::form_again(&e, &visitor, &principal, &i18n::t(l, "table.new"), form)
+        }
+        Err(e) => respond(&e, &visitor),
+    }
+}
+
+/// The table itself: its default view (ADR 7).
+pub async fn show(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    let place = match place(&inside, &app, &table, false) {
+        Ok(place) => place,
+        Err(answer) => return *answer,
+    };
+    let view = inside
+        .catalog
+        .views(place.table.id)
+        .find(|v| v.is_default)
+        .map_or("all", |v| v.internal_name.as_str());
+    let to = format!("{}/v/{view}", place.base());
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    if let Ok(value) = HeaderValue::from_str(&to) {
+        response
+            .headers_mut()
+            .insert(axum::http::header::LOCATION, value);
+    }
+    response
+}
+
+#[derive(Deserialize, Default)]
+pub struct TableForm {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    internal_name: String,
+    #[serde(default)]
+    icon: String,
+    /// `active`: take the table out of the trash.
+    #[serde(default)]
+    state: String,
+    /// Internal name of the field that stands for a record; empty: the first text field.
+    #[serde(default)]
+    display_field: Option<String>,
+    /// The name in the workspace's other language.
+    #[serde(default)]
+    label_other: Option<String>,
+}
+
+/// The fields that can stand for a record of a table, for a select.
+fn display_choices(l: Locale, table: &Table) -> Vec<(String, String)> {
+    let mut all = vec![(String::new(), i18n::t(l, "table.display_field_first"))];
+    all.extend(
+        table
+            .active_fields()
+            .filter(|f| {
+                f.physical_column.is_some()
+                    && !matches!(
+                        f.ty,
+                        FieldType::LinkOne
+                            | FieldType::Multiline
+                            | FieldType::RichText
+                            | FieldType::Location
+                    )
+            })
+            .map(|f| (f.internal_name.clone(), f.name.clone())),
+    );
+    all
+}
+
+fn table_form(
+    l: Locale,
+    csrf: &str,
+    address: &str,
+    given: &TableForm,
+    display: &[(String, String)],
+    other_name: Markup,
+    problems: &Problems,
+) -> Markup {
+    html! {
+        form.nx-form hx-patch=(address) hx-target="this" hx-swap="outerHTML" {
+            h2 { (i18n::t(l, "table.settings")) }
+            (form_start(csrf, problems))
+            (field(&i18n::t(l, "form.name"), "name", "text", &given.name, true, problems))
+            (other_name)
+            (field(&i18n::t(l, "form.internal_name"), "internal_name", "text", &given.internal_name, true, problems))
+            (field(&i18n::t(l, "form.icon"), "icon", "text", &given.icon, false, problems))
+            (select(&i18n::t(l, "table.display_field"), "display_field", display, given.display_field.as_deref().unwrap_or(""), problems))
+            button type="submit" { (i18n::t(l, "form.save")) }
+        }
+    }
+}
+
+pub async fn change(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+    axum::Form(given): axum::Form<TableForm>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    let place = match place(&inside, &app, &table, true) {
+        Ok(place) => place,
+        Err(answer) => return *answer,
+    };
+    let (ws, l) = (inside.ws(), inside.visitor.locale);
+    let change = if given.state == "active" {
+        Change::RestoreTable {
+            table: table.clone(),
+        }
+    } else {
+        Change::UpdateTable {
+            table: table.clone(),
+            input: TableInput {
+                name: given.name.clone(),
+                internal_name: given.internal_name.clone(),
+                icon: Some(given.icon.clone()),
+                display_field: given.display_field.clone(),
+                attachments: None,
+            },
+        }
+    };
+    let done = match engine::apply(&state.db, &inside.principal, ws, &change, false).await {
+        Ok(done) => inside
+            .save_other_name(
+                &state,
+                no50kyear_ddl::structure::Named::Table,
+                place.table.id,
+                given.label_other.as_deref(),
+            )
+            .await
+            .map(|()| done),
+        Err(e) => Err(e),
+    };
+    match done {
+        Ok(done) => {
+            let now = done.table.unwrap_or(table);
+            page::go(&inside.visitor, &format!("/w/{ws}/a/{app}/t/{now}/fields"))
+        }
+        Err(e) if Problems::belongs_in_form(&e) => {
+            let problems = Problems::of(&e, &inside.visitor);
+            let form = table_form(
+                l,
+                &inside.principal.csrf(),
+                &place.base(),
+                &given,
+                &display_choices(l, place.table),
+                inside.other_name_field(given.label_other.as_deref().unwrap_or(""), &problems),
+                &problems,
+            );
+            page::form_again(
+                &e,
+                &inside.visitor,
+                &inside.principal,
+                &i18n::t(l, "table.settings"),
+                form,
+            )
+        }
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub struct Removal {
+    /// Set by the confirmation dialog.
+    #[serde(default)]
+    confirm: String,
+    /// Drop for good what is in the trash.
+    #[serde(default)]
+    purge: String,
+    #[serde(default)]
+    back: String,
+}
+
+#[derive(Deserialize, Default)]
+pub struct FieldsQuery {
+    /// Set: the answer has the form for a new field in the panel.
+    #[serde(default)]
+    new: String,
+    #[serde(default)]
+    back: String,
+}
+
+/// Puts a table into the trash, or with `?purge=1` drops a trashed one.
+pub async fn remove(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+    Query(how): Query<Removal>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    let place = match place(&inside, &app, &table, true) {
+        Ok(place) => place,
+        Err(answer) => return *answer,
+    };
+    let purge = !how.purge.is_empty();
+    let change = if purge {
+        Change::PurgeTable {
+            table: table.clone(),
+        }
+    } else {
+        Change::TrashTable {
+            table: table.clone(),
+        }
+    };
+    let again = format!(
+        "{}?confirm=1{}",
+        place.base(),
+        if purge { "&purge=1" } else { "" }
+    );
+    match apply(&state, &inside, &change, !how.confirm.is_empty(), &again).await {
+        Ok(_) => page::go(&inside.visitor, &format!("/w/{}/a/{app}", inside.ws())),
+        Err(answer) => *answer,
+    }
+}
+
+// ---------------------------------------------------------------- fields
+
+#[derive(Deserialize, Default)]
+pub struct NewField {
+    #[serde(default)]
+    name: String,
+    #[serde(default, rename = "type")]
+    ty: String,
+    /// The view the form was opened from, to go back to.
+    #[serde(default)]
+    back: String,
+    /// Links: the internal name of the table the field links to.
+    #[serde(default)]
+    target: String,
+    /// A list of links whose other side is a list too.
+    #[serde(default)]
+    many_to_many: Option<String>,
+    /// Links: the name of the field the other table gets.
+    #[serde(default)]
+    reverse_name: String,
+}
+
+/// The tables of the workspace a field can link to, for a select.
+fn link_targets(l: Locale, inside: &Inside) -> Vec<(String, String)> {
+    let mut all = vec![(String::new(), i18n::t(l, "field.link.no_target"))];
+    all.extend(
+        inside
+            .catalog
+            .tables()
+            .iter()
+            .filter(|t| t.state == TableState::Active)
+            .map(|t| (t.internal_name.clone(), t.name.clone())),
+    );
+    all
+}
+
+/// Where to go after a change of a field: back to the view it was started
+/// from, if that is a view of this table, else to the list of fields.
+fn after(base: &str, back: &str) -> String {
+    if back.starts_with(&format!("{base}/v/")) && crate::login::safe(back) == back {
+        back.to_string()
+    } else {
+        format!("{base}/fields")
+    }
+}
+
+fn back_field(back: &str) -> Markup {
+    html! { @if !back.is_empty() { input type="hidden" name="back" value=(back); } }
+}
+
+fn types(l: Locale) -> Vec<(String, String)> {
+    TYPES
+        .iter()
+        .map(|ty| (ty.as_str().to_string(), type_label(l, *ty)))
+        .collect()
+}
+
+fn new_field_form(
+    l: Locale,
+    csrf: &str,
+    base: &str,
+    given: &NewField,
+    targets: &[(String, String)],
+    problems: &Problems,
+) -> Markup {
+    let action = format!("{base}/fields");
+    let chosen = if given.ty.is_empty() {
+        "text"
+    } else {
+        &given.ty
+    };
+    html! {
+        form.nx-form method="post" action=(action) hx-post=(action) hx-target="this" hx-swap="outerHTML" {
+            h2 { (i18n::t(l, "field.new")) }
+            (form_start(csrf, problems))
+            (back_field(&given.back))
+            (field(&i18n::t(l, "form.name"), "name", "text", &given.name, true, problems))
+            (select(&i18n::t(l, "field.type_label"), "type", &types(l), chosen, problems))
+            // Read for the two link types only.
+            fieldset.nx-link-setup {
+                legend { (i18n::t(l, "field.link.setup")) }
+                (select(&i18n::t(l, "field.link.target"), "target", targets, &given.target, problems))
+                (field(&i18n::t(l, "field.link.reverse_name"), "reverse_name", "text", &given.reverse_name, false, problems))
+                (check("many_to_many", &i18n::t(l, "field.link.many_to_many"), given.many_to_many.is_some()))
+            }
+            button type="submit" { (i18n::t(l, "form.create")) }
+        }
+    }
+}
+
+fn check(name: &str, label: &str, on: bool) -> Markup {
+    html! {
+        label.nx-check {
+            input type="checkbox" name=(name) value="1" checked[on];
+            span { (label) }
+        }
+    }
+}
+
+/// One row of the option editor, as typed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OptionRow {
+    /// Empty: a new option.
+    id: String,
+    label: String,
+    /// (language, label) in the other languages.
+    other: Vec<(String, String)>,
+    color: String,
+    archived: bool,
+    delete: bool,
+    /// Where the option stands among the others; rows are put in this order.
+    position: String,
+}
+
+/// The form of a field's settings, as sent. It has controls whose names
+/// are numbered (the options) and one that comes several times (the
+/// default of a multiple choice), so it is read from the pairs of the form.
+#[derive(Default)]
+pub struct FieldForm {
+    name: String,
+    /// The name in the workspace's other language; None: not asked for.
+    label_other: Option<String>,
+    internal_name: String,
+    ty: String,
+    required: Option<String>,
+    unique: Option<String>,
+    indexed: Option<String>,
+    searchable: Option<String>,
+    /// As typed, in the visitor's language. For a choice: the id of the option.
+    default: String,
+    /// Multiple choice: the ids of the options that are ticked.
+    defaults: Vec<String>,
+    /// Choice fields: the rows of the option editor.
+    options: Vec<OptionRow>,
+    /// `active`: take the field out of the trash.
+    state: String,
+    back: String,
+    /// Set by the confirmation dialog.
+    confirm: bool,
+    /// A link to one record: what happens when the linked record is deleted.
+    on_delete: String,
+    /// Links: the name of the table the field links to, to show it.
+    target: String,
+    /// Who may read the field; None: whoever sees the record.
+    read_roles: Option<Vec<String>>,
+    /// Who may write the field; None: whoever may change the record.
+    write_roles: Option<Vec<String>>,
+}
+
+impl FieldForm {
+    fn read(pairs: &[(String, String)]) -> FieldForm {
+        let mut form = FieldForm::default();
+        let mut rows: Vec<(usize, OptionRow)> = Vec::new();
+        for (name, value) in pairs {
+            let on = || Some(value.clone());
+            match name.as_str() {
+                "name" => form.name = value.clone(),
+                "label_other" => form.label_other = Some(value.clone()),
+                "internal_name" => form.internal_name = value.clone(),
+                "type" => form.ty = value.clone(),
+                "required" => form.required = on(),
+                "unique" => form.unique = on(),
+                "indexed" => form.indexed = on(),
+                "searchable" => form.searchable = on(),
+                "default" => {
+                    if !value.trim().is_empty() {
+                        form.defaults.push(value.trim().to_string());
+                        form.default = value.clone();
+                    }
+                }
+                "state" => form.state = value.clone(),
+                "back" => form.back = value.clone(),
+                "confirm" => form.confirm = !value.is_empty(),
+                "on_delete" => form.on_delete = value.clone(),
+                other => {
+                    // `o.<n>.<part>`: one control of row n of the option editor.
+                    let mut parts = other.splitn(3, '.');
+                    let (Some("o"), Some(n), Some(part)) =
+                        (parts.next(), parts.next(), parts.next())
+                    else {
+                        continue;
+                    };
+                    let Ok(n) = n.parse::<usize>() else { continue };
+                    if n >= engine::OPTIONS_MAX + 10 {
+                        continue;
+                    }
+                    let at = match rows.iter().position(|(i, _)| *i == n) {
+                        Some(at) => at,
+                        None => {
+                            rows.push((n, OptionRow::default()));
+                            rows.len() - 1
+                        }
+                    };
+                    let row = &mut rows[at].1;
+                    match part {
+                        "id" => row.id = value.clone(),
+                        "label" => row.label = value.clone(),
+                        "color" => row.color = value.clone(),
+                        "archived" => row.archived = true,
+                        "delete" => row.delete = true,
+                        "pos" => row.position = value.clone(),
+                        _ => {
+                            if let Some(locale) = part.strip_prefix("t.") {
+                                row.other.push((locale.to_string(), value.clone()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rows.sort_by_key(|(n, _)| *n);
+        form.options = rows.into_iter().map(|(_, row)| row).collect();
+        let controls = || pairs.iter().map(|(k, v)| (k.as_str(), v.as_str()));
+        form.read_roles = crate::members::sent_roles(controls(), "read");
+        form.write_roles = crate::members::sent_roles(controls(), "write");
+        form
+    }
+
+    /// The options as the engine takes them: without the rows that are
+    /// empty or marked for deletion, in the order of their positions.
+    fn option_inputs(&self) -> Result<Vec<OptionInput>, ()> {
+        let mut kept: Vec<(i64, usize, OptionInput)> = Vec::new();
+        for (at, row) in self.options.iter().enumerate() {
+            let id = match row.id.trim() {
+                "" => None,
+                id => Some(id.parse::<i32>().map_err(|_| ())?),
+            };
+            if row.delete || (id.is_none() && row.label.trim().is_empty()) {
+                continue;
+            }
+            // A row without a position stays where it stands: behind the numbered ones.
+            let position = row.position.trim().parse::<i64>().unwrap_or(i64::MAX);
+            kept.push((
+                position,
+                at,
+                OptionInput {
+                    id,
+                    label: row.label.clone(),
+                    translations: row.other.clone(),
+                    color: Some(row.color.clone()).filter(|c| !c.is_empty()),
+                    archived: row.archived,
+                },
+            ));
+        }
+        kept.sort_by_key(|(position, at, _)| (*position, *at));
+        Ok(kept.into_iter().map(|(_, _, option)| option).collect())
+    }
+}
+
+/// Empty rows the option editor offers for new options.
+const NEW_OPTION_ROWS: usize = 3;
+
+/// The colours an option can have, for a select.
+fn colors(l: Locale) -> Vec<(String, String)> {
+    let mut all = vec![(String::new(), i18n::t(l, "color.none"))];
+    all.extend(COLORS.iter().map(|c| {
+        (
+            c.to_string(),
+            i18n::message(l, &format!("color.{c}"), &[]).unwrap_or_else(|| c.to_string()),
+        )
+    }));
+    all
+}
+
+/// The options of a choice field as a table of controls: one row for each
+/// option there is, and a few empty ones for new options.
+fn option_editor(l: Locale, given: &FieldForm, others: &[Locale], problems: &Problems) -> Markup {
+    let colors = colors(l);
+    let new = given.options.iter().filter(|o| o.id.is_empty()).count();
+    let blank = OptionRow::default();
+    let rows = given
+        .options
+        .iter()
+        .chain(std::iter::repeat_n(
+            &blank,
+            NEW_OPTION_ROWS.saturating_sub(new),
+        ))
+        .enumerate();
+    html! {
+        fieldset.nx-options {
+            legend { (i18n::t(l, "field.option.list")) }
+            @if let Some(problem) = problems.field("options") {
+                span.nx-field-error role="alert" { (problem) }
+            }
+            table {
+                thead {
+                    tr {
+                        th { (i18n::t(l, "field.option.position")) }
+                        th { (i18n::t(l, "field.option.label")) }
+                        @for other in others {
+                            th { (i18n::t_with(l, "field.option.label_in", &[("language", language(l, *other))])) }
+                        }
+                        th { (i18n::t(l, "field.option.color")) }
+                        th { (i18n::t(l, "field.option.archived")) }
+                        th { (i18n::t(l, "field.option.delete")) }
+                    }
+                }
+                tbody {
+                    @for (n, row) in rows {
+                        @let name = |part: &str| format!("o.{n}.{part}");
+                        @let position = if row.position.is_empty() && !row.id.is_empty() { (n + 1).to_string() } else { row.position.clone() };
+                        tr data-new[row.id.is_empty()] {
+                            td {
+                                input type="hidden" name=(name("id")) value=(row.id);
+                                input.nx-option-pos type="number" min="1" name=(name("pos")) value=(position)
+                                  aria-label=(i18n::t(l, "field.option.position"));
+                            }
+                            td {
+                                input type="text" name=(name("label")) value=(row.label) maxlength=(engine::OPTION_LABEL_MAX)
+                                  aria-label=(i18n::t(l, "field.option.label"));
+                            }
+                            @for other in others {
+                                @let code = other.code();
+                                @let text = row.other.iter().find(|(c, _)| c == code).map_or("", |(_, t)| t.as_str());
+                                td {
+                                    input type="text" name=(name(&format!("t.{code}"))) value=(text) maxlength=(engine::OPTION_LABEL_MAX)
+                                      aria-label=(i18n::t_with(l, "field.option.label_in", &[("language", language(l, *other))]));
+                                }
+                            }
+                            td {
+                                select name=(name("color")) aria-label=(i18n::t(l, "field.option.color")) {
+                                    @for (value, text) in &colors {
+                                        option value=(value) selected[*value == row.color] { (text) }
+                                    }
+                                }
+                            }
+                            td {
+                                @if !row.id.is_empty() {
+                                    input type="checkbox" name=(name("archived")) value="1" checked[row.archived]
+                                      aria-label=(i18n::t(l, "field.option.archived"));
+                                }
+                            }
+                            td {
+                                @if !row.id.is_empty() {
+                                    input type="checkbox" name=(name("delete")) value="1" checked[row.delete]
+                                      aria-label=(i18n::t(l, "field.option.delete"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            p.nx-note { (i18n::t(l, "field.option.hint")) }
+        }
+    }
+}
+
+fn language(l: Locale, of: Locale) -> String {
+    match of {
+        Locale::De => i18n::t(l, "language.de"),
+        Locale::En => i18n::t(l, "language.en"),
+    }
+}
+
+/// The languages labels can be translated into: all but the one the names
+/// of the workspace are written in.
+fn other_languages(inside: &Inside) -> Vec<Locale> {
+    let main = inside.catalog.workspace.settings.main_locale.as_str();
+    Locale::ALL
+        .into_iter()
+        .filter(|l| l.code() != main)
+        .collect()
+}
+
+/// The settings of a field, for the panel.
+#[allow(clippy::too_many_arguments)]
+fn field_panel(
+    l: Locale,
+    csrf: &str,
+    base: &str,
+    name: &str,
+    given: &FieldForm,
+    others: &[Locale],
+    other_name: Markup,
+    roles: &[(String, String)],
+    problems: &Problems,
+) -> Markup {
+    let address = format!("{base}/fields/{name}");
+    let yes_no = vec![
+        (String::new(), i18n::t(l, "field.default_none")),
+        ("true".to_string(), i18n::t(l, "field.yes")),
+        ("false".to_string(), i18n::t(l, "field.no")),
+    ];
+    html! {
+        section.nx-panel-body #nx-field-settings {
+            header.nx-panel-head {
+                h2 { (i18n::t(l, "field.settings")) }
+                a.nx-panel-close href=(after(base, &given.back)) { (i18n::t(l, "form.close")) }
+            }
+            form.nx-form hx-patch=(address) hx-target="#nx-field-settings" hx-swap="outerHTML" {
+                (form_start(csrf, problems))
+                (back_field(&given.back))
+                (field(&i18n::t(l, "form.name"), "name", "text", &given.name, true, problems))
+                (other_name)
+                (field(&i18n::t(l, "form.internal_name"), "internal_name", "text", &given.internal_name, true, problems))
+                (select(&i18n::t(l, "field.type_label"), "type", &types(l), &given.ty, problems))
+                @let offered: Vec<&OptionRow> = given.options.iter()
+                    .filter(|o| !o.id.is_empty() && !o.archived && !o.delete).collect();
+                @if !given.target.is_empty() {
+                    p.nx-note data-link-target { (i18n::t_with(l, "field.link.to", &[("table", given.target.clone())])) }
+                }
+                @match given.ty.as_str() {
+                    "link_one" => {
+                        @let actions = vec![
+                            ("restrict".to_string(), i18n::t(l, "field.link.on_delete.restrict")),
+                            ("set_null".to_string(), i18n::t(l, "field.link.on_delete.set_null")),
+                            ("cascade".to_string(), i18n::t(l, "field.link.on_delete.cascade")),
+                        ];
+                        (select(&i18n::t(l, "field.link.on_delete_label"), "on_delete", &actions, &given.on_delete, problems))
+                    }
+                    "link_many" => {},
+                    "bool" => (select(&i18n::t(l, "field.default"), "default", &yes_no, &given.default, problems)),
+                    "choice" => {
+                        (option_editor(l, given, others, problems))
+                        @let choices: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "field.default_none")))
+                            .chain(offered.iter().map(|o| (o.id.clone(), o.label.clone()))).collect();
+                        (select(&i18n::t(l, "field.default"), "default", &choices, &given.default, problems))
+                    }
+                    "multi_choice" => {
+                        (option_editor(l, given, others, problems))
+                        @let choices: Vec<(String, String, bool)> = offered.iter()
+                            .map(|o| (o.id.clone(), o.label.clone(), given.defaults.contains(&o.id))).collect();
+                        fieldset.nx-field.nx-checks {
+                            legend.nx-field-label { (i18n::t(l, "field.default")) }
+                            @for (id, label, ticked) in &choices {
+                                label.nx-check {
+                                    input type="checkbox" name="default" value=(id) checked[*ticked];
+                                    span { (label) }
+                                }
+                            }
+                            @if let Some(problem) = problems.field("default") {
+                                span.nx-field-error role="alert" { (problem) }
+                            }
+                        }
+                    }
+                    // Who a record belongs to is not the same for every record.
+                    "user" => {},
+                    _ => (field(&i18n::t(l, "field.default"), "default", "text", &given.default, false, problems)),
+                }
+                // A list of links has names and nothing else; a link is always indexed and never searched.
+                @if given.ty != "link_many" {
+                    (check("required", &i18n::t(l, "field.required"), given.required.is_some()))
+                    @if let Some(problem) = problems.field("required") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    (check("unique", &i18n::t(l, "field.unique"), given.unique.is_some()))
+                    @if let Some(problem) = problems.field("unique") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                }
+                @if let Some(problem) = problems.field("searchable") {
+                    span.nx-field-error role="alert" { (problem) }
+                }
+                @if given.ty != "link_many" && given.ty != "link_one" {
+                    (check("indexed", &i18n::t(l, "field.indexed"), given.indexed.is_some()))
+                    (check("searchable", &i18n::t(l, "field.searchable"), given.searchable.is_some()))
+                }
+                (crate::members::role_limit(
+                    &i18n::t(l, "field.read_roles"),
+                    &i18n::t(l, "field.roles_limit"),
+                    "read",
+                    roles,
+                    given.read_roles.as_deref(),
+                ))
+                (crate::members::role_limit(
+                    &i18n::t(l, "field.write_roles"),
+                    &i18n::t(l, "field.roles_limit"),
+                    "write",
+                    roles,
+                    given.write_roles.as_deref(),
+                ))
+                @if let Some(problem) = problems.field("roles") {
+                    span.nx-field-error role="alert" { (problem) }
+                }
+                button type="submit" { (i18n::t(l, "form.save")) }
+            }
+            form.nx-form hx-delete=(address) {
+                (back_field(&given.back))
+                button.nx-danger type="submit" { (i18n::t(l, "field.trash")) }
+            }
+        }
+    }
+}
+
+fn flag(on: bool, label: String) -> Markup {
+    html! { @if on { span.nx-tag { (label) } } }
+}
+
+fn fields_content(place: &Place) -> Markup {
+    let inside = place.inside;
+    let l = inside.visitor.locale;
+    let base = place.base();
+    let csrf = inside.principal.csrf();
+    let table = place.table;
+    let with_column = |state: FieldState| table.fields.iter().filter(move |f| f.state == state);
+    // The form edits the name in the main language, whatever the reader's is.
+    let given = TableForm {
+        name: inside
+            .plain
+            .table_by_id(table.id)
+            .map_or_else(|| table.name.clone(), |t| t.name.clone()),
+        label_other: Some(inside.other_name(Labelled::Table, table.id)),
+        internal_name: table.internal_name.clone(),
+        icon: table.icon.clone().unwrap_or_default(),
+        state: String::new(),
+        display_field: table
+            .display_field_id
+            .and_then(|id| table.fields.iter().find(|f| f.id == id))
+            .map(|f| f.internal_name.clone()),
+    };
+    html! {
+        h1 { (chip(table.icon.as_deref(), None, &table.name)) " " (table.name) }
+        p { a.nx-rules-link href={ (base) "/rules" } { (i18n::t(l, "rule.list")) } }
+        p { a.nx-form-link href={ (base) "/forms/default" } { (i18n::t(l, "form_layout.link")) } }
+        p { a.nx-print-link href={ (base) "/prints" } { (i18n::t(l, "print_layout.link")) } }
+        h2 { (i18n::t(l, "field.list")) }
+        @if with_column(FieldState::Active).next().is_none() {
+            p.nx-empty { (i18n::t(l, "field.none")) }
+        }
+        @for f in with_column(FieldState::Active) {
+            @let address = format!("{base}/fields/{}", f.internal_name);
+            div.nx-row data-field=(f.internal_name) {
+                a.nx-row-name href=(address) hx-get=(address) hx-target="#nx-panel" hx-push-url="true" { (f.name) }
+                code { (f.internal_name) }
+                span.nx-note { (type_label(l, f.ty)) }
+                @let target = link_target_name(inside, f);
+                @if !target.is_empty() {
+                    span.nx-note data-link-target { "→ " (target) }
+                }
+                @if let Some(next) = table.fields.iter().find(|n| n.replaces_field_id == Some(f.id)) {
+                    span.nx-tag data-changing {
+                        (i18n::t_with(l, "field.type_changing", &[("type", type_label(l, next.ty))]))
+                    }
+                }
+                (flag(f.required, i18n::t(l, "field.required")))
+                (flag(f.unique_values, i18n::t(l, "field.unique")))
+                (flag(f.indexed, i18n::t(l, "field.indexed")))
+                (flag(f.searchable, i18n::t(l, "field.searchable")))
+            }
+        }
+        (new_field_form(l, &csrf, &base, &NewField::default(), &link_targets(l, inside), &Problems::none()))
+        @if with_column(FieldState::Trash).next().is_some() {
+            h2 { (i18n::t(l, "structure.trash")) }
+        }
+        @for f in with_column(FieldState::Trash) {
+            @let address = format!("{base}/fields/{}", f.internal_name);
+            div.nx-row data-field=(f.internal_name) data-trashed {
+                span.nx-row-name { (f.name) }
+                code { (f.internal_name) }
+                span.nx-note { (type_label(l, f.ty)) }
+                form.nx-inline hx-patch=(address) {
+                    input type="hidden" name="state" value="active";
+                    button type="submit" { (i18n::t(l, "structure.restore")) }
+                }
+                form.nx-inline.nx-inline-next hx-delete={ (address) "?purge=1" } {
+                    button.nx-danger type="submit" { (i18n::t(l, "structure.purge")) }
+                }
+            }
+        }
+        (table_form(l, &csrf, &base, &given, &display_choices(l, table),
+            inside.other_name_field(given.label_other.as_deref().unwrap_or(""), &Problems::none()), &Problems::none()))
+        form.nx-form hx-delete=(base) {
+            h2 { (i18n::t(l, "table.trash")) }
+            p { (i18n::t(l, "table.trash_hint")) }
+            button.nx-danger type="submit" { (i18n::t(l, "table.trash")) }
+        }
+    }
+}
+
+/// Opens the request, finds the table, and refuses everyone but administrators.
+macro_rules! builder {
+    ($state:expr, $session:expr, $ws:expr, $app:expr, $table:expr => $inside:ident, $place:ident) => {
+        let $inside = match Inside::open(&$state, $session, &$ws).await {
+            Ok(inside) => inside,
+            Err(answer) => return *answer,
+        };
+        let $place = match place(&$inside, &$app, &$table, false) {
+            Ok(place) => place,
+            Err(answer) => return *answer,
+        };
+        if !$inside.admin() {
+            return $inside.forbidden();
+        }
+    };
+}
+
+// Declared here, behind the macro it uses.
+pub mod forms;
+pub mod prints;
+pub mod rules;
+
+pub async fn fields(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+    Query(query): Query<FieldsQuery>,
+) -> Response {
+    builder!(state, session, ws, app, table => inside, place);
+    let l = inside.visitor.locale;
+    // The form for a new field in the panel, as the grid's "+" asks for it.
+    let panel = (!query.new.is_empty()).then(|| {
+        let base = place.base();
+        let given = NewField {
+            back: query.back.clone(),
+            ..NewField::default()
+        };
+        html! {
+            section.nx-panel-body {
+                header.nx-panel-head {
+                    h2 { (i18n::t(l, "field.new")) }
+                    a.nx-panel-close href=(after(&base, &query.back)) { (i18n::t(l, "form.close")) }
+                }
+                (new_field_form(l, &inside.principal.csrf(), &base, &given, &link_targets(l, &inside), &Problems::none()))
+            }
+        }
+    });
+    inside.page(
+        &i18n::t(l, "field.list"),
+        Some(&app),
+        fields_content(&place),
+        panel,
+    )
+}
+
+pub async fn add_field(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+    axum::Form(given): axum::Form<NewField>,
+) -> Response {
+    builder!(state, session, ws, app, table => inside, place);
+    let l = inside.visitor.locale;
+    let base = place.base();
+    let again = |e: &Error| {
+        let form = new_field_form(
+            l,
+            &inside.principal.csrf(),
+            &base,
+            &given,
+            &link_targets(l, &inside),
+            &Problems::of(e, &inside.visitor),
+        );
+        page::form_again(
+            e,
+            &inside.visitor,
+            &inside.principal,
+            &i18n::t(l, "field.new"),
+            form,
+        )
+    };
+    let Some(ty) = FieldType::parse(&given.ty) else {
+        return again(&Error::not_valid(vec![no50kyear_core::FieldError::new(
+            "type",
+            "field.type_not_available",
+        )]));
+    };
+    // Text is what people search for; the other settings start off.
+    let input = FieldInput {
+        searchable: ty.is_text() || matches!(ty, FieldType::RichText | FieldType::Location),
+        link: ty.is_link().then(|| LinkInput {
+            target: given.target.clone(),
+            many_to_many: given.many_to_many.is_some(),
+            on_delete: OnDelete::Restrict,
+            reverse_name: given.reverse_name.clone(),
+        }),
+        ..FieldInput::new(&given.name, ty)
+    };
+    let change = Change::AddField {
+        table: table.clone(),
+        field: input,
+    };
+    match engine::apply(&state.db, &inside.principal, inside.ws(), &change, false).await {
+        // A choice is of no use without options: on to its settings.
+        Ok(applied) if ty.has_options() => {
+            let name = applied.field.unwrap_or_default();
+            let to = if given.back.is_empty() {
+                format!("{base}/fields/{name}")
+            } else {
+                format!("{base}/fields/{name}?back={}", page::encode(&given.back))
+            };
+            page::go(&inside.visitor, &to)
+        }
+        Ok(_) => page::go(&inside.visitor, &after(&base, &given.back)),
+        Err(e) if Problems::belongs_in_form(&e) => again(&e),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// The name of the table a link field leads to; empty for other fields.
+fn link_target_name(inside: &Inside, field: &Field) -> String {
+    field
+        .link
+        .as_ref()
+        .and_then(|link| inside.catalog.table_by_id(link.target_tbl_id))
+        .map(|t| t.name.clone())
+        .unwrap_or_default()
+}
+
+/// The options of a field as the rows of the editor.
+fn option_rows(inside: &Inside, field: &Field) -> Vec<OptionRow> {
+    let others = other_languages(inside);
+    inside
+        .catalog
+        .choice_options(field.id)
+        .iter()
+        .map(|o| OptionRow {
+            id: o.id.to_string(),
+            label: o.label.clone(),
+            other: others
+                .iter()
+                .filter_map(|l| {
+                    let label = inside.catalog.label(
+                        Labelled::ChoiceOption,
+                        i64::from(o.id),
+                        (*l).into(),
+                        "",
+                    );
+                    (!label.is_empty()).then(|| (l.code().to_string(), label.to_string()))
+                })
+                .collect(),
+            color: o.color.clone().unwrap_or_default(),
+            archived: o.archived,
+            delete: false,
+            position: String::new(),
+        })
+        .collect()
+}
+
+pub async fn field_settings(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, name)): Path<(String, String, String, String)>,
+    Query(query): Query<FieldsQuery>,
+) -> Response {
+    builder!(state, session, ws, app, table => inside, place);
+    let found = match find_field(&place, &name) {
+        Ok(found) if found.state == FieldState::Active => found,
+        Ok(_) => return *no_field(&inside),
+        Err(answer) => return *answer,
+    };
+    let l = inside.visitor.locale;
+    let on = |b: bool| b.then(|| "1".to_string());
+    // The form edits the name in the main language, whatever the reader's is.
+    let given = FieldForm {
+        name: inside
+            .plain
+            .field_by_id(found.id)
+            .map_or_else(|| found.name.clone(), |f| f.name.clone()),
+        label_other: Some(inside.other_name(Labelled::Field, found.id)),
+        internal_name: found.internal_name.clone(),
+        ty: found.ty.as_str().to_string(),
+        required: on(found.required),
+        unique: on(found.unique_values),
+        indexed: on(found.indexed),
+        searchable: on(found.searchable),
+        default: default_to_text(found.ty, found.default_value.as_ref(), l, zone(&inside)),
+        defaults: match &found.default_value {
+            Some(Value::Array(ids)) => ids.iter().map(|id| id.to_string()).collect(),
+            _ => Vec::new(),
+        },
+        options: option_rows(&inside, found),
+        state: String::new(),
+        back: query.back.clone(),
+        confirm: false,
+        on_delete: found
+            .link
+            .as_ref()
+            .and_then(|link| inside.catalog.relation(link.relation_id))
+            .map(|r| r.on_delete.as_str().to_string())
+            .unwrap_or_default(),
+        target: link_target_name(&inside, found),
+        read_roles: found.readable_roles.clone(),
+        write_roles: found.writable_roles.clone(),
+    };
+    let roles = crate::members::role_choices(&state, &inside).await;
+    let panel = field_panel(
+        l,
+        &inside.principal.csrf(),
+        &place.base(),
+        &name,
+        &given,
+        &other_languages(&inside),
+        inside.other_name_field(
+            given.label_other.as_deref().unwrap_or(""),
+            &Problems::none(),
+        ),
+        &roles,
+        &Problems::none(),
+    );
+    inside.page(
+        &i18n::t(l, "field.settings"),
+        Some(&app),
+        fields_content(&place),
+        Some(panel),
+    )
+}
+
+pub async fn change_field(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, name)): Path<(String, String, String, String)>,
+    axum::Form(pairs): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    let mut given = FieldForm::read(&pairs);
+    builder!(state, session, ws, app, table => inside, place);
+    let found = match find_field(&place, &name) {
+        Ok(found) => found,
+        Err(answer) => return *answer,
+    };
+    given.target = link_target_name(&inside, found);
+    let roles = crate::members::role_choices(&state, &inside).await;
+    let l = inside.visitor.locale;
+    let base = place.base();
+    let again = |e: &Error| {
+        let panel = field_panel(
+            l,
+            &inside.principal.csrf(),
+            &base,
+            &name,
+            &given,
+            &other_languages(&inside),
+            inside.other_name_field(
+                given.label_other.as_deref().unwrap_or(""),
+                &Problems::of(e, &inside.visitor),
+            ),
+            &roles,
+            &Problems::of(e, &inside.visitor),
+        );
+        page::form_again(
+            e,
+            &inside.visitor,
+            &inside.principal,
+            &i18n::t(l, "field.settings"),
+            panel,
+        )
+    };
+    let one = |field: no50kyear_core::FieldError| Error::not_valid(vec![field]);
+    let change = if given.state == "active" {
+        Change::RestoreField {
+            table: table.clone(),
+            field: name.clone(),
+        }
+    } else {
+        let Some(ty) = FieldType::parse(&given.ty) else {
+            return again(&one(no50kyear_core::FieldError::new(
+                "type",
+                "field.type_not_available",
+            )));
+        };
+        let default = if ty == FieldType::MultiChoice {
+            // The ticked options, in the one order a set of them has.
+            let ids: Result<Vec<i32>, _> = given.defaults.iter().map(|id| id.parse()).collect();
+            ids.map(|mut ids| {
+                ids.sort_unstable();
+                ids.dedup();
+                (!ids.is_empty()).then(|| Value::from(ids))
+            })
+            .map_err(|_| ())
+        } else {
+            default_from_text(ty, &given.default, l, zone(&inside))
+        };
+        let Ok(default) = default else {
+            return again(&one(no50kyear_core::FieldError::new(
+                "default",
+                "field.default_not_valid",
+            )));
+        };
+        let Ok(options) = given.option_inputs() else {
+            return again(&one(no50kyear_core::FieldError::new(
+                "options",
+                "field.option_not_found",
+            )));
+        };
+        Change::UpdateField {
+            table: table.clone(),
+            field: name.clone(),
+            input: FieldInput {
+                name: given.name.clone(),
+                internal_name: given.internal_name.clone(),
+                ty,
+                required: given.required.is_some(),
+                unique: given.unique.is_some(),
+                indexed: given.indexed.is_some(),
+                searchable: given.searchable.is_some(),
+                default,
+                options: ty.has_options().then_some(options),
+                // The table a link leads to is fixed; what happens on deletion can change.
+                link: (ty == FieldType::LinkOne).then(|| LinkInput {
+                    on_delete: OnDelete::parse(&given.on_delete).unwrap_or(OnDelete::Restrict),
+                    ..LinkInput::to("")
+                }),
+                roles: Some(engine::FieldRoles {
+                    readable: given.read_roles.clone(),
+                    writable: given.write_roles.clone(),
+                }),
+            },
+        }
+    };
+    let done = engine::apply(
+        &state.db,
+        &inside.principal,
+        inside.ws(),
+        &change,
+        given.confirm,
+    )
+    .await;
+    let done = match done {
+        // A field that goes to the trash or comes out of it keeps its names.
+        Ok(done) if given.state.is_empty() => inside
+            .save_other_name(
+                &state,
+                no50kyear_ddl::structure::Named::Field,
+                found.id,
+                given.label_other.as_deref(),
+            )
+            .await
+            .map(|()| done),
+        other => other,
+    };
+    match done {
+        Ok(_) => page::go(&inside.visitor, &after(&base, &given.back)),
+        // Values would be lost: the plan, and a button that sends the form once more.
+        Err(e) if e.code == "structure.confirmation_needed" => {
+            match engine::plan(&state.db, &inside.principal, inside.ws(), &change).await {
+                Ok(plan) => ask(confirmation(
+                    l,
+                    &plan,
+                    "patch",
+                    &format!("{base}/fields/{name}"),
+                    &pairs,
+                    &[],
+                )),
+                Err(e) => respond(&e, &inside.visitor),
+            }
+        }
+        Err(e) if Problems::belongs_in_form(&e) && given.state != "active" => again(&e),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// Puts a field into the trash, or with `?purge=1` drops a trashed one.
+pub async fn remove_field(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, name)): Path<(String, String, String, String)>,
+    Query(how): Query<Removal>,
+) -> Response {
+    builder!(state, session, ws, app, table => inside, place);
+    if let Err(answer) = find_field(&place, &name) {
+        return *answer;
+    }
+    let base = place.base();
+    let purge = !how.purge.is_empty();
+    let change = if purge {
+        Change::PurgeField {
+            table: table.clone(),
+            field: name.clone(),
+        }
+    } else {
+        Change::TrashField {
+            table: table.clone(),
+            field: name.clone(),
+        }
+    };
+    let mut again = format!(
+        "{base}/fields/{name}?confirm=1{}",
+        if purge { "&purge=1" } else { "" }
+    );
+    if !how.back.is_empty() {
+        again.push_str(&format!("&back={}", page::encode(&how.back)));
+    }
+    match apply(&state, &inside, &change, !how.confirm.is_empty(), &again).await {
+        Ok(_) => page::go(&inside.visitor, &after(&base, &how.back)),
+        Err(answer) => *answer,
+    }
+}
+
+// ---------------------------------------------------------------- the structure log
+
+fn when(inside: &Inside, at: chrono::DateTime<chrono::Utc>) -> String {
+    format::instant(inside.visitor.locale, at, zone(inside))
+}
+
+fn statements(l: Locale, all: &[engine::Statement]) -> Markup {
+    html! {
+        ul.nx-statements {
+            @for s in all {
+                li data-class=(s.class.as_str()) {
+                    code { (s.sql) }
+                    @if s.later { " " span.nx-tag { (i18n::t(l, "structure.later")) } }
+                    @if s.class != Class::Instant { " " span.nx-tag { (class_label(l, s.class.as_str())) } }
+                }
+            }
+        }
+    }
+}
+
+/// `/w/{ws}/structure`: the last structure changes and the follow-ups that are not done.
+pub async fn log(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path(ws): Path<String>,
+) -> Response {
+    let SessionTx {
+        principal,
+        visitor,
+        mut tx,
+    } = session;
+    let read = async {
+        let ws = id(&ws)?;
+        let entries = engine::log(&mut tx, ws, 50).await?;
+        let followups = followup::list(&mut tx, ws, 50).await?;
+        Ok::<_, Error>((entries, followups))
+    }
+    .await;
+    let session = SessionTx {
+        principal,
+        visitor,
+        tx,
+    };
+    let (entries, followups) = match read {
+        Ok(found) => found,
+        Err(e) => return respond(&e, &session.visitor),
+    };
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    if !inside.admin() {
+        return inside.forbidden();
+    }
+    let l = inside.visitor.locale;
+    let ws = inside.ws();
+    let open: Vec<_> = followups.iter().filter(|f| f.state != "ready").collect();
+    let content = html! {
+        h1 { (i18n::t(l, "structure.log")) }
+        @if !open.is_empty() {
+            h2 { (i18n::t(l, "structure.followups")) }
+            @for f in &open {
+                div.nx-row data-followup=(f.id) data-state=(f.state) {
+                    span.nx-tag {
+                        @if f.state == "failed" { (i18n::t(l, "structure.followup_failed")) }
+                        @else { (i18n::t(l, "structure.followup_pending")) }
+                    }
+                    code { (f.statement) }
+                    @if let Some(error) = &f.error { span.nx-field-error { (error) } }
+                }
+            }
+            @if open.iter().any(|f| f.state == "failed") {
+                form.nx-form method="post" action={ "/w/" (ws) "/structure/followups" } hx-post={ "/w/" (ws) "/structure/followups" } {
+                    input type="hidden" name=(crate::session::CSRF_FIELD) value=(inside.principal.csrf());
+                    p { (i18n::t(l, "structure.retry_hint")) }
+                    button type="submit" { (i18n::t(l, "structure.retry")) }
+                }
+            }
+        }
+        h2 { (i18n::t(l, "structure.changes")) }
+        @if entries.is_empty() {
+            p.nx-empty { (i18n::t(l, "structure.no_changes")) }
+        }
+        @for e in &entries {
+            div.nx-row data-change=(e.id) {
+                a.nx-row-name href={ "/w/" (ws) "/structure/" (e.id) } { (when(&inside, e.applied_at)) }
+                span { (e.actor.as_deref().unwrap_or("–")) }
+                span.nx-tag { (class_label(l, &e.class)) }
+                span.nx-note {
+                    (i18n::t_with(l, "structure.statement_count", &[("count", format::integer(l, e.statements.len() as i64))]))
+                }
+            }
+        }
+    };
+    inside.page(&i18n::t(l, "structure.log"), None, content, None)
+}
+
+/// `/w/{ws}/structure/{migration}`: one structure change with its statements.
+pub async fn log_entry(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, change)): Path<(String, String)>,
+) -> Response {
+    let SessionTx {
+        principal,
+        visitor,
+        mut tx,
+    } = session;
+    let read = async {
+        let (ws, change) = (id(&ws)?, id(&change)?);
+        engine::log_entry(&mut tx, ws, change).await
+    }
+    .await;
+    let session = SessionTx {
+        principal,
+        visitor,
+        tx,
+    };
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    if !inside.admin() {
+        return inside.forbidden();
+    }
+    let entry = match read {
+        Ok(entry) => entry,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let l = inside.visitor.locale;
+    let content = html! {
+        h1 { (i18n::t(l, "structure.change")) " " (entry.id) }
+        p.nx-note {
+            (when(&inside, entry.applied_at)) " · " (entry.actor.as_deref().unwrap_or("–")) " · " (class_label(l, &entry.class))
+        }
+        (statements(l, &entry.statements))
+        p { a href={ "/w/" (inside.ws()) "/structure" } { (i18n::t(l, "structure.log")) } }
+    };
+    inside.page(&i18n::t(l, "structure.change"), None, content, None)
+}
+
+/// Puts the failed follow-ups back in line.
+pub async fn retry_followups(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path(ws): Path<String>,
+) -> Response {
+    let SessionTx {
+        principal,
+        visitor,
+        tx,
+    } = session;
+    drop(tx);
+    let done = match id(&ws) {
+        Ok(ws) => followup::retry_failed(&state.db, &principal, ws)
+            .await
+            .map(|_| ws),
+        Err(e) => Err(e),
+    };
+    match done {
+        Ok(ws) => page::go(&visitor, &format!("/w/{ws}/structure")),
+        Err(e) => respond(&e, &visitor),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_default_is_read_in_the_visitors_language_and_shown_back_the_same_way() {
+        let berlin: Tz = "Europe/Berlin".parse().unwrap();
+        for (ty, locale, typed, canonical, shown) in [
+            (FieldType::Text, Locale::De, " neu ", json!("neu"), "neu"),
+            (
+                FieldType::Number,
+                Locale::De,
+                "1.234,50",
+                json!("1234.50"),
+                "1.234,50",
+            ),
+            (
+                FieldType::Number,
+                Locale::En,
+                "1,234.50",
+                json!("1234.50"),
+                "1,234.50",
+            ),
+            (FieldType::Bool, Locale::De, "true", json!(true), "true"),
+            (
+                FieldType::Date,
+                Locale::De,
+                "3.2.2026",
+                json!("2026-02-03"),
+                "03.02.2026",
+            ),
+            (
+                FieldType::Date,
+                Locale::En,
+                "2026-02-03",
+                json!("2026-02-03"),
+                "2026-02-03",
+            ),
+            (
+                FieldType::Time,
+                Locale::De,
+                "9:05",
+                json!("09:05:00"),
+                "09:05",
+            ),
+            // Typed in the visitor's time zone, stored as an instant.
+            (
+                FieldType::Datetime,
+                Locale::De,
+                "3.2.2026 9:05",
+                json!("2026-02-03T08:05:00Z"),
+                "03.02.2026 09:05",
+            ),
+        ] {
+            let read = default_from_text(ty, typed, locale, berlin).unwrap();
+            assert_eq!(read, Some(canonical.clone()), "{typed}");
+            assert_eq!(
+                default_to_text(ty, Some(&canonical), locale, berlin),
+                shown,
+                "{typed}"
+            );
+        }
+        assert_eq!(
+            default_from_text(FieldType::Number, "  ", Locale::De, berlin),
+            Ok(None)
+        );
+        for (ty, typed) in [
+            (FieldType::Number, "abc"),
+            (FieldType::Bool, "ja"),
+            (FieldType::Date, "31.2.2026"),
+            (FieldType::Time, "25:00"),
+            (FieldType::Datetime, "3.2.2026"),
+            (FieldType::Choice, "x"),
+        ] {
+            assert_eq!(
+                default_from_text(ty, typed, Locale::De, berlin),
+                Err(()),
+                "{typed}"
+            );
+        }
+        assert_eq!(
+            default_to_text(FieldType::Number, None, Locale::De, berlin),
+            ""
+        );
+    }
+}

@@ -1,0 +1,16 @@
+time="2026-11-21T10:58:17+01:00" level=warning msg="Error validating CNI config file /home/antonr/.config/cni/net.d/todo-app.conflist: [failed to find plugin \"dnsname\" in path [/usr/local/libexec/cni /usr/libexec/cni /usr/local/lib/cni /usr/lib/cni /opt/cni/bin]]"
+error: connecting as no50kyear_owner to database no50kyear: password authentication failed for user "no50kyear_owner" at line 317
+No superuser is configured (NO50KYEAR_DB_SUPERUSER), so the roles and the database must exist already. A database administrator has to run:
+
+-- Run as a PostgreSQL superuser, then start the container again.
+CREATE ROLE no50kyear_owner LOGIN BYPASSRLS PASSWORD '<password of no50kyear_owner>';
+CREATE ROLE no50kyear_app LOGIN PASSWORD '<password of no50kyear_app>';
+CREATE ROLE no50kyear_auth LOGIN PASSWORD '<password of no50kyear_auth>';
+CREATE DATABASE no50kyear OWNER no50kyear_owner;
+\connect no50kyear
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+REVOKE TEMPORARY ON DATABASE no50kyear FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE no50kyear TO no50kyear_app, no50kyear_auth;
+

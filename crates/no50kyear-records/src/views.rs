@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Saved views of a table: made, changed, ordered and deleted by the
+//! administrators of the workspace (package 2.4).
+//!
+//! A view is a row of `meta.view`, written on the caller's request
+//! transaction: row-level security lets administrators write and members
+//! read (ADR 6 §4). The definition is checked against the catalog before it
+//! is stored: its fields exist, its filter is an expression, its order,
+//! groups and aggregates fit the types. After a write the change is
+//! announced, so that cached catalogs are dropped.
+
+use crate::{Records, forbidden, groupable, internal, sortable};
+use no50kyear_core::catalog::{
+    FieldType, VIEW_FREEZE_MAX, VIEW_GROUP_MAX, VIEW_SORT_MAX, ViewDef, internal_name_from,
+    is_internal_name,
+};
+use no50kyear_core::document::encode;
+use no50kyear_core::error::{Error, ErrorKind, FieldError};
+use sqlx::PgConnection;
+
+/// Most saved views a table can have.
+pub const VIEWS_MAX: i64 = 100;
+/// Narrowest and widest a column can be made, in pixels.
+pub const WIDTH_RANGE: std::ops::RangeInclusive<u32> = 40..=2000;
+
+/// What a view is made or changed with.
+#[derive(Debug, Clone, Default)]
+pub struct ViewInput {
+    pub name: String,
+    /// Empty: made from the name (for a new view) or left as it is.
+    pub internal_name: String,
+    pub def: ViewDef,
+}
+
+fn no_view() -> Error {
+    Error::new(ErrorKind::NotFound, "view.not_found")
+}
+
+fn one(_field: &str, problem: FieldError) -> Error {
+    Error::not_valid(vec![problem])
+}
+
+/// Whether the values of a field of this type can be the columns of a
+/// board: one of few values per record, each with a name.
+pub fn board_field(ty: FieldType) -> bool {
+    matches!(ty, FieldType::Choice | FieldType::User | FieldType::LinkOne)
+}
+
+/// Whether a field of this type can say where a record stands in a calendar.
+pub fn calendar_field(ty: FieldType) -> bool {
+    matches!(ty, FieldType::Date | FieldType::Datetime)
+}
+
+impl Records<'_> {
+    /// Checks a definition against the table as the caller sees it.
+    fn check_view(&self, def: &ViewDef) -> Result<(), Error> {
+        let fields = self.readable();
+        let known = |name: &str| fields.iter().copied().find(|f| f.internal_name == name);
+        let mut problems = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for column in &def.columns {
+            if known(&column.field).is_none() || seen.contains(&column.field.as_str()) {
+                problems.push(FieldError::new("columns", "view.column_not_valid"));
+            }
+            if column.width.is_some_and(|w| !WIDTH_RANGE.contains(&w)) {
+                problems.push(FieldError::new("columns", "view.width_not_valid"));
+            }
+            seen.push(&column.field);
+        }
+        if let Some(filter) = &def.filter
+            && self.condition(filter).is_err()
+        {
+            problems.push(FieldError::new("filter", "view.filter_not_valid"));
+        }
+        if def.sort.len() > VIEW_SORT_MAX
+            || def
+                .sort
+                .iter()
+                .any(|key| known(&key.field).is_none_or(|f| !sortable(f.ty)))
+        {
+            problems.push(FieldError::new("sort", "view.sort_not_valid"));
+        }
+        if def.group.len() > VIEW_GROUP_MAX
+            || def
+                .group
+                .iter()
+                .any(|name| known(name).is_none_or(|f| !groupable(f.ty)))
+        {
+            problems.push(FieldError::new("group", "view.group_not_valid"));
+        }
+        if def
+            .aggregates
+            .iter()
+            .any(|(name, aggregate)| known(name).is_none_or(|f| !aggregate.fits(f.ty)))
+        {
+            problems.push(FieldError::new("aggregates", "view.aggregate_not_valid"));
+        }
+        if let Some(board) = &def.board {
+            if known(&board.by).is_none_or(|f| !board_field(f.ty)) {
+                problems.push(FieldError::new("board_by", "view.board_field_not_valid"));
+            }
+            if board
+                .sum
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| f.ty != FieldType::Number))
+            {
+                problems.push(FieldError::new("board_sum", "view.board_sum_not_valid"));
+            }
+        }
+        if let Some(calendar) = &def.calendar {
+            let start = known(&calendar.start).filter(|f| calendar_field(f.ty));
+            if start.is_none() {
+                problems.push(FieldError::new(
+                    "calendar_start",
+                    "view.calendar_field_not_valid",
+                ));
+            }
+            // The end has the start's type: a move shifts both by the same days.
+            if calendar.end.as_deref().is_some_and(|name| {
+                known(name)
+                    .is_none_or(|f| Some(f.ty) != start.map(|s| s.ty) || name == calendar.start)
+            }) {
+                problems.push(FieldError::new(
+                    "calendar_end",
+                    "view.calendar_end_not_valid",
+                ));
+            }
+            if calendar
+                .color
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| f.ty != FieldType::Choice))
+            {
+                problems.push(FieldError::new(
+                    "calendar_color",
+                    "view.calendar_color_not_valid",
+                ));
+            }
+            if def.board.is_some() {
+                problems.push(FieldError::new("calendar_start", "view.calendar_and_board"));
+            }
+        }
+        if def.freeze.is_some_and(|n| n > VIEW_FREEZE_MAX) {
+            problems.push(FieldError::new("freeze", "view.freeze_not_valid"));
+        }
+        problems.dedup_by(|a, b| a.field == b.field && a.code == b.code);
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::not_valid(problems))
+        }
+    }
+
+    fn checked_name(name: &str) -> Result<String, Error> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 200 || name.chars().any(char::is_control) {
+            return Err(one(
+                "name",
+                FieldError::new("name", "structure.name_not_valid"),
+            ));
+        }
+        Ok(name.to_string())
+    }
+
+    async fn announce(&self, conn: &mut PgConnection) -> Result<(), Error> {
+        sqlx::query("SELECT meta.announce_definitions($1)")
+            .bind(self.catalog.workspace.id)
+            .execute(conn)
+            .await
+            .map_err(internal)?;
+        Ok(())
+    }
+
+    async fn view_name_taken(&self, conn: &mut PgConnection, name: &str) -> Result<bool, Error> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM meta.view WHERE tbl_id = $1 AND internal_name = $2)",
+        )
+        .bind(self.table.id)
+        .bind(name)
+        .fetch_one(conn)
+        .await
+        .map_err(internal)
+    }
+
+    /// A new view of this table, behind the ones there are. Returns its
+    /// internal name. For administrators of the workspace.
+    pub async fn create_view(
+        &self,
+        conn: &mut PgConnection,
+        input: &ViewInput,
+    ) -> Result<String, Error> {
+        if !self.is_admin() {
+            return Err(forbidden());
+        }
+        let name = Self::checked_name(&input.name)?;
+        self.check_view(&input.def)?;
+        let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM meta.view WHERE tbl_id = $1")
+            .bind(self.table.id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(internal)?;
+        if existing >= VIEWS_MAX {
+            return Err(Error::new(ErrorKind::Conflict, "view.too_many"));
+        }
+        let given = input.internal_name.trim();
+        let internal_name = if given.is_empty() {
+            // A free name made from the label.
+            let base = internal_name_from(&name, "view");
+            let mut candidate = base.clone();
+            let mut n = 2;
+            while self.view_name_taken(conn, &candidate).await? {
+                let suffix = format!("_{n}");
+                candidate = format!("{}{suffix}", &base[..base.len().min(63 - suffix.len())]);
+                n += 1;
+            }
+            candidate
+        } else {
+            if !is_internal_name(given) {
+                return Err(one(
+                    "internal_name",
+                    FieldError::new("internal_name", "structure.internal_name_not_valid"),
+                ));
+            }
+            if self.view_name_taken(conn, given).await? {
+                return Err(one(
+                    "internal_name",
+                    FieldError::new("internal_name", "structure.internal_name_taken"),
+                ));
+            }
+            given.to_string()
+        };
+        sqlx::query(
+            "INSERT INTO meta.view (workspace_id, tbl_id, name, internal_name, position, def, kind, updated_by) \
+             VALUES ($1, $2, $3, $4, (SELECT coalesce(max(position), 0) + 1 FROM meta.view WHERE tbl_id = $2), \
+                     $5, $6, (SELECT meta.ctx_user()))",
+        )
+        .bind(self.catalog.workspace.id)
+        .bind(self.table.id)
+        .bind(&name)
+        .bind(&internal_name)
+        .bind(encode(&input.def))
+        .bind(input.def.kind().as_str())
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+        self.announce(conn).await?;
+        Ok(internal_name)
+    }
+
+    /// Changes name, internal name and definition of a view that still has
+    /// the revision `rev`; `record.conflict` if someone changed it
+    /// meanwhile. Returns its internal name afterwards.
+    pub async fn update_view(
+        &self,
+        conn: &mut PgConnection,
+        view: &str,
+        rev: i64,
+        input: &ViewInput,
+    ) -> Result<String, Error> {
+        if !self.is_admin() {
+            return Err(forbidden());
+        }
+        let current = self.catalog.view(self.table.id, view).ok_or_else(no_view)?;
+        let name = Self::checked_name(&input.name)?;
+        self.check_view(&input.def)?;
+        let given = input.internal_name.trim();
+        let internal_name = if given.is_empty() || given == current.internal_name {
+            current.internal_name.clone()
+        } else {
+            if !is_internal_name(given) {
+                return Err(one(
+                    "internal_name",
+                    FieldError::new("internal_name", "structure.internal_name_not_valid"),
+                ));
+            }
+            if self.view_name_taken(conn, given).await? {
+                return Err(one(
+                    "internal_name",
+                    FieldError::new("internal_name", "structure.internal_name_taken"),
+                ));
+            }
+            given.to_string()
+        };
+        let done = sqlx::query(
+            "UPDATE meta.view SET name = $3, internal_name = $4, def = $5, kind = $6, rev = rev + 1, \
+                    updated_by = (SELECT meta.ctx_user()), updated_at = now() \
+             WHERE id = $1 AND rev = $2",
+        )
+        .bind(current.id)
+        .bind(rev)
+        .bind(&name)
+        .bind(&internal_name)
+        .bind(encode(&input.def))
+        .bind(input.def.kind().as_str())
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?
+        .rows_affected();
+        if done == 0 {
+            return Err(
+                Error::new(ErrorKind::Conflict, "record.conflict").param("rev", current.rev)
+            );
+        }
+        if internal_name != current.internal_name {
+            self.rename_places(conn, &current.internal_name, &internal_name)
+                .await?;
+        }
+        self.announce(conn).await?;
+        Ok(internal_name)
+    }
+
+    /// Makes a view the one the table opens with.
+    pub async fn make_default_view(
+        &self,
+        conn: &mut PgConnection,
+        view: &str,
+    ) -> Result<(), Error> {
+        if !self.is_admin() {
+            return Err(forbidden());
+        }
+        let current = self.catalog.view(self.table.id, view).ok_or_else(no_view)?;
+        // One default for each table: the old one first.
+        sqlx::query(
+            "UPDATE meta.view SET is_default = false WHERE tbl_id = $1 AND is_default AND id <> $2",
+        )
+        .bind(self.table.id)
+        .bind(current.id)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+        sqlx::query("UPDATE meta.view SET is_default = true WHERE id = $1")
+            .bind(current.id)
+            .execute(&mut *conn)
+            .await
+            .map_err(internal)?;
+        self.announce(conn).await
+    }
+
+    /// Deletes a view. The one the table opens with stays: a table always has it.
+    pub async fn delete_view(&self, conn: &mut PgConnection, view: &str) -> Result<(), Error> {
+        if !self.is_admin() {
+            return Err(forbidden());
+        }
+        let current = self.catalog.view(self.table.id, view).ok_or_else(no_view)?;
+        // As the database has it now: the default may have moved in this transaction.
+        let is_default: Option<bool> =
+            sqlx::query_scalar("SELECT is_default FROM meta.view WHERE id = $1")
+                .bind(current.id)
+                .fetch_optional(&mut *conn)
+                .await
+                .map_err(internal)?;
+        match is_default {
+            None => return Err(no_view()),
+            Some(true) => return Err(Error::new(ErrorKind::Conflict, "view.default_stays")),
+            Some(false) => {}
+        }
+        sqlx::query("DELETE FROM meta.view WHERE id = $1")
+            .bind(current.id)
+            .execute(&mut *conn)
+            .await
+            .map_err(internal)?;
+        self.announce(conn).await
+    }
+}

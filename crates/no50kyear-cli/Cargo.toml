@@ -1,0 +1,67 @@
+[package]
+name = "no50kyear-cli"
+description = "The no50kyear binary."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "no50kyear"
+path = "src/main.rs"
+
+[features]
+# Files in an S3 bucket instead of a directory (see `no50kyear-files`).
+s3 = ["no50kyear-files/s3"]
+
+[dependencies]
+anyhow = "1.0.104"
+axum = "0.8.9"
+clap = { version = "4.6.9", features = ["derive"] }
+fs4 = "1.0.0"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+no50kyear-auth = { version = "0.2.0", path = "../no50kyear-auth" }
+no50kyear-catalog = { version = "0.2.0", path = "../no50kyear-catalog" }
+no50kyear-core = { version = "0.2.0", path = "../no50kyear-core" }
+no50kyear-ddl = { version = "0.2.0", path = "../no50kyear-ddl" }
+no50kyear-files = { version = "0.2.0", path = "../no50kyear-files" }
+no50kyear-jobs = { version = "0.2.0", path = "../no50kyear-jobs" }
+no50kyear-web = { version = "0.2.0", path = "../no50kyear-web" }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "time"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["json"] }
+
+[dev-dependencies]
+no50kyear-catalog = { path = "../no50kyear-catalog", features = ["testing"] }
+tokio = { version = "1.54.1", features = ["rt"] }
+
+# The Debian package (`deploy/release.sh`, cargo-deb). The binary is the
+# static one, so the package depends on nothing but the tool that makes
+# the service's user.
+[package.metadata.deb]
+name = "no50kyear"
+maintainer = "No50kyear maintainers <Bleiglanz@users.noreply.github.com>"
+copyright = "The No50kyear authors"
+extended-description = """\
+A self-hostable relational low-code platform: tables, views, forms and
+permissions built without code, in one program on PostgreSQL 18."""
+section = "database"
+priority = "optional"
+depends = "adduser"
+recommends = "postgresql-18"
+assets = [
+    ["target/release/no50kyear", "usr/bin/", "755"],
+    ["../../deploy/systemd/no50kyear.service", "usr/lib/systemd/system/", "644"],
+    ["../../deploy/deb/no50kyear.toml", "etc/no50kyear/", "640"],
+    ["../../docs/guide/*.md", "usr/share/doc/no50kyear/", "644"],
+    ["../../CHANGELOG.md", "usr/share/doc/no50kyear/", "644"],
+    ["../../LICENSE-MIT", "usr/share/doc/no50kyear/", "644"],
+    ["../../LICENSE-APACHE", "usr/share/doc/no50kyear/", "644"],
+]
+conf-files = ["/etc/no50kyear/no50kyear.toml"]
+maintainer-scripts = "../../deploy/deb/"

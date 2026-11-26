@@ -1,0 +1,12 @@
+{
+  "name": "no50kyear-e2e",
+  "private": true,
+  "description": "Browser tests of No50kyear. Test-only: nothing here is part of the binary.",
+  "license": "(MIT OR Apache-2.0)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
+}

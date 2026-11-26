@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! HTML routes, fragments and embedded assets. No business logic lives here.
+
+mod account;
+mod admin;
+pub mod assets;
+pub mod cookie;
+pub mod database;
+mod error;
+mod files;
+mod history;
+mod home;
+pub mod import;
+mod jobs;
+mod keys;
+pub mod live;
+mod login;
+mod members;
+mod page;
+mod search;
+pub mod session;
+mod table;
+mod trace;
+pub mod view;
+mod workspace;
+
+pub use session::AppState;
+
+use axum::Router;
+use axum::routing::{delete, get, patch, post};
+
+fn open_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/assets/{hash}/{*path}", get(assets::serve))
+}
+
+/// The routes that need neither a session nor a database.
+pub fn router_without_session() -> Router {
+    trace::layer(open_routes())
+}
+
+/// All routes. Every request passes the session middleware and, with an
+/// unsafe method, the CSRF check. Later packages merge theirs into this.
+pub fn router(state: AppState) -> Router {
+    let routes = open_routes()
+        .route("/", get(home::show))
+        .route("/login", get(login::show).post(login::submit))
+        .route("/logout", post(login::logout))
+        .route("/account", get(account::show).patch(account::change))
+        .route("/admin", get(admin::show))
+        .route("/admin/organizations", post(admin::create_organization))
+        .route(
+            "/admin/organizations/{org}",
+            delete(admin::delete_organization),
+        )
+        .route(
+            "/o/{org}",
+            get(admin::organization).patch(admin::rename_organization),
+        )
+        .route("/o/{org}/workspaces", post(admin::create_workspace))
+        .route("/o/{org}/samples/{sample}", post(admin::install_sample))
+        .route(
+            "/o/{org}/workspaces/{ws}",
+            delete(admin::delete_workspace).patch(admin::change_workspace_state),
+        )
+        .route("/o/{org}/workspaces/{ws}/join", post(admin::join_workspace))
+        .route("/w/{ws}", get(workspace::show))
+        .route("/w/{ws}/apps", post(workspace::create_app))
+        .route(
+            "/w/{ws}/settings",
+            get(workspace::settings).patch(workspace::change_settings),
+        )
+        .route("/w/{ws}/search", get(search::show))
+        .route("/w/{ws}/history", get(history::show))
+        .route("/w/{ws}/files", post(files::upload))
+        .route("/w/{ws}/files/{doc}/{name}", get(files::download))
+        .route(
+            "/w/{ws}/settings/api-keys",
+            get(keys::list).post(keys::create),
+        )
+        .route("/w/{ws}/settings/api-keys/{key}", delete(keys::revoke))
+        .route(
+            "/w/{ws}/settings/database",
+            get(database::show)
+                .post(database::make)
+                .delete(database::remove),
+        )
+        .route(
+            "/w/{ws}/settings/members",
+            get(members::list).post(members::invite),
+        )
+        .route(
+            "/w/{ws}/settings/members/{user}",
+            patch(members::change).delete(members::remove),
+        )
+        .route(
+            "/w/{ws}/settings/invitations/{invitation}",
+            delete(members::revoke),
+        )
+        .route(
+            "/invite/{token}",
+            get(members::invitation).post(members::accept),
+        )
+        .route(
+            "/o/{org}/roles",
+            get(members::roles).post(members::create_role),
+        )
+        .route(
+            "/o/{org}/roles/{role}",
+            patch(members::change_role).delete(members::delete_role),
+        )
+        .route(
+            "/w/{ws}/a/{app}",
+            get(workspace::app)
+                .patch(workspace::change_app)
+                .delete(workspace::delete_app),
+        )
+        .route("/w/{ws}/a/{app}/settings", get(workspace::app_settings))
+        .route("/w/{ws}/a/{app}/tables", post(table::create))
+        .route(
+            "/w/{ws}/a/{app}/t/{table}",
+            get(table::show).patch(table::change).delete(table::remove),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/fields",
+            get(table::fields).post(table::add_field),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/fields/{field}",
+            get(table::field_settings)
+                .patch(table::change_field)
+                .delete(table::remove_field),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/forms/{form}",
+            get(table::forms::show).put(table::forms::save),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/prints",
+            get(table::prints::list).post(table::prints::create),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/prints/{print}",
+            get(table::prints::show)
+                .put(table::prints::save)
+                .delete(table::prints::delete),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/prints/{print}/preview",
+            get(table::prints::preview).post(table::prints::preview_draft),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/rules",
+            get(table::rules::show).put(table::rules::save),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/import",
+            get(import::show).post(import::apply),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/import/run/{job}",
+            get(import::run),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/bulk",
+            get(view::bulk_form)
+                .post(view::bulk_apply)
+                .delete(view::bulk_delete),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/duplicate",
+            post(view::duplicate),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/print/{print}",
+            get(view::print::record_pdf).post(view::print::keep_pdf),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/print/{print}",
+            post(view::print::start),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/print/run/{job}",
+            get(view::print::run),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/export",
+            get(view::export).post(view::export::start),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/export/run/{job}",
+            get(view::export::run),
+        )
+        .route("/w/{ws}/a/{app}/t/{table}/views", post(view::create_view))
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}",
+            get(view::show)
+                .put(view::save_view)
+                .delete(view::delete_view),
+        )
+        .route("/w/{ws}/a/{app}/t/{table}/v/{view}/rows", get(view::more))
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
+            get(view::one_row),
+        )
+        .route("/w/{ws}/events", get(live::events))
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/board",
+            get(view::board::show),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/move",
+            patch(view::board::move_card),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/calendar",
+            get(view::calendar::show),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/day",
+            patch(view::calendar::move_entry),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
+            get(view::footer),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/filter",
+            get(view::filter),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/records",
+            post(view::add)
+                .patch(view::batch)
+                .delete(view::delete_selected),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/r/{record}",
+            get(view::show_record),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}",
+            get(view::record)
+                .patch(view::save_record)
+                .delete(view::remove),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/pick/{field}",
+            get(view::link_options),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/history",
+            get(view::history).post(view::restore),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/f/{field}",
+            get(view::editor),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/list/{field}",
+            get(view::linked_list),
+        )
+        .route("/w/{ws}/jobs", get(jobs::list))
+        .route("/w/{ws}/jobs/{job}", get(jobs::show).post(jobs::retry))
+        .route("/w/{ws}/structure", get(table::log))
+        .route("/w/{ws}/structure/followups", post(table::retry_followups))
+        .route("/w/{ws}/structure/{migration}", get(table::log_entry))
+        .fallback(not_found)
+        .layer(axum::middleware::from_fn(session::csrf))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            session::load,
+        ))
+        .with_state(state.clone());
+    // The REST API beside the pages: it has its own authentication (a key in
+    // the request, no cookie), so it is outside the session and CSRF
+    // middleware, and inside the request id and the log.
+    let api = no50kyear_api::router(no50kyear_api::ApiState::new(
+        state.db.clone(),
+        state.auth.clone(),
+        state.catalog.clone(),
+    ));
+    trace::layer(routes.merge(api))
+}
+
+/// Every address no route has. Answered like any other error, in the
+/// visitor's language.
+async fn not_found(visitor: session::Visitor) -> axum::response::Response {
+    let e = no50kyear_core::Error::new(no50kyear_core::ErrorKind::NotFound, "page.not_found");
+    error::respond(&e, &visitor)
+}
+
+/// Liveness only: the process answers.
+async fn healthz() -> &'static str {
+    "ok\n"
+}

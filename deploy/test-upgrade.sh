@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The upgrade from release 0.1.0 (plan 3.8): the binary of release 0.1.0
+# makes a database and installs the sample workspace in it through its
+# pages; the binary of this tree migrates that database and serves it.
+# Afterwards the records, views, form layouts and translations are what
+# they were, and what 0.2 brings (boards, calendars, print layouts, live
+# updates) works on the old workspace.
+#
+#   deploy/test-upgrade.sh     needs cargo, curl, psql and the development
+#                              PostgreSQL 18 of docs/PROGRESS.md Q1 (DATABASE_URL)
+#
+# The old binary is the program of release 0.1.0, kept in
+# ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY. The database
+# `no50kyear_upgrade` is made anew and dropped at the end. The three roles
+# are those of the test server, with its passwords (CLAUDE.md).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+PORT=${PORT:-8097}
+URL="http://127.0.0.1:$PORT"
+PASS=0; FAIL=0
+ok()    { PASS=$((PASS+1)); echo "ok   $*"; }
+bad()   { FAIL=$((FAIL+1)); echo "FAIL $*"; }
+check() { local name=$1; shift; if "$@" >"$STATE/out" 2>&1; then ok "$name"; else bad "$name"; sed 's/^/     /' "$STATE/out" | tail -5; fi; }
+# An answer that is not an error: 2xx or 3xx.
+fine() { [ "$1" -ge 200 ] && [ "$1" -lt 400 ]; }
+wait_http() { for _ in $(seq 1 $(( $2 * 10 ))); do curl -fsS -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+
+ADMIN_URL="${DATABASE_URL:-postgres://postgres:no50kyear@127.0.0.1:5440/postgres}"
+DB_URL="${ADMIN_URL%/*}/no50kyear_upgrade"
+q() { psql "$DB_URL" -AtX -c "$1"; }
+
+STATE=$(mktemp -d)
+SERVER=
+cleanup() {
+  [ -n "$SERVER" ] && kill "$SERVER" 2>/dev/null && wait "$SERVER" 2>/dev/null
+  psql "$ADMIN_URL" -q -c 'DROP DATABASE IF EXISTS no50kyear_upgrade WITH (FORCE)' >/dev/null 2>&1
+  rm -rf "$STATE"
+}
+trap cleanup EXIT
+
+echo "## build"
+# The binary of release 0.1.0: given, or kept where an earlier run left it.
+OLD=${NO50KYEAR_OLD_BINARY:-$HOME/.cache/no50kyear/no50kyear-0.1.0}
+if [ ! -x "$OLD" ]; then
+  echo "FAIL no binary of 0.1.0 at $OLD (set NO50KYEAR_OLD_BINARY)"; exit 1
+fi
+cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
+NEW=$ROOT/target/debug/no50kyear
+echo "old: $("$OLD" --version)   new: $("$NEW" --version)"
+
+rest="${ADMIN_URL#*://}"; userinfo="${rest%%@*}"; hostpart="${rest#*@}"; hostport="${hostpart%%/*}"
+export NO50KYEAR_DB_HOST="${hostport%%:*}"
+export NO50KYEAR_DB_PORT="${hostport##*:}"
+export NO50KYEAR_DB_NAME=no50kyear_upgrade
+export NO50KYEAR_DB_TLS=off
+export NO50KYEAR_DB_SUPERUSER="${userinfo%%:*}"
+export NO50KYEAR_DB_SUPERUSER_PASSWORD="${userinfo#*:}"
+export NO50KYEAR_DB_OWNER_PASSWORD="${NO50KYEAR_TEST_OWNER_PASSWORD:-owner}"
+export NO50KYEAR_DB_APP_PASSWORD="${NO50KYEAR_TEST_APP_PASSWORD:-app}"
+export NO50KYEAR_DB_AUTH_PASSWORD="${NO50KYEAR_TEST_AUTH_PASSWORD:-auth}"
+export NO50KYEAR_ADMIN_EMAIL=admin@example.org
+head -c 18 /dev/urandom | base64 | tr -d '\n' > "$STATE/admin-password"
+export NO50KYEAR_ADMIN_PASSWORD_FILE="$STATE/admin-password"
+export NO50KYEAR_DATA_DIR="$STATE/data"
+export NO50KYEAR_LISTEN=127.0.0.1:$PORT
+export NO50KYEAR_SECURE_COOKIES=never
+export NO50KYEAR_CONFIG=
+mkdir -p "$STATE/data"
+psql "$ADMIN_URL" -q -c 'DROP DATABASE IF EXISTS no50kyear_upgrade WITH (FORCE)' >/dev/null
+
+# A browser of curl: a cookie jar, the CSRF token of the last page.
+JAR=$STATE/cookies
+TOKEN=
+page() { curl -sS -b "$JAR" -c "$JAR" "$URL$1"; }
+token() { TOKEN=$(page / | grep -o 'x-csrf-token&quot;:&quot;[^&]*' | head -1 | sed 's/.*&quot;//'); }
+send() { # METHOD PATH FORM → status
+  curl -sS -o "$STATE/answer" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$1" \
+    -H "X-CSRF-Token: $TOKEN" -H 'HX-Request: true' --data "$3" "$URL$2"
+}
+login() {
+  rm -f "$JAR"
+  local csrf
+  csrf=$(page /login | grep -o 'name="_csrf" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//')
+  curl -sS -o /dev/null -b "$JAR" -c "$JAR" --data-urlencode "_csrf=$csrf" --data-urlencode "email=admin@example.org" \
+    --data-urlencode "password=$(cat "$STATE/admin-password")" --data "next=" "$URL/login"
+  token
+}
+serve() {
+  "$1" serve ${2:-} >>"$STATE/server.log" 2>&1 &
+  SERVER=$!
+  wait_http "$URL/healthz" 120
+}
+stop() { kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; SERVER=; }
+
+echo; echo "## 0.1.0 makes the database and the sample"
+check "0.1.0 starts with --init" serve "$OLD" --init
+login
+check "an organization is made" fine "$(send POST /admin/organizations 'name=Acme')"
+ORG=$(q "SELECT max(id) FROM meta.organization")
+check "the sample is installed" test "$(send POST "/o/$ORG/samples/inventory" '')" = 204
+WS=$(q "SELECT max(id) FROM meta.workspace")
+APP=/w/$WS/a/inventory
+"$OLD" worker --once >/dev/null 2>&1 || true
+# Something written through the pages of 0.1: a record changed.
+check "0.1.0 changes a record" fine "$(send PATCH "$APP/t/items/r/2" '_form=1&rev=1&f.name=Hex+nut+M8+zinc&f.number=F-1002&f.category=%231&f.location=%231&f.stock=80&f.minimum_stock=100&f.active=true')"
+stop
+
+snapshot() {
+  q "SELECT 'rows ' || string_agg(x, ' ' ORDER BY x) FROM (
+       SELECT c.relname || '=' || (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM ws_${WS}_v.' || quote_ident(c.relname), false, true, '')))[1]::text AS x
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'ws_${WS}_v' AND c.relkind = 'v') y"
+  q "SELECT 'names ' || string_agg(name || '/' || number, ',' ORDER BY id) FROM ws_${WS}_v.items"
+  q "SELECT 'views ' || string_agg(internal_name || ':' || md5(def::text), ',' ORDER BY id) FROM meta.view WHERE workspace_id = $WS"
+  q "SELECT 'forms ' || count(*) || ':' || coalesce(md5(string_agg(def::text, ',' ORDER BY id)), '') FROM meta.form_layout WHERE workspace_id = $WS"
+  q "SELECT 'translations ' || count(*) FROM meta.translation WHERE workspace_id = $WS"
+  q "SELECT 'history ' || count(*) FROM ws_${WS}.history"
+  q "SELECT 'rules ' || count(*) FROM meta.permission_rule r JOIN meta.tbl t ON t.id = r.tbl_id WHERE t.workspace_id = $WS"
+}
+snapshot > "$STATE/before"
+check "the old database is at migration 10" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 10
+check "0.1.0 wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/before"
+
+echo; echo "## this binary migrates it"
+check "migrate" "$NEW" migrate
+check "the database is at migration 14" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 14
+check "doctor finds nothing wrong" "$NEW" doctor
+snapshot > "$STATE/after"
+if diff -u "$STATE/before" "$STATE/after"; then ok "records, views, forms, translations, history and rules are unchanged"; else bad "something changed in the upgrade"; fi
+check "the tables of 0.1 got the column of card places" test "$(q "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'ws_$WS' AND column_name = 'pos'")" -ge 7
+
+echo; echo "## and serves it, with what 0.2 brings"
+check "this binary starts" serve "$NEW"
+login
+check "the items are shown" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/v/all' | grep -q 'Hex nut M8 zinc'"
+check "the view of 0.1 is shown, grouped" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/v/by_category' | grep -q 'nx-group'"
+check "the history of the changed record is there" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/r/2/history' | grep -q 'Hex nut M8 zinc'"
+O=$APP/t/purchase_orders
+check "a view of 0.1 data is made" fine "$(send POST "$O/views" 'from=all&name=Board')"
+check "it becomes a board" fine "$(send PUT "$O/v/board" 'name=Board&internal_name=board&rev=1&c.number.on=1&no_filter=1&board_by=state')"
+check "the board is shown" sh -c "curl -sS -b '$JAR' '$URL$O/v/board' | grep -q 'id=\"nx-board\"'"
+RECEIVED=$(curl -sS -b "$JAR" "$URL$O/v/board" | python3 -Ic 'import re, sys, urllib.parse
+m = re.search(r"data-key=\"([^\"]*)\"><header[^>]*><h2>(?:<[^>]*>)*Received<", sys.stdin.read())
+print(urllib.parse.quote(m.group(1).replace("&quot;", "\"").replace("&amp;", "&"), safe="") if m else "")')
+check "a card is moved on it" fine "$(send PATCH "$O/v/board/move" "record=2&rev=1&to=$RECEIVED")"
+check "the order has the state of its column" test "$(q "SELECT o.label FROM ws_${WS}_v.purchase_orders p JOIN meta.choice_option o ON o.id = p.state WHERE p.id = 2")" = Received
+check "a calendar view is made" fine "$(send POST "$O/views" 'from=all&name=Calendar')"
+check "it becomes a calendar" fine "$(send PUT "$O/v/calendar" 'name=Calendar&internal_name=calendar&rev=1&c.number.on=1&no_filter=1&calendar_start=ordered_on')"
+check "the calendar is shown" sh -c "curl -sS -b '$JAR' '$URL$O/v/calendar?at=2026-04-14&span=month' | grep -q 'PO-2026-002'"
+check "a print layout is made" fine "$(send POST "$O/prints" 'name=Order')"
+check "an order of 0.1 prints" sh -c "curl -sS -b '$JAR' '$URL$O/r/1/print/order' | head -c 5 | grep -q '%PDF-'"
+check "the stream of live updates opens" sh -c "curl -sS -m 2 -o /dev/null -w '%{http_code}' -b '$JAR' '$URL/w/$WS/events?app=inventory&table=items' | grep -q 200"
+check "a rich text field is added" fine "$(send POST "$APP/t/items/fields" 'name=Description&type=rich_text')"
+check "a location field is added" fine "$(send POST "$APP/t/storage_locations/fields" 'name=Where&type=location')"
+"$NEW" worker --once >/dev/null 2>&1 || true
+check "the items are shown with the new field" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/v/all' | grep -q 'Description'"
+check "a backup of the old workspace is written" "$NEW" backup "$WS" --out "$STATE/after.zip"
+stop
+check "no error in the log of the server" sh -c "! grep -q '\"level\":\"ERROR\"' '$STATE/server.log'"
+
+echo; echo "$PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]
