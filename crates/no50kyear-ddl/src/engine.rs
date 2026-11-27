@@ -42,8 +42,8 @@ use no50kyear_auth::Principal;
 use no50kyear_catalog::Db;
 use no50kyear_catalog::cache::announce_change;
 use no50kyear_core::catalog::{
-    COLORS, FieldType, Locale, OnDelete, is_icon, is_physical_column, is_physical_table,
-    is_schema_name,
+    COLORS, FieldSettings, FieldType, Locale, NoOverlap, OnDelete, is_icon, is_physical_column,
+    is_physical_table, is_schema_name,
 };
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::value::{CHOICE_SEPARATOR, CHOICES_MAX, is_email, is_phone, is_url};
@@ -152,6 +152,9 @@ pub struct FieldInput {
     /// Who may read and write the field, beyond what the rules of the
     /// table say. None leaves it as it is (for a new field: no limit).
     pub roles: Option<FieldRoles>,
+    /// What the type says beyond itself (no overlap of appointments). None
+    /// leaves them as they are; what does not belong to the type is dropped.
+    pub settings: Option<FieldSettings>,
 }
 
 /// The roles a field is for. Administrators always may; for everyone else
@@ -232,6 +235,7 @@ impl FieldInput {
             options: None,
             link: None,
             roles: None,
+            settings: None,
         }
     }
 }
@@ -319,6 +323,9 @@ pub fn column_type(ty: FieldType) -> Option<&'static str> {
         FieldType::Location => Some("meta.location"),
         // Whole seconds, written as such (plan 5.1).
         FieldType::Duration => Some("interval"),
+        // From a start up to an end (plan 5.1); `meta.field.settings` may
+        // hold it to "no two overlap".
+        FieldType::Appointment => Some("tstzrange"),
         // `#rrggbb`; the name of an icon (`no50kyear_core::icon`).
         FieldType::Color | FieldType::Icon => Some("text"),
         _ => None,
@@ -621,6 +628,14 @@ fn column_constraint(
         FieldType::Phone => Some(form("^\\+?[0-9 ()/.-]*[0-9][0-9 ()/.-]*$")),
         FieldType::Url => Some(form("^https?://[^[:space:]<>\"\\\\]+$")),
         FieldType::Color => Some(form("^#[0-9a-f]{6}$")),
+        // Two ends, the start in and the end out, as `value::span` writes it.
+        FieldType::Appointment => Some((
+            format!("{column}_ck"),
+            format!(
+                "{on} ADD CONSTRAINT {column}_ck CHECK (NOT isempty({column}) AND NOT lower_inf({column}) \
+                 AND NOT upper_inf({column}) AND lower_inc({column}) AND NOT upper_inc({column})) NOT VALID"
+            ),
+        )),
         FieldType::Icon => Some(form("^[a-z][a-z0-9_]{0,39}$")),
         // Whole seconds within `format::DURATION_MAX`, no months or days part.
         FieldType::Duration => Some((
@@ -671,9 +686,13 @@ async fn constrain(
 /// Takes the constraint of the column's type away, with its check of the
 /// rows if that has not run.
 async fn unconstrain(work: &mut Work, physical: &str, column: &str) -> Result<(), Error> {
-    work.cancel_followups(&[format!("{column}_ck"), format!("{column}_ref")])
-        .await?;
-    for name in ["ck", "ref"] {
+    work.cancel_followups(&[
+        format!("{column}_ck"),
+        format!("{column}_ref"),
+        format!("{column}_ex"),
+    ])
+    .await?;
+    for name in ["ck", "ref", "ex"] {
         let sql = format!(
             "ALTER TABLE {}.{physical} DROP CONSTRAINT IF EXISTS {column}_{name}",
             work.schema
@@ -699,6 +718,7 @@ fn retire_column(schema: &str, physical: &str, column: &str) -> Vec<String> {
         // A column out of use is held to nothing: its options can go.
         format!("{on} DROP CONSTRAINT IF EXISTS {column}_ck"),
         format!("{on} DROP CONSTRAINT IF EXISTS {column}_ref"),
+        format!("{on} DROP CONSTRAINT IF EXISTS {column}_ex"),
         format!("DROP INDEX IF EXISTS {schema}.{column}_uq"),
         format!("DROP INDEX IF EXISTS {schema}.{column}_ix"),
         format!("{on} RENAME COLUMN {column} TO _trash_{column}"),
@@ -813,6 +833,7 @@ struct FieldRow {
     indexed: bool,
     searchable: bool,
     default: Option<Value>,
+    settings: Value,
 }
 
 fn no_table(name: &str) -> Error {
@@ -1078,7 +1099,7 @@ impl Work {
     async fn fields(&mut self, table: i64) -> Result<Vec<FieldRow>, Error> {
         let rows = sqlx::query(
             "SELECT id, internal_name::text, physical_column, type, state, required, unique_values, indexed, \
-                    searchable, default_value \
+                    searchable, default_value, settings \
              FROM meta.field WHERE tbl_id = $1 AND state <> 'pending' AND physical_column IS NOT NULL \
              ORDER BY position, id",
         )
@@ -1107,6 +1128,7 @@ impl Work {
                 indexed: row.get("indexed"),
                 searchable: row.get("searchable"),
                 default: row.get("default_value"),
+                settings: row.get("settings"),
             });
         }
         Ok(found)
@@ -1282,6 +1304,10 @@ fn checked_field(input: &FieldInput) -> Result<CheckedField, Error> {
     // A place is not a key, and nothing looks one up by equality.
     if input.ty == FieldType::Location && (input.unique || input.indexed) {
         fields.push(FieldError::new("type", "field.no_index_on_location"));
+    }
+    // Equal appointments are rare; overlapping ones are what "no overlap" is for.
+    if input.ty == FieldType::Appointment && input.unique {
+        fields.push(FieldError::new("unique", "field.no_unique_on_appointment"));
     }
     if input.ty == FieldType::Bool && input.unique {
         fields.push(FieldError::new("unique", "field.no_unique_on_yes_no"));
@@ -1802,6 +1828,9 @@ fn index_later(work: &mut Work, table: &str, column: &str, ty: FieldType) {
     let sql = if matches!(ty, FieldType::MultiChoice | FieldType::Files) {
         // "Has any / all of these options" is answered from an inverted index.
         format!("CREATE INDEX CONCURRENTLY {column}_ix ON {schema}.{table} USING gin ({column})")
+    } else if ty == FieldType::Appointment {
+        // "Overlaps this week" and "contains this moment" are answered from a GiST index.
+        format!("CREATE INDEX CONCURRENTLY {column}_ix ON {schema}.{table} USING gist ({column})")
     } else {
         format!("CREATE INDEX CONCURRENTLY {column}_ix ON {schema}.{table} ({column}, id)")
     };
@@ -2030,6 +2059,136 @@ async fn check_default_options(
     }
 }
 
+/// The types a field can have that "no overlap" is counted within: an
+/// exclusion constraint compares it with `=`, which `btree_gist` offers.
+fn overlap_scope_fits(ty: FieldType) -> bool {
+    matches!(
+        ty,
+        FieldType::Text
+            | FieldType::Email
+            | FieldType::Phone
+            | FieldType::Url
+            | FieldType::Color
+            | FieldType::Icon
+            | FieldType::Number
+            | FieldType::Date
+            | FieldType::Choice
+            | FieldType::User
+            | FieldType::LinkOne
+    )
+}
+
+/// "No overlap" as a field's stored settings have it.
+fn no_overlap_of(settings: &Value) -> Option<NoOverlap> {
+    serde_json::from_value(settings.get("no_overlap")?.clone()).ok()
+}
+
+/// The appointment field of a table whose "no overlap" is counted within
+/// this field, if there is one: such a field keeps its name and type.
+async fn overlap_scope_of(
+    work: &mut Work,
+    table: i64,
+    field: &str,
+) -> Result<Option<String>, Error> {
+    let Some(id) = work
+        .fields(table)
+        .await?
+        .into_iter()
+        .filter(|f| !f.trashed && f.ty == FieldType::Appointment)
+        .find(|f| no_overlap_of(&f.settings).and_then(|n| n.within).as_deref() == Some(field))
+        .map(|f| f.id)
+    else {
+        return Ok(None);
+    };
+    // Named as people know it.
+    sqlx::query_scalar("SELECT name FROM meta.field WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *work.tx)
+        .await
+        .map_err(internal)
+}
+
+fn overlap_scope_kept(appointment: &str) -> Error {
+    Error::new(ErrorKind::Conflict, "field.overlap_scope_kept").param("field", appointment)
+}
+
+/// Writes the settings a field has after a change, and makes or drops what
+/// they ask of the column. `old`: the field as it was, None for a new one.
+/// `retyped`: the column has another type now (and none of its old constraints).
+async fn settle_settings(
+    work: &mut Work,
+    table: &TableRow,
+    field: i64,
+    column: &str,
+    input: &FieldInput,
+    old: Option<&FieldRow>,
+    retyped: bool,
+) -> Result<(), Error> {
+    let before: FieldSettings = old
+        .and_then(|o| no50kyear_core::document::decode::<FieldSettings>(&o.settings).ok())
+        .unwrap_or_default();
+    let mut after = input.settings.clone().unwrap_or_else(|| before.clone());
+    if input.ty != FieldType::Appointment {
+        after.no_overlap = None;
+    }
+    // What is counted within must be another field of the table, in use, of a type `=` compares.
+    let mut scope_column = None;
+    if let Some(within) = after.no_overlap.as_ref().and_then(|n| n.within.as_deref()) {
+        let found = work.fields(table.id).await?.into_iter().find(|f| {
+            f.internal_name == within && !f.trashed && f.id != field && overlap_scope_fits(f.ty)
+        });
+        match found {
+            Some(f) => scope_column = Some(f.column),
+            None => {
+                return Err(one(FieldError::new(
+                    "no_overlap_within",
+                    "field.overlap_scope_not_valid",
+                )));
+            }
+        }
+    }
+    let had = if retyped || old.is_some_and(|o| o.ty != FieldType::Appointment) {
+        None
+    } else {
+        before.no_overlap.clone()
+    };
+    let schema = work.schema.clone();
+    let physical = &table.physical_name;
+    if had != after.no_overlap {
+        if had.is_some() {
+            work.cancel_followups(&[format!("{column}_ex")]).await?;
+            work.run(
+                Class::Instant,
+                format!("ALTER TABLE {schema}.{physical} DROP CONSTRAINT IF EXISTS {column}_ex"),
+            )
+            .await?;
+        }
+        if after.no_overlap.is_some() {
+            // Built with the rows there are, which it checks: a follow-up
+            // that fails while two of them overlap (structure log).
+            let compared = match &scope_column {
+                Some(scope) => format!("{scope} WITH =, {column} WITH &&"),
+                None => format!("{column} WITH &&"),
+            };
+            work.later(
+                "index",
+                Class::Scan,
+                format!(
+                    "ALTER TABLE {schema}.{physical} ADD CONSTRAINT {column}_ex EXCLUDE USING gist ({compared})"
+                ),
+            );
+        }
+    }
+    let stored = no50kyear_core::document::encode(&after);
+    sqlx::query("UPDATE meta.field SET settings = $2 WHERE id = $1")
+        .bind(field)
+        .bind(stored)
+        .execute(&mut *work.tx)
+        .await
+        .map_err(internal)?;
+    Ok(())
+}
+
 async fn add_field(work: &mut Work, table: &str, input: &FieldInput) -> Result<Touched, Error> {
     if input.ty.is_link() {
         return add_link(work, table, input).await;
@@ -2097,6 +2256,7 @@ async fn add_field(work: &mut Work, table: &str, input: &FieldInput) -> Result<T
     work.run(Class::Instant, column_grant(&schema, &physical, &column))
         .await?;
     constrain(work, &physical, &column, input.ty).await?;
+    settle_settings(work, &table, field_id, &column, input, None, false).await?;
     if input.unique {
         unique_later(work, &physical, &column);
     }
@@ -2153,6 +2313,11 @@ async fn update_field(
         && let Some(named_in) = rules::names(work, old.id).await?
     {
         return Err(rules::used_in_rule(&named_in));
+    }
+    if (renamed || input.ty != old.ty)
+        && let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await?
+    {
+        return Err(overlap_scope_kept(&appointment));
     }
     let before = work.snapshot(table.id).await?;
     let (name, internal_name, column_type, default) = checked_field(input)?;
@@ -2393,6 +2558,7 @@ async fn update_field(
     .map_err(internal)?;
 
     write_field_roles(work, old.id, input).await?;
+    settle_settings(work, &table, old.id, &column, input, Some(&old), retyped).await?;
     if input.searchable != old.searchable || (retyped && input.searchable) {
         work.search_changed(&table, true).await?;
     }
@@ -3515,6 +3681,9 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
     if let Some(named_in) = rules::names(work, old.id).await? {
         return Err(rules::used_in_rule(&named_in));
     }
+    if let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await? {
+        return Err(overlap_scope_kept(&appointment));
+    }
     let before = work.snapshot(table.id).await?;
     let schema = work.schema.clone();
     let physical = table.physical_name.clone();
@@ -3527,6 +3696,7 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
         format!("{column}_ix"),
         format!("{column}_ck"),
         format!("{column}_ref"),
+        format!("{column}_ex"),
     ])
     .await?;
     // The column stays with its values; everything that would get in the way

@@ -340,3 +340,263 @@ async fn restored(site: &Site) -> i64 {
         .unwrap();
     restored.loaded.workspace
 }
+
+#[tokio::test]
+async fn appointments_have_an_end_after_their_start_and_need_not_overlap_within_a_room() {
+    let site = site().await;
+    let mut olga = lab(
+        &site,
+        &["name=Room&type=text", "name=When&type=appointment"],
+    )
+    .await;
+    // An appointment is never unique; "no overlap" is asked for instead.
+    let refused = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/fields/when"),
+            "name=When&internal_name=when&type=appointment&unique=1",
+        )
+        .await;
+    assert!(
+        refused.body.contains("An appointment cannot be unique"),
+        "{}",
+        refused.body
+    );
+    // Counted within a field that is no other field of the table: refused.
+    let refused = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/fields/when"),
+            "name=When&internal_name=when&type=appointment&no_overlap=1&no_overlap_within=when",
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    // The settings page offers it, with the fields it can be counted within.
+    let mut page = Browser::of(&site, "olga").await;
+    let settings = page.get(&site, &format!("{TABLE}/fields/when")).await;
+    assert!(
+        settings.body.contains("name=\"no_overlap\"")
+            && settings
+                .body
+                .contains("<option value=\"room\">Room</option>"),
+        "{}",
+        settings.body
+    );
+    let set = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/fields/when"),
+            "name=When&internal_name=when&type=appointment&indexed=1&no_overlap=1&no_overlap_within=room",
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+    no50kyear_ddl::followup::run_pending(&site.t.db, 4)
+        .await
+        .unwrap();
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM pg_constraint WHERE conname ~ '^f_[0-9]+_ex$' AND contype = 'x' AND connamespace = 'ws_4'::regnamespace")
+            .await,
+        1
+    );
+
+    // Through the form: start and end in the visitor's time zone (UTC here).
+    let made = save(
+        &site,
+        &mut olga,
+        "f.name=Standup&f.room=Blue&f.when=2026-07-15T09%3A00&f.when.end=2026-07-15T09%3A15",
+    )
+    .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    for (form, message) in [
+        // The same room at the same time.
+        (
+            "f.name=Clash&f.room=Blue&f.when=2026-07-15T09%3A10&f.when.end=2026-07-15T10%3A00",
+            "This appointment overlaps another one.",
+        ),
+        (
+            "f.name=Backwards&f.room=Blue&f.when=2026-07-15T11%3A00&f.when.end=2026-07-15T10%3A00",
+            "The end must be later than the start.",
+        ),
+        (
+            "f.name=Half&f.room=Blue&f.when=2026-07-15T11%3A00&f.when.end=",
+            "An appointment needs both a start and an end.",
+        ),
+    ] {
+        let refused = save(&site, &mut olga, form).await;
+        assert!(refused.body.contains(message), "{form}: {}", refused.body);
+    }
+    // Another room, or right after: no overlap.
+    for form in [
+        "f.name=Review&f.room=Red&f.when=2026-07-15T09%3A00&f.when.end=2026-07-15T10%3A00",
+        "f.name=Planning&f.room=Blue&f.when=2026-07-15T09%3A15&f.when.end=2026-07-15T10%3A00",
+        "f.name=Anywhere&f.room=&f.when=2026-07-15T09%3A00&f.when.end=2026-07-15T10%3A00",
+    ] {
+        let made = save(&site, &mut olga, form).await;
+        assert!(made.status.is_success(), "{form}: {}", made.body);
+    }
+
+    // The grid shows it on one line; a cell takes it typed so.
+    let grid = page.get(&site, &format!("{TABLE}/v/all")).await;
+    assert!(
+        grid.body.contains(">2026-07-15 09:00 – 09:15</td>"),
+        "{}",
+        grid.body
+    );
+    let patched = olga
+        .json(
+            &site,
+            Method::PATCH,
+            &format!("{TABLE}/records?view=all"),
+            &json!({"rows": [{"id": 1, "rev": 1, "set": {"when": "2026-07-16 22:00 – 01:00"}}]})
+                .to_string(),
+        )
+        .await;
+    assert_eq!(patched.status, StatusCode::OK, "{}", patched.body);
+    assert!(
+        patched
+            .body
+            .contains(">2026-07-16 22:00 – 2026-07-17 01:00</td>"),
+        "{}",
+        patched.body
+    );
+    let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(
+        form.body
+            .contains("name=\"f.when\" value=\"2026-07-16T22:00\"")
+            && form
+                .body
+                .contains("name=\"f.when.end\" value=\"2026-07-17T01:00\""),
+        "{}",
+        form.body
+    );
+
+    // The REST API: two instants.
+    let mut writer = writer(&site, &mut olga).await;
+    let one = writer
+        .json(&site, Method::GET, &format!("{RECORDS}/1"), "")
+        .await;
+    let one: Value = serde_json::from_str(&one.body).unwrap();
+    assert_eq!(
+        one["fields"]["when"],
+        json!({"start": "2026-07-16T22:00:00Z", "end": "2026-07-17T01:00:00Z"})
+    );
+    let clash = writer
+        .json(
+            &site,
+            Method::POST,
+            RECORDS,
+            &json!({ "fields": { "name": "Late", "room": "Blue", "when": { "start": "2026-07-17T00:00:00+02:00", "end": "2026-07-17T02:00:00+02:00" } } })
+                .to_string(),
+        )
+        .await;
+    assert_eq!(
+        clash.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        clash.body
+    );
+    for bad in [
+        json!({ "start": "2026-07-20T10:00:00Z" }),
+        json!({ "start": "2026-07-20T10:00:00Z", "end": "2026-07-20T09:00:00Z" }),
+        json!("2026-07-20T10:00:00Z/2026-07-20T11:00:00Z"),
+    ] {
+        let refused = writer
+            .json(
+                &site,
+                Method::POST,
+                RECORDS,
+                &json!({ "fields": { "name": "Bad", "when": bad } }).to_string(),
+            )
+            .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{bad}: {}",
+            refused.body
+        );
+    }
+    // Ordered by start.
+    let sorted = writer
+        .json(&site, Method::GET, &format!("{RECORDS}?sort=when,name"), "")
+        .await;
+    let sorted: Value = serde_json::from_str(&sorted.body).unwrap();
+    let order: Vec<&str> = sorted["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["fields"]["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["Anywhere", "Review", "Planning", "Standup"]);
+
+    // The room keeps its name, type and place while appointments are counted by it.
+    for (method, form) in [
+        ("patch", "name=Room&internal_name=place&type=text"),
+        ("patch", "name=Room&internal_name=room&type=number"),
+        ("delete", ""),
+    ] {
+        let answer = if method == "patch" {
+            olga.patch(&site, &format!("{TABLE}/fields/room"), form)
+                .await
+        } else {
+            olga.delete(&site, &format!("{TABLE}/fields/room")).await
+        };
+        assert!(
+            answer
+                .body
+                .contains("the appointments of When are counted by it"),
+            "{method} {form}: {} {}",
+            answer.status,
+            answer.body
+        );
+    }
+
+    // The column holds itself to two ends, the start in and the end out.
+    for sql in [
+        "UPDATE ws_4.{t} SET {c} = tstzrange(now(), now() + interval '1 hour', '[]') WHERE id = 1",
+        "UPDATE ws_4.{t} SET {c} = tstzrange(now(), NULL) WHERE id = 1",
+        "UPDATE ws_4.{t} SET {c} = 'empty' WHERE id = 1",
+    ] {
+        assert!(as_owner(&site, "when", sql).await.is_err(), "{sql}");
+    }
+
+    // History and export.
+    let history = page.get(&site, &format!("{TABLE}/r/1/history")).await;
+    assert!(
+        history.body.contains("2026-07-15 09:00 – 09:15")
+            && history.body.contains("2026-07-16 22:00 – 2026-07-17 01:00"),
+        "{}",
+        history.body
+    );
+    let csv = page
+        .get(&site, &format!("{TABLE}/v/all/export?format=csv"))
+        .await;
+    assert!(
+        csv.body
+            .contains("2026-07-16T22:00:00Z/2026-07-17T01:00:00Z"),
+        "{}",
+        csv.body
+    );
+
+    // A backup brings the appointments and the rule back.
+    let copy = restored(&site).await;
+    let grid = page
+        .get(&site, &format!("/w/{copy}/a/lab/t/tasks/v/all"))
+        .await;
+    assert!(
+        grid.body.contains(">2026-07-15 09:15 – 10:00</td>"),
+        "{}",
+        grid.body
+    );
+    assert_eq!(
+        site.t
+            .count(&format!("SELECT count(*) FROM pg_constraint WHERE conname ~ '^f_[0-9]+_ex$' AND contype = 'x' AND connamespace = 'ws_{copy}'::regnamespace"))
+            .await,
+        1
+    );
+}

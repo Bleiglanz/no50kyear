@@ -459,8 +459,14 @@ fn bound(ty: FieldType, value: &Value) -> SimpleExpr {
             FieldType::LinkOne | FieldType::File => Expr::val(Option::<i64>::None),
             FieldType::Location => Expr::cust("NULL::meta.location"),
             FieldType::Duration => Expr::cust("NULL::interval"),
+            FieldType::Appointment => Expr::cust("NULL::tstzrange"),
             _ => Expr::val(Option::<String>::None),
         },
+        // From the start in to the end out.
+        Value::Span(start, end) => Expr::cust_with_values(
+            "tstzrange($1::timestamptz, $2::timestamptz, '[)')",
+            [*start, *end],
+        ),
         // Whole seconds.
         Value::Duration(seconds) => {
             Expr::cust_with_values("($1::bigint * interval '1 second')", [*seconds])
@@ -518,6 +524,15 @@ fn select(target: Target, fields: &[&Field]) -> SelectStatement {
         } else if field.ty == FieldType::Location {
             query.expr_as(
                 Expr::cust_with_exprs("to_jsonb($1)::text", [Expr::col(col.clone())]),
+                col,
+            );
+        } else if field.ty == FieldType::Appointment {
+            // Its two ends as JSON: instants with their offset, whatever the session's settings.
+            query.expr_as(
+                Expr::cust_with_exprs(
+                    "CASE WHEN $1 IS NOT NULL THEN json_build_object('start', lower($1), 'end', upper($1))::text END",
+                    [Expr::col(col.clone())],
+                ),
                 col,
             );
         } else if field.ty == FieldType::Duration {
@@ -1234,6 +1249,11 @@ pub fn read_value(row: &PgRow, col: &str, ty: FieldType) -> Result<Value, sqlx::
             FieldType::User => row.try_get::<Option<Uuid>, _>(col)?.map(Value::User),
             FieldType::LinkOne => row.try_get::<Option<i64>, _>(col)?.map(Value::Link),
             FieldType::Duration => row.try_get::<Option<i64>, _>(col)?.map(Value::Duration),
+            FieldType::Appointment => row
+                .try_get::<Option<String>, _>(col)?
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .and_then(|json| Value::from_json(FieldType::Appointment, &json).ok())
+                .filter(|v| !v.is_null()),
             FieldType::File => row.try_get::<Option<i64>, _>(col)?.map(Value::File),
             FieldType::Files => row
                 .try_get::<Option<Vec<i64>>, _>(col)?

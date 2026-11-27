@@ -242,6 +242,12 @@ impl<'a> Records<'a> {
             Value::Date(d) => Cell::Date(*d),
             Value::Time(t) => Cell::Time(*t),
             Value::Instant(t) => Cell::Instant(*t),
+            // Two instants in UTC with `/` between them, which an import reads back.
+            Value::Span(start, end) => Cell::Text(format!(
+                "{}/{}",
+                start.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true),
+                end.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+            )),
             // `1:30`, which an import reads back.
             Value::Duration(seconds) => Cell::Text(no50kyear_core::format::duration(*seconds)),
             Value::Choice(id) => Cell::Text(option(id)),

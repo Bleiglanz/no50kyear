@@ -1009,6 +1009,7 @@ impl<'a> Records<'a> {
                 .strip_suffix("_uq")
                 .or_else(|| object.strip_suffix("_nn"))
                 .or_else(|| object.strip_suffix("_fk"))
+                .or_else(|| object.strip_suffix("_ex"))
                 .unwrap_or(object);
             self.table
                 .fields
@@ -1023,6 +1024,11 @@ impl<'a> Records<'a> {
                 .constraint()
                 .and_then(field_of)
                 .map(|name| FieldError::new(name, "field.not_unique")),
+            // exclusion_violation: an appointment that overlaps another (plan 5.1).
+            Some("23P01") => db
+                .constraint()
+                .and_then(field_of)
+                .map(|name| FieldError::new(name, "field.overlaps")),
             // not_null_violation, check_violation (the check of a field being made required)
             Some("23502") | Some("23514") => pg
                 .and_then(|p| p.column())

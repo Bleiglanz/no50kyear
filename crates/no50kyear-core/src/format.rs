@@ -250,6 +250,42 @@ pub fn parse_date_time(locale: Locale, input: &str) -> Option<NaiveDateTime> {
     Some(parse_date(locale, day)?.and_time(parse_time(clock)?))
 }
 
+/// An appointment from `start` to `end` in a time zone: `15.07.2026
+/// 14:00 – 15:30`, or with the end's date where it ends on another day.
+pub fn span(locale: Locale, start: DateTime<Utc>, end: DateTime<Utc>, zone: Tz) -> String {
+    let (from, to) = (
+        start.with_timezone(&zone).naive_local(),
+        end.with_timezone(&zone).naive_local(),
+    );
+    if from.date() == to.date() {
+        format!("{} – {}", date_time(locale, from), time(to.time()))
+    } else {
+        format!("{} – {}", date_time(locale, from), date_time(locale, to))
+    }
+}
+
+/// An appointment as typed: a date and time, a dash (`–`, or `-` between
+/// spaces), and a date and time or a time alone, which is on the day of the
+/// start — or the day after, if it is not later than the start (`22:00 –
+/// 02:00`). Local times, not yet in a time zone.
+pub fn parse_span(locale: Locale, input: &str) -> Option<(NaiveDateTime, NaiveDateTime)> {
+    let (from, to) = input.split_once('–').or_else(|| input.split_once(" - "))?;
+    let from = parse_date_time(locale, from)?;
+    let to = to.trim();
+    let to = match parse_time(to) {
+        Some(clock) => {
+            let same_day = from.date().and_time(clock);
+            if same_day > from {
+                same_day
+            } else {
+                from.date().succ_opt()?.and_time(clock)
+            }
+        }
+        None => parse_date_time(locale, to)?,
+    };
+    Some((from, to))
+}
+
 /// Longest duration, in seconds: a million hours either way.
 pub const DURATION_MAX: i64 = 3_600_000_000;
 
@@ -360,6 +396,57 @@ pub fn parse_duration(input: &str) -> Option<i64> {
 mod tests {
     use super::*;
     use Locale::{De, En};
+
+    #[test]
+    fn appointments_are_read_with_a_dash_and_shown_with_the_end_short_on_the_same_day() {
+        let at = |text: &str| NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap();
+        for (typed, from, to) in [
+            (
+                "15.7.2026 14:00 – 15:30",
+                "2026-07-15 14:00",
+                "2026-07-15 15:30",
+            ),
+            (
+                "15.7.2026 14:00 - 15:30",
+                "2026-07-15 14:00",
+                "2026-07-15 15:30",
+            ),
+            (
+                "15.7.2026 14:00–16.7.2026 10:00",
+                "2026-07-15 14:00",
+                "2026-07-16 10:00",
+            ),
+            (
+                "2026-07-15 22:00 – 02:00",
+                "2026-07-15 22:00",
+                "2026-07-16 02:00",
+            ),
+            (
+                "2026-07-15T09:00 - 2026-07-15T10:00",
+                "2026-07-15 09:00",
+                "2026-07-15 10:00",
+            ),
+        ] {
+            assert_eq!(parse_span(De, typed), Some((at(from), at(to))), "{typed}");
+        }
+        for wrong in [
+            "15.7.2026 14:00",
+            "15.7.2026 14:00 – later",
+            "2026-07-15-2026-07-16",
+        ] {
+            assert_eq!(parse_span(En, wrong), None, "{wrong}");
+        }
+        let utc = |text: &str| at(text).and_utc();
+        let berlin: Tz = "Europe/Berlin".parse().unwrap();
+        assert_eq!(
+            span(De, utc("2026-07-15 12:00"), utc("2026-07-15 13:30"), berlin),
+            "15.07.2026 14:00 – 15:30"
+        );
+        assert_eq!(
+            span(En, utc("2026-07-15 12:00"), utc("2026-07-16 08:00"), berlin),
+            "2026-07-15 14:00 – 2026-07-16 10:00"
+        );
+    }
 
     #[test]
     fn durations_are_read_in_many_forms_and_shown_as_hours_and_minutes() {

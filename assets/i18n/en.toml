@@ -187,6 +187,13 @@ one = "The password must have at least one character."
 other = "The password must have at least {min} characters."
 
 [error.field]
+ends_before_start = "The end must be later than the start."
+not_an_appointment = "This is not an appointment: write a start, a dash and an end (15.7.2026 14:00 – 15:30)."
+appointment_incomplete = "An appointment needs both a start and an end."
+overlaps = "This appointment overlaps another one."
+no_unique_on_appointment = "An appointment cannot be unique; ask for no overlap instead."
+overlap_scope_not_valid = "Appointments can only be counted among records with the same value of another field of this table that holds one value."
+overlap_scope_kept = "This field keeps its name, its type and its place: the appointments of {field} are counted by it."
 not_a_duration = "This is not a duration: write hours and minutes (1:30) or a number with a unit (90 min, 1.5 h)."
 not_a_color = "This is not a colour: write it as #rrggbb."
 not_an_icon = "There is no such icon."
@@ -297,6 +304,9 @@ with_attachments = "Records have attachments (a field for several files)"
 attachments_field = "Attachments"
 
 [field]
+no_overlap = "No two appointments overlap"
+no_overlap_within = "Only among records with the same value of"
+no_overlap_all = "(all records)"
 list = "Fields"
 none = "This table has no fields yet."
 new = "New field"
@@ -1062,3 +1072,7 @@ bulb = "Light bulb"
 trophy = "Trophy"
 circle = "Circle"
 square = "Square"
+
+[appointment]
+start = "Start"
+end = "End"

@@ -84,6 +84,9 @@ pub enum Value {
     Files(Vec<i64>),
     /// A location: an address, a point, or both. Neither is no value.
     Location(Place),
+    /// An appointment: from its start up to (not including) its end, which
+    /// is later than the start.
+    Span(DateTime<Utc>, DateTime<Utc>),
     /// A duration in whole seconds, possibly negative, at most
     /// `format::DURATION_MAX` either way.
     Duration(i64),
@@ -353,6 +356,80 @@ pub fn phone_digits(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_ascii_digit() || *c == '+')
         .collect()
+}
+
+/// An appointment from its two ends; the end must be later than the start.
+pub fn span(start: DateTime<Utc>, end: DateTime<Utc>) -> Result<Value, Refusal> {
+    if end <= start {
+        return Err(refusal("field.ends_before_start"));
+    }
+    Ok(Value::Span(start, end))
+}
+
+/// An instant typed in a time zone: the earlier of two, none where the
+/// clocks skip it.
+fn local_instant(local: chrono::NaiveDateTime, zone: Tz) -> Option<DateTime<Utc>> {
+    local
+        .and_local_timezone(zone)
+        .earliest()
+        .map(|t| t.to_utc())
+}
+
+/// An appointment from the two inputs of the record form (start, end),
+/// each a date with time as typed. Both or none.
+pub fn appointment(start: &str, end: &str, locale: Locale, zone: Tz) -> Result<Value, Refusal> {
+    let read = |text: &str| {
+        format::parse_date_time(locale, text)
+            .and_then(|local| local_instant(local, zone))
+            .ok_or(refusal("field.not_an_appointment"))
+    };
+    match (start.trim().is_empty(), end.trim().is_empty()) {
+        (true, true) => Ok(Value::Null),
+        (false, false) => span(read(start)?, read(end)?),
+        _ => Err(refusal("field.appointment_incomplete")),
+    }
+}
+
+/// An appointment as typed in one line, or as two instants of ISO 8601
+/// with `/` between them (`2026-07-15T12:00:00Z/2026-07-15T13:30:00Z`), the
+/// form of the export.
+fn appointment_of_text(text: &str, locale: Locale, zone: Tz) -> Result<Value, Refusal> {
+    let text = text.trim();
+    if let Some((a, b)) = text.split_once('/')
+        && let (Ok(a), Ok(b)) = (
+            DateTime::parse_from_rfc3339(a.trim()),
+            DateTime::parse_from_rfc3339(b.trim()),
+        )
+    {
+        return span(a.to_utc(), b.to_utc());
+    }
+    let (from, to) = format::parse_span(locale, text).ok_or(refusal("field.not_an_appointment"))?;
+    span(
+        local_instant(from, zone).ok_or(refusal("field.not_an_appointment"))?,
+        local_instant(to, zone).ok_or(refusal("field.not_an_appointment"))?,
+    )
+}
+
+/// The canonical form: `{"start": …, "end": …}`, two instants of RFC 3339.
+fn appointment_of_json(json: &Json) -> Result<Value, Refusal> {
+    let Json::Object(parts) = json else {
+        return Err(refusal("field.not_an_appointment"));
+    };
+    if parts.keys().any(|k| k != "start" && k != "end") {
+        return Err(refusal("field.not_an_appointment"));
+    }
+    let instant = |key: &str| match parts.get(key) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(s)) => DateTime::parse_from_rfc3339(s)
+            .map(|t| Some(t.to_utc()))
+            .map_err(|_| refusal("field.not_an_appointment")),
+        Some(_) => Err(refusal("field.not_an_appointment")),
+    };
+    match (instant("start")?, instant("end")?) {
+        (None, None) => Ok(Value::Null),
+        (Some(start), Some(end)) => span(start, end),
+        _ => Err(refusal("field.appointment_incomplete")),
+    }
 }
 
 /// A colour in its one form: `#` and six lower-case hex digits.
@@ -641,6 +718,7 @@ impl Value {
             (FieldType::Icon, Value::Text(s)) if crate::icon::path(s).is_some() => Ok(()),
             (FieldType::Icon, Value::Text(_)) => Err(refusal("field.not_an_icon")),
             (FieldType::Duration, Value::Duration(s)) if s.abs() <= format::DURATION_MAX => Ok(()),
+            (FieldType::Appointment, Value::Span(start, end)) if start < end => Ok(()),
             (FieldType::Number, Value::Number(s)) if !canonical_number(s) => {
                 Err(refusal("field.not_a_number"))
             }
@@ -674,6 +752,7 @@ impl Value {
             FieldType::RichText => checked_rich(text),
             FieldType::Location => location_of_text(text),
             FieldType::Color => color_of_text(text),
+            FieldType::Appointment => appointment_of_text(text, locale, zone),
             FieldType::Icon => crate::icon::by_text(text)
                 .map(|name| Value::Text(name.to_string()))
                 .ok_or(refusal("field.not_an_icon")),
@@ -853,6 +932,7 @@ impl Value {
             },
             Value::Text(s) => s.clone(),
             Value::Duration(seconds) => format::duration(*seconds),
+            Value::Span(start, end) => format::span(locale, *start, *end, zone),
             Value::Number(s) => format::decimal(locale, s),
             Value::Bool(b) => b.to_string(),
             Value::Date(d) => format::date(locale, *d),
@@ -869,6 +949,7 @@ impl Value {
             (FieldType::Text | FieldType::Multiline, Json::String(s)) => checked_text(ty, s),
             (FieldType::RichText, Json::String(s)) => checked_rich(s),
             (FieldType::Location, json) => location_of_json(json),
+            (FieldType::Appointment, json) => appointment_of_json(json),
             (FieldType::Color, Json::String(s)) if is_color(s) => Ok(Value::Text(s.clone())),
             (FieldType::Color, _) => Err(refusal("field.not_a_color")),
             (FieldType::Icon, Json::String(s)) if crate::icon::path(s).is_some() => {
@@ -977,6 +1058,10 @@ impl Value {
             Value::User(id) => Json::String(id.to_string()),
             Value::Link(id) | Value::File(id) => Json::from(*id),
             Value::Duration(seconds) => Json::from(*seconds),
+            Value::Span(start, end) => serde_json::json!({
+                "start": start.to_rfc3339_opts(SecondsFormat::AutoSi, true),
+                "end": end.to_rfc3339_opts(SecondsFormat::AutoSi, true),
+            }),
             Value::Files(ids) => Json::from(ids.clone()),
             Value::Location(Place { address, point }) => serde_json::json!({
                 "address": address,
@@ -992,6 +1077,64 @@ mod tests {
     use super::*;
     use Locale::{De, En};
     use serde_json::json;
+
+    #[test]
+    fn an_appointment_has_a_start_before_its_end_in_every_form() {
+        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        let read = |text: &str| Value::from_text(FieldType::Appointment, text, De, berlin());
+        let meeting = Value::Span(at("2026-07-15T12:00:00Z"), at("2026-07-15T13:30:00Z"));
+        assert_eq!(read("15.7.2026 14:00 – 15:30"), Ok(meeting.clone()));
+        assert_eq!(
+            read("2026-07-15T12:00:00Z/2026-07-15T13:30:00Z"),
+            Ok(meeting.clone())
+        );
+        assert_eq!(meeting.to_text(De, berlin()), "15.07.2026 14:00 – 15:30");
+        assert_eq!(read(&meeting.to_text(De, berlin())), Ok(meeting.clone()));
+        assert_eq!(
+            meeting.to_json(),
+            json!({"start": "2026-07-15T12:00:00Z", "end": "2026-07-15T13:30:00Z"})
+        );
+        assert_eq!(
+            Value::from_json(FieldType::Appointment, &meeting.to_json()),
+            Ok(meeting.clone())
+        );
+        assert_eq!(
+            read("15.7.2026 14:00 – 15.7.2026 14:00"),
+            Err("field.ends_before_start")
+        );
+        assert_eq!(read("15.7.2026 14:00"), Err("field.not_an_appointment"));
+        // 02:30 on the night the clocks go forward does not exist in Berlin.
+        assert_eq!(
+            read("29.3.2026 02:30 – 04:00"),
+            Err("field.not_an_appointment")
+        );
+        for bad in [
+            json!({"start": "2026-07-15T12:00:00Z"}),
+            json!({"start": "2026-07-15T12:00:00Z", "end": "2026-07-15T11:00:00Z"}),
+            json!({"start": "2026-07-15 12:00", "end": "2026-07-15T13:00:00Z"}),
+            json!({"start": "2026-07-15T12:00:00Z", "end": "2026-07-15T13:00:00Z", "all_day": true}),
+            json!("2026-07-15T12:00:00Z/2026-07-15T13:30:00Z"),
+        ] {
+            assert!(
+                Value::from_json(FieldType::Appointment, &bad).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            appointment("2026-07-15T14:00", "2026-07-15T15:30", De, berlin()),
+            Ok(meeting.clone())
+        );
+        assert_eq!(appointment("", "", De, berlin()), Ok(Value::Null));
+        assert_eq!(
+            appointment("2026-07-15T14:00", "", De, berlin()),
+            Err("field.appointment_incomplete")
+        );
+        assert!(
+            Value::Span(at("2026-07-15T12:00:00Z"), at("2026-07-15T12:00:00Z"))
+                .check(FieldType::Appointment)
+                .is_err()
+        );
+    }
 
     #[test]
     fn durations_colours_and_icons_in_their_three_forms() {

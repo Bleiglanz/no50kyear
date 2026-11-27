@@ -19,7 +19,8 @@ use axum::response::{IntoResponse, Response};
 use chrono_tz::Tz;
 use maud::{Markup, html};
 use no50kyear_core::catalog::{
-    App, COLORS, Field, FieldState, FieldType, Labelled, OnDelete, Table, TableState,
+    App, COLORS, Field, FieldSettings, FieldState, FieldType, Labelled, NoOverlap, OnDelete, Table,
+    TableState,
 };
 use no50kyear_core::error::{Error, ErrorKind};
 use no50kyear_core::format;
@@ -32,7 +33,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// The field types a builder can choose in this release.
-const TYPES: [FieldType; 22] = [
+const TYPES: [FieldType; 23] = [
     FieldType::Text,
     FieldType::Multiline,
     FieldType::RichText,
@@ -41,6 +42,7 @@ const TYPES: [FieldType; 22] = [
     FieldType::Date,
     FieldType::Time,
     FieldType::Datetime,
+    FieldType::Appointment,
     FieldType::Duration,
     FieldType::Choice,
     FieldType::MultiChoice,
@@ -880,6 +882,13 @@ pub struct FieldForm {
     read_roles: Option<Vec<String>>,
     /// Who may write the field; None: whoever may change the record.
     write_roles: Option<Vec<String>>,
+    /// An appointment: no two overlap (ticked), within the records with the
+    /// same value of this field (internal name; empty: among all).
+    no_overlap: Option<String>,
+    no_overlap_within: String,
+    /// The fields "no overlap" can be counted within: (internal name, name).
+    /// Not sent; filled in for the form.
+    scopes: Vec<(String, String)>,
 }
 
 impl FieldForm {
@@ -907,6 +916,8 @@ impl FieldForm {
                 "back" => form.back = value.clone(),
                 "confirm" => form.confirm = !value.is_empty(),
                 "on_delete" => form.on_delete = value.clone(),
+                "no_overlap" => form.no_overlap = on(),
+                "no_overlap_within" => form.no_overlap_within = value.clone(),
                 other => {
                     // `o.<n>.<part>`: one control of row n of the option editor.
                     let mut parts = other.splitn(3, '.');
@@ -1170,6 +1181,13 @@ fn field_panel(
                     }
                     // Who a record belongs to is not the same for every record.
                     "user" => {},
+                    // An appointment has no default: no two records would start at the same time.
+                    "appointment" => {
+                        (check("no_overlap", &i18n::t(l, "field.no_overlap"), given.no_overlap.is_some()))
+                        @let scopes: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "field.no_overlap_all")))
+                            .chain(given.scopes.iter().cloned()).collect();
+                        (select(&i18n::t(l, "field.no_overlap_within"), "no_overlap_within", &scopes, &given.no_overlap_within, problems))
+                    }
                     _ => (field(&i18n::t(l, "field.default"), "default", "text", &given.default, false, problems)),
                 }
                 // A list of links has names and nothing else; a link is always indexed and never searched.
@@ -1461,6 +1479,32 @@ fn option_rows(inside: &Inside, field: &Field) -> Vec<OptionRow> {
         .collect()
 }
 
+/// The fields of a table that "no overlap" of an appointment can be
+/// counted within: one value each that `=` compares (`engine` checks it).
+fn overlap_scopes(table: &Table, appointment: &str) -> Vec<(String, String)> {
+    table
+        .active_fields()
+        .filter(|f| f.internal_name != appointment)
+        .filter(|f| {
+            matches!(
+                f.ty,
+                FieldType::Text
+                    | FieldType::Email
+                    | FieldType::Phone
+                    | FieldType::Url
+                    | FieldType::Color
+                    | FieldType::Icon
+                    | FieldType::Number
+                    | FieldType::Date
+                    | FieldType::Choice
+                    | FieldType::User
+                    | FieldType::LinkOne
+            )
+        })
+        .map(|f| (f.internal_name.clone(), f.name.clone()))
+        .collect()
+}
+
 pub async fn field_settings(
     State(state): State<AppState>,
     session: SessionTx,
@@ -1506,6 +1550,14 @@ pub async fn field_settings(
         target: link_target_name(&inside, found),
         read_roles: found.readable_roles.clone(),
         write_roles: found.writable_roles.clone(),
+        no_overlap: on(found.settings.no_overlap.is_some()),
+        no_overlap_within: found
+            .settings
+            .no_overlap
+            .as_ref()
+            .and_then(|n| n.within.clone())
+            .unwrap_or_default(),
+        scopes: overlap_scopes(place.table, &found.internal_name),
     };
     let roles = crate::members::role_choices(&state, &inside).await;
     let panel = field_panel(
@@ -1543,6 +1595,7 @@ pub async fn change_field(
         Err(answer) => return *answer,
     };
     given.target = link_target_name(&inside, found);
+    given.scopes = overlap_scopes(place.table, &found.internal_name);
     let roles = crate::members::role_choices(&state, &inside).await;
     let l = inside.visitor.locale;
     let base = place.base();
@@ -1627,6 +1680,11 @@ pub async fn change_field(
                 roles: Some(engine::FieldRoles {
                     readable: given.read_roles.clone(),
                     writable: given.write_roles.clone(),
+                }),
+                settings: (ty == FieldType::Appointment).then(|| FieldSettings {
+                    no_overlap: given.no_overlap.as_ref().map(|_| NoOverlap {
+                        within: Some(given.no_overlap_within.clone()).filter(|w| !w.is_empty()),
+                    }),
                 }),
             },
         }

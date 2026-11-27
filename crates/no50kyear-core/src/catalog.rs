@@ -244,14 +244,28 @@ impl Document for TableSettings {
     const KEYS: &'static [&'static str] = &[];
 }
 
-/// Nothing yet; field types add their options (number format, …) in their packages.
+/// What a field of some types says beyond its type (plan 5.1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FieldSettings {}
+pub struct FieldSettings {
+    /// An appointment: no two records' appointments overlap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_overlap: Option<NoOverlap>,
+}
+
+/// "No two appointments overlap", held by an exclusion constraint.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoOverlap {
+    /// Only among records with the same value of this field (its internal
+    /// name): the same room, the same person. Records without a value of
+    /// it are not held to anything. None: among all records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+}
 
 impl Document for FieldSettings {
     const KIND: &'static str = "field settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &[];
+    const KEYS: &'static [&'static str] = &["no_overlap"];
 }
 
 /// A stored condition, `{"v": 1, "expr": …}`. The expression stays JSON until

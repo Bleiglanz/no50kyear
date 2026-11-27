@@ -69,6 +69,19 @@ fn interval_seconds(text: &str) -> Option<i64> {
     Some(if negative { -all } else { all })
 }
 
+/// An appointment as PostgreSQL writes a range of instants:
+/// `["2026-07-15 14:00:00+02","2026-07-15 15:30:00+02")`.
+fn range_of(text: &str) -> Option<Value> {
+    let inner = text.strip_prefix('[')?.strip_suffix(')')?;
+    let (start, end) = inner.split_once(',')?;
+    let instant = |t: &str| {
+        DateTime::parse_from_str(t.trim().trim_matches('"'), "%Y-%m-%d %H:%M:%S%.f%#z")
+            .ok()
+            .map(|t| t.to_utc())
+    };
+    no50kyear_core::value::span(instant(start)?, instant(end)?).ok()
+}
+
 /// A value as the trigger wrote it (text, instants in UTC) as a value of
 /// the field's type. What cannot be read (a field whose type changed
 /// since) is shown as text.
@@ -106,6 +119,7 @@ fn stored(ty: FieldType, text: Option<&str>) -> Value {
         FieldType::File => text.parse().ok().map(Value::File),
         FieldType::Files => files_of_array(text),
         FieldType::Duration => interval_seconds(text).map(Value::Duration),
+        FieldType::Appointment => range_of(text),
         // The trigger writes the row value as JSON.
         FieldType::Location => serde_json::from_str(text)
             .ok()

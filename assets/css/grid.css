@@ -195,6 +195,11 @@ fieldset.nx-location > legend { padding: 0; }
 .nx-location label { display: flex; flex-direction: column; gap: 2px; }
 .nx-location label > span { font-size: .85rem; color: var(--nx-c-gray); }
 .nx-location-point { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .3rem; }
+/* An appointment (plan 5.1): start and end side by side. */
+fieldset.nx-appointment { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+fieldset.nx-appointment > legend { padding: 0; width: 100%; }
+.nx-appointment label { display: flex; flex-direction: column; gap: 2px; }
+.nx-appointment label > span { font-size: .85rem; color: var(--nx-c-gray); }
 .nx-map { height: 16rem; margin-top: .4rem; border: 1px solid var(--nx-line); border-radius: 4px; cursor: crosshair; }
 
 /* Print layouts (plan 3.7): the designer beside its preview, documents of a record. */

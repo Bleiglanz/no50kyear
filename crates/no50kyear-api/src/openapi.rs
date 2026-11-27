@@ -46,6 +46,16 @@ fn value_schema(ty: FieldType) -> Json {
             "minimum": -no50kyear_core::format::DURATION_MAX,
             "maximum": no50kyear_core::format::DURATION_MAX
         }),
+        FieldType::Appointment => json!({
+            "type": "object",
+            "description": "From the start up to (not including) the end, which is later.",
+            "properties": {
+                "start": { "type": "string", "format": "date-time" },
+                "end": { "type": "string", "format": "date-time" }
+            },
+            "required": ["start", "end"],
+            "additionalProperties": false
+        }),
         FieldType::Color => json!({ "type": "string", "pattern": "^#[0-9a-f]{6}$" }),
         FieldType::Icon => json!({
             "type": "string",

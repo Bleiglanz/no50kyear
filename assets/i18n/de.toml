@@ -187,6 +187,13 @@ one = "Das Passwort muss mindestens ein Zeichen haben."
 other = "Das Passwort muss mindestens {min} Zeichen haben."
 
 [error.field]
+ends_before_start = "Das Ende muss nach dem Beginn liegen."
+not_an_appointment = "Das ist kein Termin: Beginn, Strich und Ende schreiben (15.7.2026 14:00 – 15:30)."
+appointment_incomplete = "Ein Termin braucht Beginn und Ende."
+overlaps = "Dieser Termin überschneidet sich mit einem anderen."
+no_unique_on_appointment = "Ein Termin kann nicht eindeutig sein; dafür gibt es „keine Überschneidung“."
+overlap_scope_not_valid = "Termine können nur unter Datensätzen mit gleichem Wert eines anderen Feldes dieser Tabelle gezählt werden, das einen Wert hält."
+overlap_scope_kept = "Dieses Feld behält Namen, Typ und Platz: Die Termine von {field} werden danach gezählt."
 not_a_duration = "Das ist keine Dauer: Stunden und Minuten (1:30) oder eine Zahl mit Einheit (90 min, 1,5 h)."
 not_a_color = "Das ist keine Farbe: als #rrggbb schreiben."
 not_an_icon = "Dieses Symbol gibt es nicht."
@@ -297,6 +304,9 @@ with_attachments = "Datensätze haben Anhänge (ein Feld für mehrere Dateien)"
 attachments_field = "Anhänge"
 
 [field]
+no_overlap = "Keine zwei Termine überschneiden sich"
+no_overlap_within = "Gezählt unter Datensätzen mit gleichem Wert in"
+no_overlap_all = "(allen Datensätzen)"
 list = "Felder"
 none = "Diese Tabelle hat noch keine Felder."
 new = "Neues Feld"
@@ -1062,3 +1072,7 @@ bulb = "Glühbirne"
 trophy = "Pokal"
 circle = "Kreis"
 square = "Quadrat"
+
+[appointment]
+start = "Beginn"
+end = "Ende"

@@ -32,7 +32,7 @@ use std::io::{Read, Seek};
 
 use no50kyear_auth::Principal;
 use no50kyear_catalog::Db;
-use no50kyear_core::catalog::{Action, FieldType, OnDelete};
+use no50kyear_core::catalog::{Action, FieldSettings, FieldType, OnDelete};
 use no50kyear_core::error::{Error, ErrorKind};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
@@ -646,7 +646,19 @@ async fn build(
             .bind(new_id)
             .bind(text(field, "internal_name"))
             .bind(number(field, "position") as i32)
-            .bind(field.get("settings").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+            // "No overlap" is made with the rows there (`load`), as unique is.
+            .bind(
+                field
+                    .get("settings")
+                    .cloned()
+                    .map(|mut s| {
+                        if let Some(map) = s.as_object_mut() {
+                            map.remove("no_overlap");
+                        }
+                        s
+                    })
+                    .unwrap_or_else(|| serde_json::json!({ "v": 1 })),
+            )
             .fetch_optional(&mut *tx)
             .await
             .map_err(internal)?;
@@ -1093,6 +1105,7 @@ pub async fn load<R: Read + Seek>(
                             // Its text form, `("address",lat,lon)`, as COPY wrote it.
                             FieldType::Location => ("meta.location", format!("s.{name}")),
                             FieldType::Duration => ("interval", format!("s.{name}")),
+                            FieldType::Appointment => ("tstzrange", format!("s.{name}")),
                             _ => ("text", format!("s.{name}")),
                         };
                         staged.push(format!("{name} {kind}"));
@@ -1432,8 +1445,13 @@ pub async fn load<R: Read + Seek>(
             continue;
         };
         let default = field.get("default_value").filter(|d| !d.is_null());
+        let settings: Option<FieldSettings> = field
+            .get("settings")
+            .and_then(|s| no50kyear_core::document::decode(s).ok());
+        let no_overlap = settings.as_ref().is_some_and(|s| s.no_overlap.is_some());
         let needs = flag(field, "required")
             || flag(field, "unique_values")
+            || no_overlap
             || (ty.has_options() && default.is_some());
         if !needs || ty == FieldType::LinkMany {
             continue;
@@ -1499,6 +1517,7 @@ pub async fn load<R: Read + Seek>(
                 ..LinkInput::to("")
             }),
             roles: None,
+            settings: if no_overlap { settings } else { None },
             ..FieldInput::new(text(field, "name"), ty)
         };
         apply(

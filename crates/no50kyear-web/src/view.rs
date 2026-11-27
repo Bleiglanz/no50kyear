@@ -242,6 +242,42 @@ fn coordinate_controls(name: &str) -> [String; 2] {
     [format!("{name}.lat"), format!("{name}.lon")]
 }
 
+/// The name of the input for the end of an appointment, beside the start,
+/// which has the name of the field.
+fn end_control(name: &str) -> String {
+    format!("{name}.end")
+}
+
+/// The control of an appointment in the record form (plan 5.1): its start
+/// and its end, each a date with time in the visitor's time zone.
+fn appointment_control(
+    l: Locale,
+    label: &str,
+    name: &str,
+    parts: &[String; 2],
+    required: bool,
+    problems: &page::Problems,
+) -> Markup {
+    let problem = problems.field(name);
+    html! {
+        fieldset.nx-field.nx-appointment aria-required=[required.then_some("true")]
+          aria-invalid=[problem.map(|_| "true")] {
+            legend.nx-field-label { (label) }
+            label {
+                span { (i18n::t(l, "appointment.start")) }
+                input type="datetime-local" name=(name) value=(parts[0]);
+            }
+            label {
+                span { (i18n::t(l, "appointment.end")) }
+                input type="datetime-local" name=(end_control(name)) value=(parts[1]);
+            }
+            @if let Some(problem) = problem {
+                span.nx-field-error role="alert" { (problem) }
+            }
+        }
+    }
+}
+
 /// The control of a location in the record form (plan 3.5): one line of
 /// address and the two coordinates, checked by the server. With a tile
 /// source a map beside them sets the point by a click
@@ -777,6 +813,7 @@ fn kind(ty: FieldType) -> &'static str {
         | FieldType::Phone
         | FieldType::Url
         | FieldType::Duration
+        | FieldType::Appointment
         | FieldType::Color
         | FieldType::Icon => "text",
         FieldType::Number => "number",
@@ -2705,6 +2742,24 @@ fn record_panel(
             _ => Default::default(),
         }
     };
+    // An appointment has two inputs: what was typed in them, or its ends
+    // as the browser's inputs speak them.
+    let span_parts = |field: &Field| -> [String; 2] {
+        let name = control(field);
+        let end = end_control(&name);
+        if [&name, &end]
+            .iter()
+            .any(|n| typed.iter().any(|(t, _)| t == *n))
+        {
+            return [&name, &end].map(|n| typed_value(typed, n).to_string());
+        }
+        match record.map(|r| r.value(field.id)) {
+            Some(Value::Span(start, end)) => {
+                [start, end].map(|t| t.with_timezone(&zone).format("%Y-%m-%dT%H:%M").to_string())
+            }
+            _ => Default::default(),
+        }
+    };
     // The saved layout of the form, if the table has one this release reads.
     let layout = inside
         .catalog
@@ -2766,6 +2821,7 @@ fn record_panel(
                 @match field.ty {
                     FieldType::Multiline => (page::textarea(&field.name, &name, &value, field.required, problems)),
                     FieldType::RichText => (rich_editor(l, &field.name, &name, &value, field.required, problems)),
+                    FieldType::Appointment => (appointment_control(l, &field.name, &name, &span_parts(field), field.required, problems)),
                     FieldType::Location => (location_control(l, &field.name, &name, &place_parts(field), field.required, problems, inside.map.as_deref())),
                     FieldType::Bool => (page::select(&field.name, &name, &yes_no, &value, problems)),
                     FieldType::Date => (page::field(&field.name, &name, "date", &value, field.required, problems)),
@@ -3311,6 +3367,29 @@ async fn form_values(
                 typed_value(typed, &name),
                 typed_value(typed, &lat),
                 typed_value(typed, &lon),
+            ) {
+                Ok(value) => values.push((field.internal_name.clone(), value)),
+                Err(code) => problems.push(no50kyear_core::FieldError::refused(
+                    field.internal_name.clone(),
+                    code,
+                )),
+            }
+            continue;
+        }
+        if field.ty == FieldType::Appointment {
+            // Two inputs; a form without them leaves the value as it is.
+            let end = end_control(&name);
+            if ![&name, &end]
+                .iter()
+                .any(|n| typed.iter().any(|(t, _)| t == *n))
+            {
+                continue;
+            }
+            match no50kyear_core::value::appointment(
+                typed_value(typed, &name),
+                typed_value(typed, &end),
+                grid.l(),
+                zone(grid.inside()),
             ) {
                 Ok(value) => values.push((field.internal_name.clone(), value)),
                 Err(code) => problems.push(no50kyear_core::FieldError::refused(
