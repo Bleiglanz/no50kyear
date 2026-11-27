@@ -363,3 +363,29 @@ input[type="search"] {
 .nx-centry-end { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; }
 .nx-centry-end::after { content: ""; position: absolute; right: 2px; top: 25%; bottom: 25%; border-right: 2px solid currentColor; opacity: .5; }
 body.nx-stretching, body.nx-stretching * { cursor: ew-resize !important; user-select: none; }
+
+/* Gallery, chart, pivot table (plan 5.2). */
+.nx-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .75rem; padding: .5rem 0; }
+.nx-gcard { display: flex; flex-direction: column; border: 1px solid var(--nx-line); border-radius: var(--nx-radius); overflow: hidden; color: inherit; text-decoration: none; background: var(--nx-bg, #fff); }
+.nx-gcard:hover, .nx-gcard:focus-visible { border-color: var(--nx-accent); }
+.nx-gcover { aspect-ratio: 4 / 3; background: var(--nx-c-gray-bg, #f1f3f4); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.nx-gcover img { width: 100%; height: 100%; object-fit: cover; }
+.nx-gtitle { font-size: 1rem; margin: .5rem .6rem .25rem; }
+.nx-gfields { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .5rem; margin: 0 .6rem .6rem; font-size: .85rem; }
+.nx-gfields dt { color: var(--nx-muted); }
+.nx-gfields dd { margin: 0; overflow-wrap: anywhere; }
+.nx-chart-title { font-size: 1.05rem; }
+.nx-chart-figure { margin: 0; max-width: 52rem; }
+.nx-chart { width: 100%; height: auto; font-size: 12px; }
+.nx-chart-label, .nx-chart-value, .nx-chart-axis { fill: currentColor; }
+.nx-chart-axis { opacity: .7; }
+.nx-chart-grid { stroke: var(--nx-line); stroke-width: 1; }
+.nx-chart-line { fill: none; stroke: var(--nx-accent); stroke-width: 2; }
+.nx-chart-c0 { fill: #1a73e8; } .nx-chart-c1 { fill: #e8710a; } .nx-chart-c2 { fill: #188038; } .nx-chart-c3 { fill: #d93025; }
+.nx-chart-c4 { fill: #8e24aa; } .nx-chart-c5 { fill: #12857b; } .nx-chart-c6 { fill: #f9ab00; } .nx-chart-c7 { fill: #5f6368; }
+.nx-chart-data { margin-top: .75rem; }
+.nx-pivot { border-collapse: collapse; margin: .5rem 0; }
+.nx-pivot th, .nx-pivot td { border: 1px solid var(--nx-line); padding: .25rem .5rem; text-align: left; }
+.nx-pivot .nx-num { text-align: right; font-variant-numeric: tabular-nums; }
+.nx-pivot thead th, .nx-pivot tfoot th, .nx-pivot tfoot td, .nx-pivot .nx-pivot-total { font-weight: 600; background: var(--nx-c-gray-bg, rgba(0, 0, 0, .03)); }
+

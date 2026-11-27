@@ -396,6 +396,12 @@ has_links = "Diese Tabelle hat Verknüpfungsfelder, oder andere Tabellen verweis
 display_field_not_valid = "Dieses Feld kann nicht für einen Datensatz stehen."
 
 [error.view]
+one_kind = "Eine Ansicht ist eines davon: Board, Kalender, Galerie, Diagramm oder Pivot-Tabelle."
+gallery_cover_not_valid = "Das Bild einer Karte kommt aus einem Datei- oder Unterschriftsfeld."
+chart_by_not_valid = "Ein Diagramm braucht ein Feld, nach dem sich Datensätze gruppieren lassen."
+measure_not_valid = "Das lässt sich für dieses Feld nicht berechnen."
+pivot_field_not_valid = "Zeilen und Spalten einer Pivot-Tabelle brauchen Felder, nach denen sich Datensätze gruppieren lassen."
+pivot_same_field = "Zeilen und Spalten einer Pivot-Tabelle sind zwei verschiedene Felder."
 board_field_not_valid = "Ein Board braucht ein Feld mit einfacher Auswahl, einer Person oder einer Verknüpfung zu einem Datensatz."
 board_sum_not_valid = "Nur ein Zahlenfeld kann summiert werden."
 calendar_field_not_valid = "Ein Kalender braucht ein Datums- oder Datum-Zeit-Feld, an dem ein Datensatz beginnt."
@@ -584,6 +590,7 @@ record_changed = "Dieser Datensatz wurde geändert, seit Sie ihn geöffnet haben
 record_reload = "Neu laden"
 
 [view]
+no_value = "(ohne)"
 add_record = "Neuer Datensatz"
 delete_record = "Diesen Datensatz löschen"
 delete_confirm = "Diesen Datensatz löschen? Das lässt sich nicht rückgängig machen."
@@ -1087,3 +1094,33 @@ end = "Ende"
 [signature]
 pad = "Hier unterschreiben: {field}"
 clear = "Leeren"
+
+[gallery]
+settings = "Galerie"
+on = "Als Karten mit Bild zeigen"
+cover = "Bild aus"
+more = "Die ersten {count} Datensätze werden gezeigt; das Raster dieser Ansicht hat alle."
+
+[chart]
+settings = "Diagramm"
+by = "Ein Zeichen für jeden Wert von"
+kind = "Gezeichnet als"
+none = "(kein Diagramm)"
+bar = "Balken"
+line = "Linie"
+pie = "Torte"
+measure_label = "Größe"
+count = "Anzahl der Datensätze"
+measure = "{aggregate} von {field}"
+more = "Die ersten {count} Gruppen werden gezeichnet; die Tabelle darunter hat sie auch."
+pie_negative = "Eine Torte zeigt nur, was größer als null ist."
+as_table = "Als Tabelle"
+
+[pivot]
+settings = "Pivot-Tabelle"
+rows = "Zeilen"
+columns = "Spalten"
+none = "(keine Pivot-Tabelle)"
+total = "Summe"
+more_columns = "Die ersten {count} Spalten werden gezeigt."
+more_rows = "Die ersten {count} Zeilen werden gezeigt."

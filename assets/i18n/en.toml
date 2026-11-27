@@ -396,6 +396,12 @@ has_links = "This table has link fields, or other tables link to it. Delete thos
 display_field_not_valid = "This field cannot stand for a record."
 
 [error.view]
+one_kind = "A view is one of these: a board, a calendar, a gallery, a chart or a pivot table."
+gallery_cover_not_valid = "The picture of a card comes from a file or signature field."
+chart_by_not_valid = "A chart needs a field whose records can be grouped."
+measure_not_valid = "This cannot be worked out for this field."
+pivot_field_not_valid = "Rows and columns of a pivot table need fields whose records can be grouped."
+pivot_same_field = "Rows and columns of a pivot table are two different fields."
 board_field_not_valid = "A board needs a field with a single choice, a person or a link to one record."
 board_sum_not_valid = "Only a number field can be summed up."
 calendar_field_not_valid = "A calendar needs a date or date-time field where a record begins."
@@ -584,6 +590,7 @@ record_changed = "This record has been changed since you opened it."
 record_reload = "Load it again"
 
 [view]
+no_value = "(none)"
 add_record = "New record"
 delete_record = "Delete this record"
 delete_confirm = "Delete this record? This cannot be undone."
@@ -1087,3 +1094,33 @@ end = "End"
 [signature]
 pad = "Sign here: {field}"
 clear = "Clear"
+
+[gallery]
+settings = "Gallery"
+on = "Show as cards with a picture"
+cover = "Picture from"
+more = "The first {count} records are shown; the grid of this view has all."
+
+[chart]
+settings = "Chart"
+by = "One mark for each value of"
+kind = "Drawn as"
+none = "(no chart)"
+bar = "Bars"
+line = "Line"
+pie = "Pie"
+measure_label = "Size"
+count = "Number of records"
+measure = "{aggregate} of {field}"
+more = "The first {count} groups are drawn; the table below has them too."
+pie_negative = "A pie shows only what is more than zero."
+as_table = "As a table"
+
+[pivot]
+settings = "Pivot table"
+rows = "Rows"
+columns = "Columns"
+none = "(no pivot table)"
+total = "Total"
+more_columns = "The first {count} columns are shown."
+more_rows = "The first {count} rows are shown."

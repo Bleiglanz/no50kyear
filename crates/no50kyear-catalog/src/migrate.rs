@@ -95,6 +95,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "field_types",
         sql: include_str!("../../../migrations/0016_field_types.sql"),
     },
+    Migration {
+        version: 17,
+        name: "view_kinds",
+        sql: include_str!("../../../migrations/0017_view_kinds.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

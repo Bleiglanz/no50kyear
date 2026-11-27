@@ -267,6 +267,112 @@ pub(super) fn panel(
                     p.nx-note { (i18n::t(l, "calendar.hint")) }
                 }
 
+                // A gallery, a chart, a pivot (plan 5.2).
+                @let readable = grid.records.readable();
+                @let measures: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "chart.count")))
+                    .chain(readable.iter().flat_map(|f| {
+                        Aggregate::ALL.into_iter()
+                            .filter(move |a| *a != Aggregate::Count && a.fits(f.ty) && f.ty == FieldType::Number)
+                            .map(move |a| (format!("{}:{}", a.as_str(), f.internal_name), format!("{} – {}", aggregate_label(l, a), f.name)))
+                    }))
+                    .collect();
+                @let groupable: Vec<&Field> = readable.iter().copied().filter(|f| no50kyear_records::groupable(f.ty)).collect();
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "gallery.settings")) }
+                    @for code in ["gallery_cover", "kind"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.gallery.clone();
+                    label.nx-check {
+                        input type="checkbox" name="gallery" value="1" checked[ticked("gallery", saved.is_some())];
+                        span { (i18n::t(l, "gallery.on")) }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "gallery.cover")) }
+                        select name="gallery_cover" {
+                            @let chosen = value("gallery_cover", saved.as_ref().and_then(|g| g.cover.as_deref()).unwrap_or(""));
+                            option value="" { "—" }
+                            @for field in readable.iter().filter(|f| f.ty.holds_documents()) {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                }
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "chart.settings")) }
+                    @for code in ["chart_by", "chart_measure"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.chart.clone();
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.by")) }
+                        select name="chart_by" {
+                            @let chosen = value("chart_by", saved.as_ref().map_or("", |c| c.by.as_str()));
+                            option value="" { (i18n::t(l, "chart.none")) }
+                            @for field in &groupable {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.kind")) }
+                        select name="chart_kind" {
+                            @let chosen = value("chart_kind", saved.as_ref().map_or("bar", |c| c.kind.as_str()));
+                            @for (kind, label) in [("bar", i18n::t(l, "chart.bar")), ("line", i18n::t(l, "chart.line")), ("pie", i18n::t(l, "chart.pie"))] {
+                                option value=(kind) selected[kind == chosen] { (label) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.measure_label")) }
+                        select name="chart_measure" {
+                            @let saved_measure = saved.as_ref().and_then(|c| c.measure.as_ref()).map(|m| format!("{}:{}", m.aggregate.as_str(), m.field)).unwrap_or_default();
+                            @let chosen = value("chart_measure", &saved_measure);
+                            @for (code, label) in &measures {
+                                option value=(code) selected[*code == chosen] { (label) }
+                            }
+                        }
+                    }
+                }
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "pivot.settings")) }
+                    @for code in ["pivot_rows", "pivot_columns", "pivot_measure"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.pivot.clone();
+                    @for (code, label, saved_field) in [
+                        ("pivot_rows", i18n::t(l, "pivot.rows"), saved.as_ref().map_or("", |p| p.rows.as_str())),
+                        ("pivot_columns", i18n::t(l, "pivot.columns"), saved.as_ref().map_or("", |p| p.columns.as_str())),
+                    ] {
+                        label.nx-field {
+                            span.nx-field-label { (label) }
+                            select name=(code) {
+                                @let chosen = value(code, saved_field);
+                                option value="" { (i18n::t(l, "pivot.none")) }
+                                @for field in &groupable {
+                                    option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                                }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.measure_label")) }
+                        select name="pivot_measure" {
+                            @let saved_measure = saved.as_ref().and_then(|p| p.measure.as_ref()).map(|m| format!("{}:{}", m.aggregate.as_str(), m.field)).unwrap_or_default();
+                            @let chosen = value("pivot_measure", &saved_measure);
+                            @for (code, label) in &measures {
+                                option value=(code) selected[*code == chosen] { (label) }
+                            }
+                        }
+                    }
+                }
+
                 fieldset.nx-view-part {
                     legend { (i18n::t(l, "view.groups")) }
                     @if let Some(problem) = problems.field("group") {
@@ -444,6 +550,46 @@ fn definition(grid: &Grid, sent: &[(String, String)]) -> Result<ViewDef, Error> 
             start: start.to_string(),
             end: other("calendar_end"),
             color: other("calendar_color"),
+        });
+    }
+    // A measure as the form sends it: `aggregate:field`, or nothing for the count.
+    let measure = |name: &str| -> Result<Option<no50kyear_core::catalog::Measure>, Error> {
+        match typed(sent, name).filter(|m| !m.is_empty()) {
+            None => Ok(None),
+            Some(code) => {
+                let (aggregate, field) = code.split_once(':').ok_or_else(bad_request)?;
+                Ok(Some(no50kyear_core::catalog::Measure {
+                    field: field.to_string(),
+                    aggregate: Aggregate::parse(aggregate).ok_or_else(bad_request)?,
+                }))
+            }
+        }
+    };
+    if typed(sent, "gallery").is_some() {
+        def.gallery = Some(no50kyear_core::catalog::Gallery {
+            cover: typed(sent, "gallery_cover")
+                .filter(|f| !f.is_empty())
+                .map(String::from),
+        });
+    }
+    if let Some(by) = typed(sent, "chart_by").filter(|f| !f.is_empty()) {
+        def.chart = Some(no50kyear_core::catalog::Chart {
+            kind: no50kyear_core::catalog::ChartKind::parse(
+                typed(sent, "chart_kind").unwrap_or("bar"),
+            )
+            .ok_or_else(bad_request)?,
+            by: by.to_string(),
+            measure: measure("chart_measure")?,
+        });
+    }
+    if let (Some(rows), Some(columns)) = (
+        typed(sent, "pivot_rows").filter(|f| !f.is_empty()),
+        typed(sent, "pivot_columns").filter(|f| !f.is_empty()),
+    ) {
+        def.pivot = Some(no50kyear_core::catalog::Pivot {
+            rows: rows.to_string(),
+            columns: columns.to_string(),
+            measure: measure("pivot_measure")?,
         });
     }
     if let Some(by) = typed(sent, "board_by").filter(|f| !f.is_empty()) {

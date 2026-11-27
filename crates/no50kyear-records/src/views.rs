@@ -147,6 +147,57 @@ impl Records<'_> {
                 problems.push(FieldError::new("calendar_start", "view.calendar_and_board"));
             }
         }
+        // A gallery, a chart and a pivot (plan 5.2); a view is one kind.
+        let kinds = [
+            def.board.is_some(),
+            def.calendar.is_some(),
+            def.gallery.is_some(),
+            def.chart.is_some(),
+            def.pivot.is_some(),
+        ];
+        if kinds.iter().filter(|k| **k).count() > 1 {
+            problems.push(FieldError::new("kind", "view.one_kind"));
+        }
+        if let Some(gallery) = &def.gallery
+            && gallery
+                .cover
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| !f.ty.holds_documents()))
+        {
+            problems.push(FieldError::new(
+                "gallery_cover",
+                "view.gallery_cover_not_valid",
+            ));
+        }
+        let measure_fits = |measure: &Option<no50kyear_core::catalog::Measure>| {
+            measure
+                .as_ref()
+                .is_none_or(|m| known(&m.field).is_some_and(|f| m.aggregate.fits(f.ty)))
+        };
+        if let Some(chart) = &def.chart {
+            if known(&chart.by).is_none_or(|f| !groupable(f.ty)) {
+                problems.push(FieldError::new("chart_by", "view.chart_by_not_valid"));
+            }
+            if !measure_fits(&chart.measure) {
+                problems.push(FieldError::new("chart_measure", "view.measure_not_valid"));
+            }
+        }
+        if let Some(pivot) = &def.pivot {
+            for (name, code) in [
+                (&pivot.rows, "pivot_rows"),
+                (&pivot.columns, "pivot_columns"),
+            ] {
+                if known(name).is_none_or(|f| !groupable(f.ty)) {
+                    problems.push(FieldError::new(code, "view.pivot_field_not_valid"));
+                }
+            }
+            if pivot.rows == pivot.columns {
+                problems.push(FieldError::new("pivot_columns", "view.pivot_same_field"));
+            }
+            if !measure_fits(&pivot.measure) {
+                problems.push(FieldError::new("pivot_measure", "view.measure_not_valid"));
+            }
+        }
         if def.freeze.is_some_and(|n| n > VIEW_FREEZE_MAX) {
             problems.push(FieldError::new("freeze", "view.freeze_not_valid"));
         }

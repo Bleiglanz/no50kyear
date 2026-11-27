@@ -2468,6 +2468,9 @@ async fn views_are_saved_by_administrators_and_checked_against_the_table() {
         board: None,
         calendar: None,
         freeze: Some(2),
+        gallery: None,
+        chart: None,
+        pivot: None,
     };
     let input = |name: &str, def: &ViewDef| ViewInput {
         name: name.into(),

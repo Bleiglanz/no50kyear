@@ -1503,7 +1503,8 @@ macro_rules! grid {
     };
 }
 
-/// A view that is a board or a calendar, made; none for a grid.
+/// A view that is a board, a calendar, a gallery, a chart or a pivot,
+/// made; none for a grid.
 async fn made(
     grid: &mut Grid<'_>,
     tx: &mut sqlx::PgConnection,
@@ -1513,6 +1514,12 @@ async fn made(
         board::read(grid, tx, query).await.map(Some)
     } else if grid.def.calendar.is_some() {
         calendar::read(grid, tx, query).await.map(Some)
+    } else if grid.def.gallery.is_some() {
+        gallery::read(grid, tx, query).await.map(Some)
+    } else if grid.def.chart.is_some() {
+        chart::read(grid, tx, query).await.map(Some)
+    } else if grid.def.pivot.is_some() {
+        pivot::read(grid, tx, query).await.map(Some)
     } else {
         Ok(None)
     }
@@ -1522,7 +1529,10 @@ async fn made(
 pub mod board;
 pub(crate) mod builder;
 pub mod calendar;
+mod chart;
 pub mod export;
+mod gallery;
+mod pivot;
 pub mod print;
 mod settings;
 
@@ -1536,7 +1546,7 @@ pub async fn show(
 ) -> Response {
     grid!(state, session, ws, app, table, view => inside, tx, grid);
     grid.records.search(query.q.as_deref().unwrap_or(""));
-    if grid.def.board.is_some() || grid.def.calendar.is_some() {
+    if grid.def.kind() != no50kyear_core::catalog::ViewKind::Table {
         let made = async {
             let filter = query.request(&grid.def)?.filter;
             let made = made(&mut grid, &mut tx, &query).await?.unwrap_or_default();

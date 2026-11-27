@@ -136,7 +136,10 @@ text_enum!(RelationKind { One => "one", ManyToMany => "many_to_many" });
 text_enum!(OnDelete { Restrict => "restrict", SetNull => "set_null", Cascade => "cascade" });
 text_enum!(RelationSide { A => "a", B => "b" });
 text_enum!(Action { Read => "read", Create => "create", Edit => "edit", Delete => "delete" });
-text_enum!(ViewKind { Table => "table", Kanban => "kanban", Calendar => "calendar", Gallery => "gallery" });
+text_enum!(ViewKind {
+    Table => "table", Kanban => "kanban", Calendar => "calendar", Gallery => "gallery", Chart => "chart",
+    Pivot => "pivot",
+});
 text_enum!(Locale { De => "de", En => "en" });
 text_enum!(
     /// What a member of a workspace may do before any rule of a table says
@@ -573,6 +576,15 @@ pub struct ViewDef {
     /// scrolled sideways (plan 3.6). None: one, the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze: Option<u32>,
+    /// Shown as cards with a picture (plan 5.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gallery: Option<Gallery>,
+    /// Shown as a chart of its records' groups (plan 5.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chart: Option<Chart>,
+    /// Shown as a pivot table (plan 5.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<Pivot>,
 }
 
 /// A view as a calendar: every record on the days from its start to its
@@ -589,6 +601,74 @@ pub struct Calendar {
     /// entries have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+}
+
+/// A view as cards in rows (plan 5.2): the columns of the view on each
+/// card, the first as its title, and a picture on top.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Gallery {
+    /// Internal name of a file, several-files or signature field whose
+    /// first picture is the card's cover. None: no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+}
+
+/// What a chart or a pivot shows of each group: how many records it has,
+/// or an aggregate of a field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Measure {
+    pub field: String,
+    pub aggregate: Aggregate,
+}
+
+text_enum!(
+    /// How a chart draws its groups.
+    ChartKind { Bar => "bar", Line => "line", Pie => "pie" }
+);
+
+// `text_enum!` makes the enum: no `#[default]` can go on its variant.
+#[allow(clippy::derivable_impls)]
+impl Default for ChartKind {
+    fn default() -> ChartKind {
+        ChartKind::Bar
+    }
+}
+
+impl Serialize for ChartKind {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ChartKind {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<ChartKind, D::Error> {
+        let text = String::deserialize(d)?;
+        ChartKind::parse(&text).ok_or_else(|| serde::de::Error::custom("no such chart"))
+    }
+}
+
+/// A view as a chart (plan 5.2): one bar, point or slice for each value of
+/// a field, as big as its count or measure. Drawn on the server as SVG.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Chart {
+    #[serde(default)]
+    pub kind: ChartKind,
+    /// Internal name of the field whose values are the groups.
+    pub by: String,
+    /// None: the number of records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<Measure>,
+}
+
+/// A view as a pivot table (plan 5.2): the values of one field down, of
+/// another across, and in each cell the count or measure of the records
+/// that have both, with the totals of each row, column and of all.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pivot {
+    pub rows: String,
+    pub columns: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<Measure>,
 }
 
 /// A view as a board: a column of cards for every value of one field. The
@@ -615,6 +695,12 @@ impl ViewDef {
             ViewKind::Kanban
         } else if self.calendar.is_some() {
             ViewKind::Calendar
+        } else if self.gallery.is_some() {
+            ViewKind::Gallery
+        } else if self.chart.is_some() {
+            ViewKind::Chart
+        } else if self.pivot.is_some() {
+            ViewKind::Pivot
         } else {
             ViewKind::Table
         }
@@ -633,6 +719,9 @@ impl Document for ViewDef {
         "board",
         "calendar",
         "freeze",
+        "gallery",
+        "chart",
+        "pivot",
     ];
 }
 
