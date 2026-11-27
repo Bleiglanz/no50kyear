@@ -2079,7 +2079,15 @@ pub async fn add(
     if from_form && let Err(e) = grid.prepare_form(&mut tx, None).await {
         return respond(&e, &inside.visitor);
     }
-    let values = match form_values(&grid, &mut tx, &typed).await {
+    let values = match form_values(&grid, &mut tx, &typed)
+        .await
+        .and_then(|values| {
+            if from_form {
+                held_to_layout(&grid, None, values)
+            } else {
+                Ok(values)
+            }
+        }) {
         Ok(values) => values,
         Err(e) => return form_refused(&grid, None, &typed, &e),
     };
@@ -2799,6 +2807,146 @@ fn pictures(
     }
 }
 
+/// The conditions the layout gives a field: (shown if, changed if).
+fn layout_conditions<'d>(
+    layout: Option<&'d FormDef>,
+    name: &str,
+) -> (Option<&'d serde_json::Value>, Option<&'d serde_json::Value>) {
+    layout
+        .into_iter()
+        .flat_map(|def| &def.tabs)
+        .flat_map(|tab| &tab.sections)
+        .flat_map(|section| &section.items)
+        .find_map(|item| match item {
+            FormItem::Field {
+                field,
+                visible_if,
+                editable_if,
+                ..
+            } if field == name => Some((visible_if.as_ref(), editable_if.as_ref())),
+            _ => None,
+        })
+        .unwrap_or((None, None))
+}
+
+/// A condition of the layout as the script of the form reads it: which
+/// control, which test, and the value as that control holds it (an option
+/// by its label, a date in ISO form). The server decides again on save.
+fn client_condition(grid: &Grid, condition: &serde_json::Value) -> Option<String> {
+    let filter = grid.records.simple_filter(condition)?;
+    let test = TESTS.iter().find(|(t, _)| *t == filter.test)?.1;
+    let kind = match filter.field.ty {
+        FieldType::Number => "number",
+        FieldType::Date | FieldType::Time | FieldType::Datetime => "iso",
+        _ => "text",
+    };
+    let value = if filter.value.is_null() {
+        String::new()
+    } else {
+        control_value(grid, filter.field, &filter.value)
+    };
+    Some(
+        serde_json::json!({
+            "c": control(filter.field),
+            "t": test,
+            "v": value,
+            "k": kind,
+            "d": if grid.l() == Locale::De { "," } else { "." },
+        })
+        .to_string(),
+    )
+}
+
+/// The values a form sends, held to the conditions of the layout (plan
+/// 5.3) for the record as it will be: a field that is not shown keeps what
+/// it holds; a field that may not be changed now is refused if changed.
+fn held_to_layout(
+    grid: &Grid,
+    current: Option<&Record>,
+    values: Vec<(String, Value)>,
+) -> Result<Vec<(String, Value)>, Error> {
+    let layout = grid
+        .inside()
+        .catalog
+        .form(grid.place.table.id)
+        .and_then(|form| form.definition());
+    let Some(layout) = layout else {
+        return Ok(values);
+    };
+    let readable = grid.records.readable();
+    let table = grid.place.table.internal_name.clone();
+    let mut types = no50kyear_core::expr::Types::new();
+    let mut record = no50kyear_core::expr::Record::default();
+    let own = types.entry(table.clone()).or_default();
+    for field in &readable {
+        let Some(ty) = no50kyear_core::expr::Ty::of(field.ty) else {
+            continue;
+        };
+        own.insert(
+            field.internal_name.clone(),
+            no50kyear_core::expr::FieldType { ty, target: None },
+        );
+        let value = values
+            .iter()
+            .find(|(n, _)| n == &field.internal_name)
+            .map(|(_, v)| v.clone())
+            .or_else(|| current.map(|r| r.value(field.id).clone()))
+            .unwrap_or(Value::Null);
+        record
+            .fields
+            .insert(field.internal_name.clone(), value.to_json());
+    }
+    let zone = zone(grid.inside());
+    let now = chrono::Utc::now();
+    let ctx = no50kyear_core::expr::Ctx {
+        user: grid.inside().principal.user_id.to_string(),
+        roles: Vec::new(),
+        today: now.with_timezone(&zone).date_naive().to_string(),
+        now: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        tz: zone.to_string(),
+    };
+    let eval = no50kyear_core::expr::Eval {
+        types: &types,
+        ctx: &ctx,
+    };
+    // A condition that cannot be decided does not stand in the way.
+    let holds = |c: &serde_json::Value| {
+        serde_json::from_value::<no50kyear_core::expr::Expr>(c.clone())
+            .ok()
+            .and_then(|e| eval.eval(&e, &record, &table).ok())
+            .unwrap_or(true)
+    };
+    let mut kept = Vec::with_capacity(values.len());
+    let mut problems = Vec::new();
+    for (name, value) in values {
+        let (visible, editable) = layout_conditions(Some(&layout), &name);
+        if visible.is_some_and(|c| !holds(c)) {
+            continue;
+        }
+        let before = current
+            .and_then(|r| {
+                readable
+                    .iter()
+                    .find(|f| f.internal_name == name)
+                    .map(|f| r.value(f.id).clone())
+            })
+            .unwrap_or(Value::Null);
+        if editable.is_some_and(|c| !holds(c)) && value != before {
+            problems.push(no50kyear_core::FieldError::new(
+                name.clone(),
+                "field.not_changeable_now",
+            ));
+            continue;
+        }
+        kept.push((name, value));
+    }
+    if problems.is_empty() {
+        Ok(kept)
+    } else {
+        Err(Error::not_valid(problems))
+    }
+}
+
 /// A value as the form control of its type wants it: the browser's date,
 /// time and date-time inputs speak ISO, whatever the language; an option
 /// is its label, a user their id.
@@ -3145,6 +3293,22 @@ fn record_panel(
             }
         }));
     }
+    // Conditions of the layout (plan 5.3): the control says when it is
+    // shown and when it may be changed, for `assets/js/conditions.js`.
+    let controls: Vec<(String, Markup)> = controls
+        .into_iter()
+        .map(|(name, markup)| {
+            let (visible, editable) = layout_conditions(layout.as_ref(), &name);
+            if visible.is_none() && editable.is_none() {
+                return (name, markup);
+            }
+            let client = |c: Option<&serde_json::Value>| c.and_then(|c| client_condition(grid, c));
+            let wrapped = html! {
+                div.nx-cond data-visible-if=[client(visible)] data-editable-if=[client(editable)] { (markup) }
+            };
+            (name, wrapped)
+        })
+        .collect();
     // The lists of links: the records joined with this one are a control of
     // the form; the records that link here are shown, and lead to themselves.
     let lists = grid.records.link_lists();
@@ -3735,6 +3899,7 @@ pub async fn save_record(
             .parse()
             .map_err(|_| bad_request())?;
         let values = form_values(&grid, &mut tx, &typed).await?;
+        let values = held_to_layout(&grid, Some(&current), values)?;
         let saved = grid
             .records
             .update(&mut tx, current.id, rev, &values)

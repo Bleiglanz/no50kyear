@@ -187,6 +187,7 @@ one = "Das Passwort muss mindestens ein Zeichen haben."
 other = "Das Passwort muss mindestens {min} Zeichen haben."
 
 [error.field]
+not_changeable_now = "Dieses Feld kann jetzt nicht geändert werden: Die Bedingung des Formulars dafür trifft nicht zu."
 rollup_not_valid = "Diese Liste von Verknüpfungen oder dieses Feld der verknüpften Datensätze gibt es nicht."
 rollup_wrong_type = "Was das ergibt, hat nicht den Typ des Feldes."
 rollup_plain = "Ein zusammengefasstes Feld ist weder Pflicht noch eindeutig noch durchsucht und hat keinen Vorgabewert."
@@ -981,6 +982,8 @@ revoke = "Beenden"
 revoke_confirm = "Diesen Schlüssel beenden? Programme, die ihn benutzen, funktionieren sofort nicht mehr."
 
 [form_layout]
+visible_if = "Nur gezeigt, wenn"
+editable_if = "Nur änderbar, wenn"
 help_title = "So funktioniert diese Seite"
 help_parts = "Ein Formular hat Reiter, ein Reiter hat Abschnitte, und ein Abschnitt hat eine bis vier Spalten, die seine Felder, Überschriften und Trennlinien von links nach rechts füllen."
 help_buttons = "Jede Schaltfläche (hinzufügen, nach oben, nach unten, ×) zeigt die Seite mit dieser Änderung neu. Gespeichert ist damit noch nichts, und niemand sonst sieht es."
@@ -1012,6 +1015,7 @@ reset = "Wieder das automatische Formular verwenden"
 reset_confirm = "Dieses Layout entfernen? Das Formular zeigt dann alle Felder untereinander."
 
 [error.form]
+condition_not_valid = "Eine Bedingung des Feldes „{field}“ ist unvollständig oder passt nicht zu ihrem Feld."
 not_found = "Dieses Formular gibt es nicht."
 size_not_valid = "Ein Formular hat 1 bis 10 Reiter, ein Reiter bis zu 20 Abschnitte mit 1 bis 4 Spalten, ein Abschnitt bis zu 100 Einträge; Namen haben höchstens 200 Zeichen."
 text_not_valid = "Eine Überschrift braucht einen Text von höchstens 200 Zeichen."

@@ -342,3 +342,96 @@ async fn a_form_is_laid_out_by_an_administrator_and_shown_to_each_as_they_may_re
     let form = alice.get(&site, &format!("{TABLE}/r/1")).await;
     assert!(!form.body.contains("nx-form-layout") && form.body.contains("name=\"f.stock\""));
 }
+
+#[tokio::test]
+async fn a_field_of_the_form_is_shown_or_changed_only_where_its_condition_holds() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    // Notes are shown only for an item with stock; the stock is changed only while the name is "open".
+    let layout = "rev=1&t.0.label=&t.0.s.0.label=&t.0.s.0.columns=1\
+        &t.0.s.0.i.0.kind=field&t.0.s.0.i.0.field=name&t.0.s.0.i.0.label=&t.0.s.0.i.0.width=1\
+        &t.0.s.0.i.1.kind=field&t.0.s.0.i.1.field=stock&t.0.s.0.i.1.label=&t.0.s.0.i.1.width=1\
+        &t.0.s.0.i.1.ef=name&t.0.s.0.i.1.et=eq&t.0.s.0.i.1.ev=open\
+        &t.0.s.0.i.2.kind=field&t.0.s.0.i.2.field=notes&t.0.s.0.i.2.label=&t.0.s.0.i.2.width=1\
+        &t.0.s.0.i.2.vf=stock&t.0.s.0.i.2.vt=gt&t.0.s.0.i.2.vv=0";
+    // A condition whose value does not fit its field is refused.
+    let refused = olga
+        .put(&site, EDITOR, &layout.replace("vv=0", "vv=many"))
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    let saved = olga.put(&site, EDITOR, layout).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    // The editor shows them as they were saved.
+    let mut page = Browser::of(&site, "olga").await;
+    let editor = page.get(&site, EDITOR).await;
+    assert!(
+        editor
+            .body
+            .contains("name=\"t.0.s.0.i.1.ev\" value=\"open\""),
+        "{}",
+        editor.body
+    );
+
+    let made = olga
+        .post(
+            &site,
+            &format!("{TABLE}/records?view=all"),
+            "_form=1&back=&f.name=open&f.stock=0&f.notes=hidden+text",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    // No stock: the notes were not shown, so they were not taken.
+    let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(!form.body.contains("hidden text"), "{}", form.body);
+    // The form carries the conditions for its script.
+    assert!(
+        form.body
+            .contains("data-visible-if=\"{&quot;c&quot;:&quot;f.stock&quot;"),
+        "{}",
+        form.body
+    );
+    assert!(form.body.contains("js/conditions."));
+    // While the name is "open", the stock can change; the notes are taken now.
+    let changed = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/r/1"),
+            "_form=1&rev=1&f.name=open&f.stock=5&f.notes=kept",
+        )
+        .await;
+    assert_eq!(changed.status, StatusCode::NO_CONTENT, "{}", changed.body);
+    // Closed: the stock may not change any more.
+    let closed = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/r/1"),
+            "_form=1&rev=2&f.name=closed&f.stock=5&f.notes=kept",
+        )
+        .await;
+    assert_eq!(closed.status, StatusCode::NO_CONTENT, "{}", closed.body);
+    let refused = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/r/1"),
+            "_form=1&rev=3&f.name=closed&f.stock=9&f.notes=kept",
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    assert!(
+        refused.body.contains("cannot be changed now"),
+        "{}",
+        refused.body
+    );
+    let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(form.body.contains("kept"), "{}", form.body);
+}

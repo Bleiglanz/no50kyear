@@ -882,6 +882,13 @@ pub enum FormItem {
         /// still may elsewhere: this is layout, not permission.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
+        /// Shown only where this condition (AST) holds for the record as it
+        /// is being edited (plan 5.3); a hidden field keeps its value.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible_if: Option<Value>,
+        /// Changed only where this condition holds; the server checks it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        editable_if: Option<Value>,
     },
     /// A line of text over what follows.
     Heading { text: String },

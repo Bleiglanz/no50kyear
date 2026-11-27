@@ -282,13 +282,22 @@ impl<'a> Records<'a> {
         field: &Field,
         locale: no50kyear_core::catalog::Locale,
     ) -> Vec<OptionName> {
-        self.catalog
+        Records::option_names(self.catalog, field, locale)
+    }
+
+    /// The options of a choice field as named in a language, for whoever
+    /// has the catalog (the options are no secret of a record).
+    pub fn option_names(
+        catalog: &WorkspaceCatalog,
+        field: &Field,
+        locale: no50kyear_core::catalog::Locale,
+    ) -> Vec<OptionName> {
+        catalog
             .choice_options(field.id)
             .iter()
             .map(|o| OptionName {
                 id: o.id,
-                label: self
-                    .catalog
+                label: catalog
                     .label(Labelled::ChoiceOption, i64::from(o.id), locale, &o.label)
                     .to_string(),
                 name: o.label.clone(),

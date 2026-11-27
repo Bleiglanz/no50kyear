@@ -232,3 +232,8 @@ fieldset.nx-signature > legend { padding: 0; }
 #nx-grid tr[data-color="blue"] > td, #nx-grid td[data-color="blue"] { background: color-mix(in srgb, var(--nx-c-blue) 22%, transparent); }
 #nx-grid tr[data-color="purple"] > td, #nx-grid td[data-color="purple"] { background: color-mix(in srgb, var(--nx-c-purple) 22%, transparent); }
 #nx-grid tr[data-color="pink"] > td, #nx-grid td[data-color="pink"] { background: color-mix(in srgb, var(--nx-c-pink) 22%, transparent); }
+
+/* Conditions of a form (plan 5.3). */
+.nx-cond[hidden] { display: none; }
+.nx-cond[data-locked] { opacity: .6; }
+.nx-form-condition { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; flex-basis: 100%; }

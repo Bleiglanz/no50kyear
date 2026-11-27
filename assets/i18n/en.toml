@@ -187,6 +187,7 @@ one = "The password must have at least one character."
 other = "The password must have at least {min} characters."
 
 [error.field]
+not_changeable_now = "This field cannot be changed now: the condition of the form for it does not hold."
 rollup_not_valid = "This list of links or this field of the linked records is not there."
 rollup_wrong_type = "What this works out is not of the field's type."
 rollup_plain = "A summed-up field is neither required, unique nor searched, and has no default."
@@ -981,6 +982,8 @@ revoke = "End"
 revoke_confirm = "End this key? Programs that use it stop working at once."
 
 [form_layout]
+visible_if = "Shown only if"
+editable_if = "Changed only if"
 help_title = "How this page works"
 help_parts = "A form has tabs, a tab has sections, and a section has one to four columns that its fields, headings and separators fill from left to right."
 help_buttons = "Every button (add, up, down, ×) shows the page again with that change. Nothing is saved yet, and nobody else sees it."
@@ -1012,6 +1015,7 @@ reset = "Use the automatic form again"
 reset_confirm = "Remove this layout? The form then shows every field, one under the other."
 
 [error.form]
+condition_not_valid = "A condition of the field “{field}” is not complete or does not fit its field."
 not_found = "This form does not exist."
 size_not_valid = "A form has 1 to 10 tabs, a tab up to 20 sections of 1 to 4 columns, a section up to 100 entries; names have at most 200 characters."
 text_not_valid = "A heading needs a text of at most 200 characters."

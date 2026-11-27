@@ -61,8 +61,21 @@ impl Records<'_> {
                             field,
                             label,
                             width,
+                            visible_if,
+                            editable_if,
                             ..
                         } => {
+                            // A condition of the form is one on this table.
+                            if [visible_if, editable_if]
+                                .into_iter()
+                                .flatten()
+                                .any(|c| self.condition(c).is_err())
+                            {
+                                return Err(problem(
+                                    FieldError::new("layout", "form.condition_not_valid")
+                                        .param("field", field),
+                                ));
+                            }
                             if !(1..=section.columns).contains(width)
                                 || label
                                     .as_deref()

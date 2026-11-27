@@ -24,6 +24,155 @@ fn sent<'p>(pairs: &'p [(String, String)], name: &str) -> Option<&'p str> {
         .map(|(_, v)| v.as_str())
 }
 
+/// The tests a condition of a form can make.
+const CONDITION_TESTS: [&str; 9] = [
+    "eq",
+    "ne",
+    "lt",
+    "le",
+    "gt",
+    "ge",
+    "contains",
+    "is_empty",
+    "not_empty",
+];
+
+fn condition_test_label(l: Locale, test: &str) -> String {
+    match test {
+        "eq" => i18n::t(l, "filter.test.eq"),
+        "ne" => i18n::t(l, "filter.test.ne"),
+        "lt" => i18n::t(l, "filter.test.lt"),
+        "le" => i18n::t(l, "filter.test.le"),
+        "gt" => i18n::t(l, "filter.test.gt"),
+        "ge" => i18n::t(l, "filter.test.ge"),
+        "contains" => i18n::t(l, "filter.test.contains"),
+        "is_empty" => i18n::t(l, "filter.test.is_empty"),
+        _ => i18n::t(l, "filter.test.not_empty"),
+    }
+}
+
+fn condition_test(name: &str) -> Option<no50kyear_query::Test> {
+    use no50kyear_query::Test;
+    Some(match name {
+        "eq" => Test::Eq,
+        "ne" => Test::Ne,
+        "lt" => Test::Lt,
+        "le" => Test::Le,
+        "gt" => Test::Gt,
+        "ge" => Test::Ge,
+        "contains" => Test::Contains,
+        "is_empty" => Test::IsEmpty,
+        "not_empty" => Test::NotEmpty,
+        _ => return None,
+    })
+}
+
+fn condition_test_name(test: no50kyear_query::Test) -> &'static str {
+    use no50kyear_query::Test;
+    match test {
+        Test::Eq => "eq",
+        Test::Ne => "ne",
+        Test::Lt => "lt",
+        Test::Le => "le",
+        Test::Gt => "gt",
+        Test::Ge => "ge",
+        Test::Contains => "contains",
+        Test::IsEmpty => "is_empty",
+        _ => "not_empty",
+    }
+}
+
+/// A condition as the editor shows it: (field, test, value as typed).
+fn shown_test(
+    place: &Place,
+    condition: &serde_json::Value,
+) -> Option<(String, &'static str, String)> {
+    let fields: Vec<&Field> = place.table.active_fields().collect();
+    let filter = no50kyear_query::Filter::from_ast(condition, &fields).ok()?;
+    let l = place.inside.visitor.locale;
+    let options =
+        no50kyear_records::Records::option_names(&place.inside.catalog, filter.field, l.into());
+    let reading = no50kyear_core::value::Reading {
+        locale: l,
+        zone: zone(place.inside),
+        options: &options,
+        people: &[],
+        links: &[],
+        files: &[],
+    };
+    Some((
+        filter.field.internal_name.clone(),
+        condition_test_name(filter.test),
+        filter.value.show(&reading),
+    ))
+}
+
+/// One test of one field from the controls of the editor, as a condition
+/// of the AST: None where no field is chosen.
+fn typed_condition(
+    place: &Place,
+    field: &str,
+    test: &str,
+    typed: &str,
+) -> Result<Option<serde_json::Value>, Error> {
+    if field.is_empty() {
+        return Ok(None);
+    }
+    let wrong = || {
+        Error::not_valid(vec![
+            no50kyear_core::FieldError::new("layout", "form.condition_not_valid")
+                .param("field", field),
+        ])
+    };
+    let found = place
+        .table
+        .active_fields()
+        .find(|f| f.internal_name == field && f.physical_column.is_some())
+        .ok_or_else(wrong)?;
+    let test = condition_test(test).ok_or_else(wrong)?;
+    if !test.fits(found.ty) {
+        return Err(wrong());
+    }
+    let l = place.inside.visitor.locale;
+    let options = no50kyear_records::Records::option_names(&place.inside.catalog, found, l.into());
+    let reading = no50kyear_core::value::Reading {
+        locale: l,
+        zone: zone(place.inside),
+        options: &options,
+        people: &[],
+        links: &[],
+        files: &[],
+    };
+    let value = match test {
+        no50kyear_query::Test::IsEmpty | no50kyear_query::Test::NotEmpty => Value::Null,
+        _ if found.ty.is_text() => {
+            no50kyear_core::value::Value::Text(typed.trim().to_string()).to_json()
+        }
+        _ => no50kyear_core::value::Value::read(found.ty, typed, &reading)
+            .map_err(|_| wrong())?
+            .to_json(),
+    };
+    let value = no50kyear_core::value::Value::from_json(found.ty, &value)
+        .unwrap_or(no50kyear_core::value::Value::Null);
+    if value.is_null()
+        && !matches!(
+            test,
+            no50kyear_query::Test::IsEmpty | no50kyear_query::Test::NotEmpty
+        )
+    {
+        return Err(wrong());
+    }
+    Ok(Some(
+        no50kyear_query::Filter {
+            field: found,
+            test,
+            value,
+            ci: found.ty.is_text(),
+        }
+        .to_ast(),
+    ))
+}
+
 /// The layout the controls of the editor hold; None if there are none.
 fn read(pairs: &[(String, String)]) -> Option<FormDef> {
     let has = |prefix: &str| pairs.iter().any(|(name, _)| name.starts_with(prefix));
@@ -60,6 +209,11 @@ fn read(pairs: &[(String, String)]) -> Option<FormDef> {
                         label: Some(text(format!("{item}label"))).filter(|l| !l.is_empty()),
                         width: text(format!("{item}width")).parse().unwrap_or(1),
                         read_only: sent(pairs, &format!("{item}ro")).is_some(),
+                        // Kept as they come; `save` reads the one-test controls into them.
+                        visible_if: sent(pairs, &format!("{item}vis"))
+                            .and_then(|c| serde_json::from_str(c).ok()),
+                        editable_if: sent(pairs, &format!("{item}edit"))
+                            .and_then(|c| serde_json::from_str(c).ok()),
                     },
                 });
             }
@@ -92,6 +246,8 @@ fn automatic(place: &Place) -> FormDef {
             label: None,
             width: 1,
             read_only: false,
+            visible_if: None,
+            editable_if: None,
         })
         .collect();
     items.extend(
@@ -148,6 +304,8 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
             let what = sent(pairs, &format!("new.{i}.{j}")).unwrap_or("");
             let item = match what.split_once(':') {
                 Some(("field", name)) => Some(FormItem::Field {
+                    visible_if: None,
+                    editable_if: None,
                     field: name.to_string(),
                     label: None,
                     width: 1,
@@ -294,7 +452,7 @@ fn editor(
                                 @let it = format!("{at}.i.{k}");
                                 div.nx-row data-item=(k) {
                                     @match item {
-                                        FormItem::Field { field: name, label, width, read_only } => {
+                                        FormItem::Field { field: name, label, width, read_only, visible_if, editable_if } => {
                                             input type="hidden" name={ (it) ".kind" } value="field";
                                             input type="hidden" name={ (it) ".field" } value=(name);
                                             span.nx-row-name { (name_of(name)) }
@@ -308,6 +466,25 @@ fn editor(
                                             label.nx-check {
                                                 input type="checkbox" name={ (it) ".ro" } value="1" checked[*read_only];
                                                 span { (i18n::t(l, "form_layout.read_only")) }
+                                            }
+                                            // Conditions (plan 5.3): one test of one field each.
+                                            @for (code, label, saved) in [("v", i18n::t(l, "form_layout.visible_if"), visible_if), ("e", i18n::t(l, "form_layout.editable_if"), editable_if)] {
+                                                @let shown = saved.as_ref().and_then(|c| shown_test(place, c));
+                                                div.nx-form-condition {
+                                                    span.nx-note { (label) }
+                                                    select name={ (it) "." (code) "f" } aria-label=(label) {
+                                                        option value="" { "—" }
+                                                        @for f in fields.iter().filter(|f| f.physical_column.is_some() && no50kyear_core::expr::Ty::of(f.ty).is_some()) {
+                                                            option value=(f.internal_name) selected[shown.as_ref().is_some_and(|s| s.0 == f.internal_name)] { (f.name) }
+                                                        }
+                                                    }
+                                                    select name={ (it) "." (code) "t" } aria-label=(i18n::t(l, "highlight.test")) {
+                                                        @for (test, text) in CONDITION_TESTS.iter().map(|t| (*t, condition_test_label(l, t))) {
+                                                            option value=(test) selected[shown.as_ref().is_some_and(|s| s.1 == test)] { (text) }
+                                                        }
+                                                    }
+                                                    input type="text" name={ (it) "." (code) "v" } value=(shown.as_ref().map_or("", |s| s.2.as_str())) aria-label=(i18n::t(l, "highlight.value"));
+                                                }
                                             }
                                         }
                                         FormItem::Links { field: name } => {
@@ -431,9 +608,37 @@ pub async fn save(
         return *answer;
     }
     let l = inside.visitor.locale;
-    let def = read(&pairs).unwrap_or_default();
+    let mut def = read(&pairs).unwrap_or_default();
+    // The conditions as their one-test controls say them.
+    let conditions = (|| -> Result<(), Error> {
+        for (i, tab) in def.tabs.iter_mut().enumerate() {
+            for (j, section) in tab.sections.iter_mut().enumerate() {
+                for (k, item) in section.items.iter_mut().enumerate() {
+                    let at = format!("t.{i}.s.{j}.i.{k}.");
+                    if let FormItem::Field {
+                        visible_if,
+                        editable_if,
+                        ..
+                    } = item
+                    {
+                        let part = |name: &str| sent(&pairs, &format!("{at}{name}")).unwrap_or("");
+                        if sent(&pairs, &format!("{at}vf")).is_some() {
+                            *visible_if =
+                                typed_condition(&place, part("vf"), part("vt"), part("vv"))?;
+                        }
+                        if sent(&pairs, &format!("{at}ef")).is_some() {
+                            *editable_if =
+                                typed_condition(&place, part("ef"), part("et"), part("ev"))?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    })();
     let rev = sent(&pairs, "rev").and_then(|r| r.parse().ok());
     let done = async {
+        conditions?;
         let records = Records::open(&mut tx, &inside.catalog, &table).await?;
         if sent(&pairs, "auto").is_some() {
             records.delete_form(&mut tx).await?;
