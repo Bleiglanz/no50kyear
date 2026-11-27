@@ -25,6 +25,15 @@ fn value_schema(ty: FieldType) -> Json {
         FieldType::MultiChoice => json!({ "type": "array", "items": { "type": "integer" } }),
         FieldType::User => json!({ "type": "string", "format": "uuid" }),
         FieldType::LinkOne | FieldType::File => json!({ "type": "integer" }),
+        FieldType::DynamicChoice => json!({
+            "type": "integer",
+            "description": "The id of a record of the field's source table that the field offers."
+        }),
+        FieldType::DynamicMultiChoice => json!({
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "Ids of records of the field's source table that the field offers."
+        }),
         FieldType::Signature => json!({
             "type": "integer",
             "description": "The id of a PNG uploaded by the caller (POST …/files), as the signature pad of the record form sends it."

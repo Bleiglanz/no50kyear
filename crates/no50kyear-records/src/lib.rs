@@ -13,6 +13,7 @@
 
 pub mod board;
 pub mod bulk;
+pub mod choices;
 pub mod export;
 pub mod files;
 pub mod forms;
@@ -136,6 +137,9 @@ pub fn sortable(ty: FieldType) -> bool {
             | FieldType::RichText
             // A place has no order.
             | FieldType::Location
+            // Numbers of records of another table: no order of their own.
+            | FieldType::DynamicChoice
+            | FieldType::DynamicMultiChoice
     )
 }
 
@@ -309,6 +313,45 @@ impl<'a> Records<'a> {
             let chosen: &[i32] = match value {
                 Value::Choice(id) => std::slice::from_ref(id),
                 Value::Choices(ids) => ids,
+                // A choice from a table: what it holds already may stay; the
+                // rest must be on offer for the record as it will be.
+                Value::Link(_) | Value::Records(_) if field.ty.is_dynamic_choice() => {
+                    let held: &[i64] = match current.map(|r| r.value(field.id)) {
+                        Some(Value::Link(id)) => std::slice::from_ref(id),
+                        Some(Value::Records(ids)) => ids,
+                        _ => &[],
+                    };
+                    let wanted: Vec<i64> = match value {
+                        Value::Link(id) => vec![*id],
+                        Value::Records(ids) => ids.clone(),
+                        _ => Vec::new(),
+                    }
+                    .into_iter()
+                    .filter(|id| !held.contains(id))
+                    .collect();
+                    if wanted.is_empty() {
+                        continue;
+                    }
+                    let here = |name: &str| -> Value {
+                        values
+                            .iter()
+                            .find(|(f, _)| f.internal_name == name)
+                            .map(|(_, v)| v.clone())
+                            .or_else(|| {
+                                let f = self.table.field(name)?;
+                                current.map(|r| r.value(f.id).clone())
+                            })
+                            .unwrap_or(Value::Null)
+                    };
+                    let found = self.on_offer(conn, field, &here, &wanted).await?;
+                    if wanted.iter().any(|id| !found.contains(id)) {
+                        problems.push(FieldError::new(
+                            field.internal_name.clone(),
+                            "field.not_on_offer",
+                        ));
+                    }
+                    continue;
+                }
                 Value::Link(id) => {
                     // One the caller sees: the rules of the other table decide.
                     let seen = match self.linked_table(field) {

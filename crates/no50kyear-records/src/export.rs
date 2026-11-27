@@ -194,6 +194,21 @@ impl<'a> Records<'a> {
                         named.links.push((field.id, labels));
                     }
                 }
+                FieldType::DynamicChoice | FieldType::DynamicMultiChoice => {
+                    let mut ids: Vec<i64> = values
+                        .flat_map(|v| match v {
+                            Value::Link(id) => vec![*id],
+                            Value::Records(ids) => ids.clone(),
+                            _ => Vec::new(),
+                        })
+                        .collect();
+                    ids.sort_unstable();
+                    ids.dedup();
+                    if let Some(target) = self.source_table(field) {
+                        let labels = target.names(conn, &ids, locale, zone).await?;
+                        named.links.push((field.id, labels));
+                    }
+                }
                 FieldType::File | FieldType::Files | FieldType::Signature => {
                     for value in values {
                         match value {
@@ -272,6 +287,15 @@ impl<'a> Records<'a> {
                             .find(|(known, label)| known == id && !label.is_empty())
                     })
                     .map_or_else(|| format!("#{id}"), |(_, label)| label.clone()),
+            ),
+            Value::Records(ids) => Cell::Text(
+                ids.iter()
+                    .map(|id| {
+                        self.cell(field, &Value::Link(*id), people, named, locale)
+                            .text()
+                    })
+                    .collect::<Vec<_>>()
+                    .join(&separator),
             ),
             Value::File(id) => Cell::Text(file(id)),
             Value::Files(ids) => {

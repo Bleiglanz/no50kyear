@@ -456,9 +456,11 @@ fn bound(ty: FieldType, value: &Value) -> SimpleExpr {
             FieldType::MultiChoice => Expr::val(Option::<String>::None).cast_as("integer[]"),
             FieldType::Files => Expr::val(Option::<String>::None).cast_as("bigint[]"),
             FieldType::User => Expr::val(Option::<Uuid>::None),
-            FieldType::LinkOne | FieldType::File | FieldType::Signature => {
-                Expr::val(Option::<i64>::None)
-            }
+            FieldType::LinkOne
+            | FieldType::File
+            | FieldType::Signature
+            | FieldType::DynamicChoice => Expr::val(Option::<i64>::None),
+            FieldType::DynamicMultiChoice => Expr::val(Option::<String>::None).cast_as("bigint[]"),
             FieldType::Location => Expr::cust("NULL::meta.location"),
             FieldType::Duration => Expr::cust("NULL::interval"),
             FieldType::Appointment => Expr::cust("NULL::tstzrange"),
@@ -498,7 +500,7 @@ fn bound(ty: FieldType, value: &Value) -> SimpleExpr {
         Value::User(id) => Expr::val(*id),
         Value::Link(id) | Value::File(id) => Expr::val(*id),
         // As an array of options: digits and commas only.
-        Value::Files(ids) => {
+        Value::Files(ids) | Value::Records(ids) => {
             let all: Vec<String> = ids.iter().map(i64::to_string).collect();
             Expr::val(format!("{{{}}}", all.join(","))).cast_as("bigint[]")
         }
@@ -688,6 +690,20 @@ pub fn select_holding(target: Target, field: &Field, document: i64) -> Built {
         })
         .limit(1)
         .build_sqlx(PostgresQueryBuilder)
+}
+
+/// Which of these records the caller sees that meet the condition: for a
+/// choice from a table, whether what is chosen is on offer.
+pub fn select_ids_where(target: Target, condition: Option<&Compiled>, ids: &[i64]) -> Built {
+    let mut query = Query::select();
+    query
+        .column(name("id"))
+        .from((name(target.schema), name(&target.table.physical_name)))
+        .and_where(Expr::col(name("id")).is_in(ids.iter().copied()));
+    if let Some(condition) = condition {
+        query.and_where(where_of(condition));
+    }
+    query.build_sqlx(PostgresQueryBuilder)
 }
 
 /// The ids of the records the caller sees that link to a record through
@@ -1249,7 +1265,17 @@ pub fn read_value(row: &PgRow, col: &str, ty: FieldType) -> Result<Value, sqlx::
                     Value::Choices(ids)
                 }),
             FieldType::User => row.try_get::<Option<Uuid>, _>(col)?.map(Value::User),
-            FieldType::LinkOne => row.try_get::<Option<i64>, _>(col)?.map(Value::Link),
+            FieldType::LinkOne | FieldType::DynamicChoice => {
+                row.try_get::<Option<i64>, _>(col)?.map(Value::Link)
+            }
+            FieldType::DynamicMultiChoice => row
+                .try_get::<Option<Vec<i64>>, _>(col)?
+                .filter(|ids| !ids.is_empty())
+                .map(|mut ids| {
+                    ids.sort_unstable();
+                    ids.dedup();
+                    Value::Records(ids)
+                }),
             FieldType::Duration => row.try_get::<Option<i64>, _>(col)?.map(Value::Duration),
             FieldType::Appointment => row
                 .try_get::<Option<String>, _>(col)?

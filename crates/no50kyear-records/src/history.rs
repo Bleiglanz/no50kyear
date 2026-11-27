@@ -115,7 +115,11 @@ fn stored(ty: FieldType, text: Option<&str>) -> Value {
             .and_then(|ids| no50kyear_core::value::choices(ids).ok())
             .filter(|v| !v.is_null()),
         FieldType::User => text.parse().ok().map(Value::User),
-        FieldType::LinkOne => text.parse().ok().map(Value::Link),
+        FieldType::LinkOne | FieldType::DynamicChoice => text.parse().ok().map(Value::Link),
+        FieldType::DynamicMultiChoice => files_of_array(text).and_then(|v| match v {
+            Value::Files(ids) => no50kyear_core::value::records(ids).ok(),
+            _ => None,
+        }),
         FieldType::File | FieldType::Signature => text.parse().ok().map(Value::File),
         FieldType::Files => files_of_array(text),
         FieldType::Duration => interval_seconds(text).map(Value::Duration),

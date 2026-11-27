@@ -87,6 +87,9 @@ pub enum Value {
     /// An appointment: from its start up to (not including) its end, which
     /// is later than the start.
     Span(DateTime<Utc>, DateTime<Utc>),
+    /// The ids of the records chosen in a choice of several from a table:
+    /// at least one, ascending, none twice. A single one is a `Link`.
+    Records(Vec<i64>),
     /// A duration in whole seconds, possibly negative, at most
     /// `format::DURATION_MAX` either way.
     Duration(i64),
@@ -356,6 +359,24 @@ pub fn phone_digits(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_ascii_digit() || *c == '+')
         .collect()
+}
+
+/// Ids of records as the value of a choice of several from a table:
+/// ascending, none twice; none at all is no value.
+pub fn records(mut ids: Vec<i64>) -> Result<Value, Refusal> {
+    if ids.iter().any(|id| *id <= 0) {
+        return Err(refusal("field.link_missing"));
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.len() > CHOICES_MAX {
+        return Err(refusal("field.too_many_options"));
+    }
+    Ok(if ids.is_empty() {
+        Value::Null
+    } else {
+        Value::Records(ids)
+    })
 }
 
 /// An appointment from its two ends; the end must be later than the start.
@@ -691,7 +712,15 @@ impl Value {
                 Ok(())
             }
             (FieldType::User, Value::User(_)) => Ok(()),
-            (FieldType::LinkOne, Value::Link(id)) if *id > 0 => Ok(()),
+            (FieldType::LinkOne | FieldType::DynamicChoice, Value::Link(id)) if *id > 0 => Ok(()),
+            (FieldType::DynamicMultiChoice, Value::Records(ids))
+                if !ids.is_empty()
+                    && ids.len() <= CHOICES_MAX
+                    && ids[0] > 0
+                    && ids.windows(2).all(|pair| pair[0] < pair[1]) =>
+            {
+                Ok(())
+            }
             (FieldType::File | FieldType::Signature, Value::File(id)) if *id > 0 => Ok(()),
             (FieldType::Files, Value::Files(ids))
                 if !ids.is_empty()
@@ -816,9 +845,19 @@ impl Value {
             FieldType::User => person_by_text(with.people, text)
                 .map(Value::User)
                 .ok_or(refusal("field.not_a_member")),
-            FieldType::LinkOne => link_by_text(with.links, text)
+            FieldType::LinkOne | FieldType::DynamicChoice => link_by_text(with.links, text)
                 .map(Value::Link)
                 .ok_or(refusal("field.link_missing")),
+            FieldType::DynamicMultiChoice => {
+                let mut ids = Vec::new();
+                for part in text.split(CHOICE_SEPARATOR) {
+                    if part.trim().is_empty() {
+                        continue;
+                    }
+                    ids.push(link_by_text(with.links, part).ok_or(refusal("field.link_missing"))?);
+                }
+                records(ids)
+            }
             // The number of an uploaded document, as the upload control sends it.
             FieldType::File | FieldType::Signature => text
                 .trim()
@@ -883,6 +922,11 @@ impl Value {
                 .iter()
                 .find(|(known, label)| known == id && !label.is_empty())
                 .map_or_else(|| format!("#{id}"), |(_, label)| label.clone()),
+            Value::Records(ids) => ids
+                .iter()
+                .map(|id| Value::Link(*id).show(with))
+                .collect::<Vec<_>>()
+                .join(&format!("{CHOICE_SEPARATOR} ")),
             Value::File(id) => with
                 .files
                 .iter()
@@ -918,7 +962,7 @@ impl Value {
                 .join(&format!("{CHOICE_SEPARATOR} ")),
             Value::User(id) => id.to_string(),
             Value::Link(id) | Value::File(id) => format!("#{id}"),
-            Value::Files(ids) => ids
+            Value::Files(ids) | Value::Records(ids) => ids
                 .iter()
                 .map(|id| format!("#{id}"))
                 .collect::<Vec<_>>()
@@ -1000,12 +1044,21 @@ impl Value {
                 .map(Value::User)
                 .map_err(|_| refusal("field.not_a_member")),
             (FieldType::User, _) => Err(refusal("field.not_a_member")),
-            (FieldType::LinkOne, Json::Number(n)) => n
+            (FieldType::LinkOne | FieldType::DynamicChoice, Json::Number(n)) => n
                 .as_i64()
                 .filter(|id| *id > 0)
                 .map(Value::Link)
                 .ok_or(refusal("field.link_missing")),
-            (FieldType::LinkOne, _) => Err(refusal("field.link_missing")),
+            (FieldType::LinkOne | FieldType::DynamicChoice, _) => {
+                Err(refusal("field.link_missing"))
+            }
+            (FieldType::DynamicMultiChoice, Json::Array(items)) => records(
+                items
+                    .iter()
+                    .map(|item| item.as_i64().ok_or(refusal("field.link_missing")))
+                    .collect::<Result<_, _>>()?,
+            ),
+            (FieldType::DynamicMultiChoice, _) => Err(refusal("field.link_missing")),
             (FieldType::File | FieldType::Signature, Json::Number(n)) => n
                 .as_i64()
                 .filter(|id| *id > 0)
@@ -1062,7 +1115,7 @@ impl Value {
                 "start": start.to_rfc3339_opts(SecondsFormat::AutoSi, true),
                 "end": end.to_rfc3339_opts(SecondsFormat::AutoSi, true),
             }),
-            Value::Files(ids) => Json::from(ids.clone()),
+            Value::Files(ids) | Value::Records(ids) => Json::from(ids.clone()),
             Value::Location(Place { address, point }) => serde_json::json!({
                 "address": address,
                 "lat": point.map(|p| p.lat),

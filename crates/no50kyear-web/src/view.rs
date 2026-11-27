@@ -475,6 +475,27 @@ impl<'a> Grid<'a> {
             self.files.push(shown);
         }
         for field in self.records.readable() {
+            if !field.ty.is_dynamic_choice() {
+                continue;
+            }
+            let known = self.links.entry(field.id).or_default();
+            let mut ids: Vec<i64> = records
+                .iter()
+                .flat_map(|r| match r.value(field.id) {
+                    Value::Link(id) => vec![*id],
+                    Value::Records(ids) => ids.clone(),
+                    _ => Vec::new(),
+                })
+                .filter(|id| known.iter().all(|(k, _)| k != id))
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            if let Some(target) = self.records.source_table(field) {
+                let names = target.names(tx, &ids, l, zone).await?;
+                self.links.entry(field.id).or_default().extend(names);
+            }
+        }
+        for field in self.records.readable() {
             if field.ty != FieldType::LinkOne {
                 continue;
             }
@@ -493,6 +514,39 @@ impl<'a> Grid<'a> {
                 let names = target.names(tx, &ids, l, zone).await?;
                 self.links.entry(field.id).or_default().extend(names);
             }
+        }
+        Ok(())
+    }
+
+    /// Looks up what the records are called that values of a link or of a
+    /// choice from a table name (in the history, where no record holds them).
+    async fn name_values(
+        &mut self,
+        tx: &mut sqlx::PgConnection,
+        values: &[(&Field, &Value)],
+    ) -> Result<(), Error> {
+        let (l, zone) = (self.l(), zone(self.inside()));
+        let fields: Vec<&Field> = self.records.readable();
+        for field in fields {
+            let target = if field.ty == FieldType::LinkOne {
+                self.records.linked_table(field)
+            } else {
+                self.records.source_table(field)
+            };
+            let Some(target) = target else { continue };
+            let mut ids: Vec<i64> = values
+                .iter()
+                .filter(|(f, _)| f.id == field.id)
+                .flat_map(|(_, v)| match v {
+                    Value::Link(id) => vec![*id],
+                    Value::Records(ids) => ids.clone(),
+                    _ => Vec::new(),
+                })
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            let names = target.names(tx, &ids, l, zone).await?;
+            self.links.entry(field.id).or_default().extend(names);
         }
         Ok(())
     }
@@ -588,6 +642,56 @@ impl<'a> Grid<'a> {
                 self.choices.insert(field.id, choices);
             }
         }
+        // A choice from a table offers what its source offers for this
+        // record, and keeps what the record holds.
+        for field in self.records.readable() {
+            if !field.ty.is_dynamic_choice() {
+                continue;
+            }
+            let here = |name: &str| -> Value {
+                match (record, self.records.table().field(name)) {
+                    (Some(r), Some(f)) => r.value(f.id).clone(),
+                    _ => Value::Null,
+                }
+            };
+            let mut offered = self
+                .records
+                .offered_records(tx, field, &here, l, zone)
+                .await?;
+            let held: Vec<(i64, String)> = self
+                .links
+                .get(&field.id)
+                .map(|known| {
+                    let ids: Vec<i64> = match record.map(|r| r.value(field.id)) {
+                        Some(Value::Link(id)) => vec![*id],
+                        Some(Value::Records(ids)) => ids.clone(),
+                        _ => Vec::new(),
+                    };
+                    known
+                        .iter()
+                        .filter(|(id, _)| ids.contains(id))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (id, label) in held {
+                if offered.iter().all(|(o, _)| *o != id) {
+                    offered.push((id, label));
+                }
+            }
+            let choices = offered
+                .into_iter()
+                .map(|(id, label)| {
+                    let label = if label.is_empty() {
+                        format!("#{id}")
+                    } else {
+                        label
+                    };
+                    (format!("#{id}"), label)
+                })
+                .collect();
+            self.choices.insert(field.id, choices);
+        }
         for field in self.records.link_lists() {
             let linked = match record {
                 Some(record) => {
@@ -616,16 +720,40 @@ impl<'a> Grid<'a> {
         typed: &str,
     ) -> Result<Value, no50kyear_core::value::Refusal> {
         let text = typed.trim();
-        if field.ty != FieldType::LinkOne || text.is_empty() || text.starts_with('#') {
+        if !(field.ty == FieldType::LinkOne || field.ty.is_dynamic_choice())
+            || text.is_empty()
+            || text
+                .split(CHOICE_SEPARATOR)
+                .all(|t| t.trim().starts_with('#'))
+        {
             return self.read(field, typed);
         }
-        let Some(target) = self.records.linked_table(field) else {
+        let target = if field.ty.is_dynamic_choice() {
+            self.records.source_table(field)
+        } else {
+            self.records.linked_table(field)
+        };
+        let Some(target) = target else {
             return Err(no50kyear_core::value::refusal("field.link_missing"));
         };
-        let named = target
-            .choose(tx, text, true, 2, self.l(), zone(self.inside()))
-            .await
-            .map_err(|_| no50kyear_core::value::refusal("field.link_missing"))?;
+        // Each label by itself; a single one as typed.
+        let parts: Vec<&str> = if field.ty == FieldType::DynamicMultiChoice {
+            text.split(CHOICE_SEPARATOR).map(str::trim).collect()
+        } else {
+            vec![text]
+        };
+        let mut named = Vec::new();
+        for part in parts
+            .into_iter()
+            .filter(|p| !p.is_empty() && !p.starts_with('#'))
+        {
+            named.extend(
+                target
+                    .choose(tx, part, true, 2, self.l(), zone(self.inside()))
+                    .await
+                    .map_err(|_| no50kyear_core::value::refusal("field.link_missing"))?,
+            );
+        }
         let with = Reading {
             links: &named,
             ..self.reading(field)
@@ -745,13 +873,21 @@ impl<'a> Grid<'a> {
                     }
                 }
             }
+            (_, Value::Records(ids)) => html! {
+                @for (at, id) in ids.iter().enumerate() {
+                    @if at > 0 { span.nx-sep { (separator()) } }
+                    (self.display(field, &Value::Link(*id)))
+                }
+            },
             // To the record it links to, by its label.
             (_, Value::Link(id)) => {
                 let label = self.text(field, value);
-                match self
-                    .linked_table(field)
-                    .and_then(|t| self.record_address(t, *id))
-                {
+                let table = if field.ty.is_dynamic_choice() {
+                    self.records.source_table(field).map(|t| t.table())
+                } else {
+                    self.linked_table(field)
+                };
+                match table.and_then(|t| self.record_address(t, *id)) {
                     Some(address) => html! { a.nx-link href=(address) { (label) } },
                     None => html! { (label) },
                 }
@@ -873,7 +1009,7 @@ fn row(grid: &Grid, record: &Record, marks: &Marks) -> Markup {
                     Value::Choices(_) => Some(grid.text(field, value)),
                     Value::User(id) => Some(id.to_string()),
                     Value::Link(id) | Value::File(id) => Some(format!("#{id}")),
-                    Value::Files(_) => Some(value.to_text(l, zone)),
+                    Value::Files(_) | Value::Records(_) => Some(value.to_text(l, zone)),
                     _ => None,
                 };
                 // A file is put into a record in its form, not in a cell.
@@ -2649,6 +2785,11 @@ fn control_value(grid: &Grid, field: &Field, value: &Value) -> String {
             .map(i64::to_string)
             .collect::<Vec<_>>()
             .join(&separator()),
+        Value::Records(ids) => ids
+            .iter()
+            .map(|id| format!("#{id}"))
+            .collect::<Vec<_>>()
+            .join(&separator()),
         // The HTML, for the editor.
         Value::Text(html) if field.ty == FieldType::RichText => html.clone(),
         // The name, which the radio buttons send.
@@ -2929,6 +3070,26 @@ fn record_panel(
                             canvas.nx-signature-pad role="img" aria-label=(i18n::t_with(l, "signature.pad", &[("field", field.name.clone())])) {}
                             button type="button" data-signature-clear { (i18n::t(l, "signature.clear")) }
                             span.nx-file-message.nx-field-error role="alert" {}
+                            @if let Some(problem) = problems.field(&name) {
+                                span.nx-field-error role="alert" { (problem) }
+                            }
+                        }
+                    }
+                    FieldType::DynamicChoice => {
+                        @let options: Vec<(String, String)> = std::iter::once((String::new(), String::new()))
+                            .chain(grid.choices.get(&field.id).cloned().unwrap_or_default()).collect();
+                        (page::select(&field.name, &name, &options, &value, problems))
+                    }
+                    FieldType::DynamicMultiChoice => {
+                        @let chosen: Vec<String> = value.split(CHOICE_SEPARATOR).map(|t| t.trim().to_string()).collect();
+                        label.nx-field {
+                            span.nx-field-label { (field.name) }
+                            input type="hidden" name=(name) value="";
+                            select name=(name) multiple size="6" aria-invalid=[problems.field(&name).map(|_| "true")] {
+                                @for (value, label) in grid.choices.get(&field.id).map_or(&[][..], Vec::as_slice) {
+                                    option value=(value) selected[chosen.contains(value)] { (label) }
+                                }
+                            }
                             @if let Some(problem) = problems.field(&name) {
                                 span.nx-field-error role="alert" { (problem) }
                             }
@@ -3663,6 +3824,18 @@ pub async fn history(
     let read = async {
         let id = id(&record)?;
         let entries = grid.records.history(&mut tx, id, 200).await?;
+        // The records the values name, by their labels.
+        let fields = grid.records.table().fields.clone();
+        let values: Vec<(&Field, &Value)> = entries
+            .iter()
+            .flat_map(|e| &e.fields)
+            .filter_map(|c| {
+                let field = fields.iter().find(|f| f.id == c.field_id)?;
+                Some([(field, &c.old), (field, &c.new)])
+            })
+            .flatten()
+            .collect();
+        grid.name_values(&mut tx, &values).await?;
         // The record itself may be gone; its history is still there for administrators.
         let current = match grid.records.get(&mut tx, id).await {
             Ok(record) => Some(record),

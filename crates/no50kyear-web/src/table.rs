@@ -19,8 +19,8 @@ use axum::response::{IntoResponse, Response};
 use chrono_tz::Tz;
 use maud::{Markup, html};
 use no50kyear_core::catalog::{
-    App, COLORS, Field, FieldSettings, FieldState, FieldType, Labelled, NoOverlap, OnDelete, Table,
-    TableState,
+    App, COLORS, ChoiceSource, Field, FieldSettings, FieldState, FieldType, Labelled, Matching,
+    NoOverlap, OnDelete, Table, TableState,
 };
 use no50kyear_core::error::{Error, ErrorKind};
 use no50kyear_core::format;
@@ -33,7 +33,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// The field types a builder can choose in this release.
-const TYPES: [FieldType; 24] = [
+const TYPES: [FieldType; 26] = [
     FieldType::Text,
     FieldType::Multiline,
     FieldType::RichText,
@@ -46,6 +46,8 @@ const TYPES: [FieldType; 24] = [
     FieldType::Duration,
     FieldType::Choice,
     FieldType::MultiChoice,
+    FieldType::DynamicChoice,
+    FieldType::DynamicMultiChoice,
     FieldType::Email,
     FieldType::Phone,
     FieldType::Url,
@@ -890,6 +892,13 @@ pub struct FieldForm {
     /// The fields "no overlap" can be counted within: (internal name, name).
     /// Not sent; filled in for the form.
     scopes: Vec<(String, String)>,
+    /// A choice from a table: `table` or `table/view` (internal names).
+    source: String,
+    /// `there=here`: only the records whose field there is this record's here.
+    matching: String,
+    /// What the two can be: (value, label). Not sent; filled in for the form.
+    sources: Vec<(String, String)>,
+    matchings: Vec<(String, String)>,
 }
 
 impl FieldForm {
@@ -919,6 +928,8 @@ impl FieldForm {
                 "on_delete" => form.on_delete = value.clone(),
                 "no_overlap" => form.no_overlap = on(),
                 "no_overlap_within" => form.no_overlap_within = value.clone(),
+                "source" => form.source = value.clone(),
+                "matching" => form.matching = value.clone(),
                 other => {
                     // `o.<n>.<part>`: one control of row n of the option editor.
                     let mut parts = other.splitn(3, '.');
@@ -1182,6 +1193,18 @@ fn field_panel(
                     }
                     // Who a record belongs to is not the same for every record.
                     "user" => {},
+                    // Its records come from a table: which, as which view filters them,
+                    // and matching what. No default: what is on offer depends on the record.
+                    "dynamic_choice" | "dynamic_multi_choice" => {
+                        @let sources: Vec<(String, String)> = std::iter::once((String::new(), String::new()))
+                            .chain(given.sources.iter().cloned()).collect();
+                        (select(&i18n::t(l, "field.source"), "source", &sources, &given.source, problems))
+                        @if !given.matchings.is_empty() {
+                            @let matchings: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "field.matching_none")))
+                                .chain(given.matchings.iter().cloned()).collect();
+                            (select(&i18n::t(l, "field.matching"), "matching", &matchings, &given.matching, problems))
+                        }
+                    }
                     // An appointment has no default: no two records would start at the same time.
                     "appointment" => {
                         (check("no_overlap", &i18n::t(l, "field.no_overlap"), given.no_overlap.is_some()))
@@ -1480,6 +1503,78 @@ fn option_rows(inside: &Inside, field: &Field) -> Vec<OptionRow> {
         .collect()
 }
 
+impl FieldForm {
+    /// The source of a choice from a table as the form sends it.
+    fn choice_source(&self) -> Option<ChoiceSource> {
+        let (table, view) = match self.source.split_once('/') {
+            Some((table, view)) => (table, Some(view.to_string())),
+            None => (self.source.as_str(), None),
+        };
+        if table.is_empty() {
+            return None;
+        }
+        Some(ChoiceSource {
+            table: table.to_string(),
+            view,
+            matching: self.matching.split_once('=').map(|(there, here)| Matching {
+                there: there.to_string(),
+                here: here.to_string(),
+            }),
+        })
+    }
+}
+
+/// What the form of a choice from a table offers: the tables and their
+/// views, and the pairs of fields of the chosen table and this one that
+/// can be matched (the engine checks the same).
+fn choice_sources(inside: &Inside, here: &Table, given: &mut FieldForm) {
+    let catalog = &inside.catalog;
+    given.sources = catalog
+        .tables()
+        .iter()
+        .filter(|t| t.state == TableState::Active)
+        .flat_map(|t| {
+            std::iter::once((t.internal_name.clone(), t.name.clone())).chain(
+                catalog.views(t.id).map(|v| {
+                    (
+                        format!("{}/{}", t.internal_name, v.internal_name),
+                        format!("{} – {}", t.name, v.name),
+                    )
+                }),
+            )
+        })
+        .collect();
+    let chosen = given.source.split('/').next().unwrap_or_default();
+    let Some(there) = catalog.table(chosen) else {
+        given.matchings = Vec::new();
+        return;
+    };
+    let kind = |f: &Field| {
+        let ty = no50kyear_core::expr::Ty::of(f.ty)?;
+        (!matches!(
+            ty,
+            no50kyear_core::expr::Ty::Choice
+                | no50kyear_core::expr::Ty::Multi
+                | no50kyear_core::expr::Ty::Location
+        ))
+        .then(|| (ty, f.link.as_ref().map(|l| l.target_tbl_id)))
+    };
+    given.matchings = there
+        .active_fields()
+        .filter_map(|a| kind(a).map(|k| (a, k)))
+        .flat_map(|(a, k)| {
+            here.active_fields()
+                .filter(move |b| kind(b) == Some(k))
+                .map(move |b| {
+                    (
+                        format!("{}={}", a.internal_name, b.internal_name),
+                        format!("{}: {} = {}: {}", there.name, a.name, here.name, b.name),
+                    )
+                })
+        })
+        .collect();
+}
+
 /// The fields of a table that "no overlap" of an appointment can be
 /// counted within: one value each that `=` compares (`engine` checks it).
 fn overlap_scopes(table: &Table, appointment: &str) -> Vec<(String, String)> {
@@ -1559,7 +1654,27 @@ pub async fn field_settings(
             .and_then(|n| n.within.clone())
             .unwrap_or_default(),
         scopes: overlap_scopes(place.table, &found.internal_name),
+        source: found
+            .settings
+            .source
+            .as_ref()
+            .map(|s| match &s.view {
+                Some(view) => format!("{}/{view}", s.table),
+                None => s.table.clone(),
+            })
+            .unwrap_or_default(),
+        matching: found
+            .settings
+            .source
+            .as_ref()
+            .and_then(|s| s.matching.as_ref())
+            .map(|m| format!("{}={}", m.there, m.here))
+            .unwrap_or_default(),
+        sources: Vec::new(),
+        matchings: Vec::new(),
     };
+    let mut given = given;
+    choice_sources(&inside, place.table, &mut given);
     let roles = crate::members::role_choices(&state, &inside).await;
     let panel = field_panel(
         l,
@@ -1597,6 +1712,7 @@ pub async fn change_field(
     };
     given.target = link_target_name(&inside, found);
     given.scopes = overlap_scopes(place.table, &found.internal_name);
+    choice_sources(&inside, place.table, &mut given);
     let roles = crate::members::role_choices(&state, &inside).await;
     let l = inside.visitor.locale;
     let base = place.base();
@@ -1682,10 +1798,13 @@ pub async fn change_field(
                     readable: given.read_roles.clone(),
                     writable: given.write_roles.clone(),
                 }),
-                settings: (ty == FieldType::Appointment).then(|| FieldSettings {
-                    no_overlap: given.no_overlap.as_ref().map(|_| NoOverlap {
-                        within: Some(given.no_overlap_within.clone()).filter(|w| !w.is_empty()),
-                    }),
+                settings: (ty == FieldType::Appointment || ty.is_dynamic_choice()).then(|| {
+                    FieldSettings {
+                        no_overlap: given.no_overlap.as_ref().map(|_| NoOverlap {
+                            within: Some(given.no_overlap_within.clone()).filter(|w| !w.is_empty()),
+                        }),
+                        source: given.choice_source(),
+                    }
                 }),
             },
         }

@@ -187,6 +187,9 @@ one = "The password must have at least one character."
 other = "The password must have at least {min} characters."
 
 [error.field]
+not_on_offer = "This record is not among those the field offers."
+source_not_valid = "There is no such table or view."
+matching_not_valid = "These two fields cannot be matched: they must hold the same kind of single value (a link: to the same table)."
 ends_before_start = "The end must be later than the start."
 not_an_appointment = "This is not an appointment: write a start, a dash and an end (15.7.2026 14:00 – 15:30)."
 appointment_incomplete = "An appointment needs both a start and an end."
@@ -304,6 +307,9 @@ with_attachments = "Records have attachments (a field for several files)"
 attachments_field = "Attachments"
 
 [field]
+source = "Records from"
+matching = "Only those that match"
+matching_none = "(all of them)"
 no_overlap = "No two appointments overlap"
 no_overlap_within = "Only among records with the same value of"
 no_overlap_all = "(all records)"

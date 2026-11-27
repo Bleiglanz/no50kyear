@@ -745,3 +745,318 @@ async fn a_signature_is_a_picture_drawn_in_the_form_and_kept_like_a_file() {
     let served = page.get(&site, address).await;
     assert_eq!(served.status, StatusCode::OK, "{address}");
 }
+
+#[tokio::test]
+async fn a_choice_from_a_table_offers_what_a_view_shows_and_matches_the_record() {
+    let site = site().await;
+    let mut olga = lab(
+        &site,
+        &[
+            "name=Building&type=text",
+            "name=Room&type=dynamic_choice",
+            "name=Spare+rooms&type=dynamic_multi_choice",
+        ],
+    )
+    .await;
+    // The rooms, in their own table, and a view of those that can be booked.
+    olga.post(&site, "/w/4/a/lab/tables", "name=Rooms").await;
+    for field in [
+        "name=Name&type=text",
+        "name=Building&type=text",
+        "name=Bookable&type=bool",
+    ] {
+        let made = olga.post(&site, "/w/4/a/lab/t/rooms/fields", field).await;
+        assert_eq!(
+            made.status,
+            StatusCode::NO_CONTENT,
+            "{field}: {}",
+            made.body
+        );
+    }
+    for (name, building, bookable) in [
+        ("Blue", "North", "true"),
+        ("Red", "North", "false"),
+        ("Green", "South", "true"),
+        ("Yellow", "North", "true"),
+    ] {
+        let made = olga
+            .post(
+                &site,
+                "/w/4/a/lab/t/rooms/records?view=all",
+                &format!("_form=1&back=&f.name={name}&f.building={building}&f.bookable={bookable}"),
+            )
+            .await;
+        assert!(made.status.is_success(), "{}", made.body);
+    }
+    let bookable = json!({"op": "eq", "left": {"op": "field", "name": "bookable"}, "right": {"op": "lit", "type": "bool", "value": true}});
+    let view = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/rooms/views",
+            &format!("from=all&name=Bookable&sort=&group=&filter={}", {
+                use base64::Engine;
+                base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bookable.to_string())
+            }),
+        )
+        .await;
+    assert!(view.status.is_success(), "{}", view.body);
+
+    // The settings page offers the tables with their views, and the pairs
+    // of fields that can be matched once the table is chosen.
+    let mut page = Browser::of(&site, "olga").await;
+    let settings = page.get(&site, &format!("{TABLE}/fields/room")).await;
+    assert!(
+        settings
+            .body
+            .contains("<option value=\"rooms/bookable\">Rooms – Bookable</option>"),
+        "{}",
+        settings.body
+    );
+    // Fields that hold different things are not matched.
+    let refused = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/fields/room"),
+            "name=Room&internal_name=room&type=dynamic_choice&source=rooms%2Fbookable&matching=bookable%3Dbuilding",
+        )
+        .await;
+    assert!(
+        refused.body.contains("These two fields cannot be matched"),
+        "{}",
+        refused.body
+    );
+    let refused = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/fields/room"),
+            "name=Room&internal_name=room&type=dynamic_choice&source=rooms%2Fnone",
+        )
+        .await;
+    assert!(
+        refused.body.contains("There is no such table or view."),
+        "{}",
+        refused.body
+    );
+    for (field, more) in [
+        (
+            "room",
+            "name=Room&type=dynamic_choice&source=rooms%2Fbookable&matching=building%3Dbuilding",
+        ),
+        (
+            "spare_rooms",
+            "name=Spare+rooms&type=dynamic_multi_choice&source=rooms",
+        ),
+    ] {
+        let set = olga
+            .patch(
+                &site,
+                &format!("{TABLE}/fields/{field}"),
+                &format!("internal_name={field}&{more}"),
+            )
+            .await;
+        assert_eq!(set.status, StatusCode::NO_CONTENT, "{field}: {}", set.body);
+    }
+    let settings = page.get(&site, &format!("{TABLE}/fields/room")).await;
+    assert!(
+        settings
+            .body
+            .contains("<option value=\"building=building\" selected>"),
+        "{}",
+        settings.body
+    );
+
+    // In the north, the bookable rooms of the north are on offer.
+    let made = save(&site, &mut olga, "f.name=Meeting&f.building=North").await;
+    assert!(made.status.is_success(), "{}", made.body);
+    let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    let room = form.body.split("name=\"f.room\"").nth(1).unwrap();
+    let room = &room[..room.find("</select>").unwrap()];
+    assert!(
+        room.contains(">Blue</option>") && room.contains(">Yellow</option>"),
+        "{room}"
+    );
+    assert!(!room.contains("Red") && !room.contains("Green"), "{room}");
+    // What is not on offer is refused, whichever way it comes.
+    let id = |name: &str| {
+        let at = form.body.find(&format!(">{name}</option>")).unwrap();
+        let start = form.body[..at].rfind("value=\"#").unwrap() + 8;
+        form.body[start..at].split('"').next().unwrap().to_string()
+    };
+    let (blue, yellow) = (id("Blue"), id("Yellow"));
+    for (form, why) in [
+        ("f.room=%233", "Green is in the south"),
+        ("f.room=%232", "Red cannot be booked"),
+    ] {
+        let refused = olga
+            .patch(
+                &site,
+                &format!("{TABLE}/r/1"),
+                &format!("_form=1&rev=1&f.name=Meeting&f.building=North&{form}"),
+            )
+            .await;
+        assert!(
+            refused
+                .body
+                .contains("This record is not among those the field offers."),
+            "{why}: {}",
+            refused.body
+        );
+    }
+    let chosen = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/r/1"),
+            &format!("_form=1&rev=1&f.name=Meeting&f.building=North&f.room=%23{blue}&f.spare_rooms=&f.spare_rooms=%23{yellow}&f.spare_rooms=%232"),
+        )
+        .await;
+    assert_eq!(chosen.status, StatusCode::NO_CONTENT, "{}", chosen.body);
+    // The grid names them, and leads to them.
+    let grid = page.get(&site, &format!("{TABLE}/v/all")).await;
+    assert!(
+        grid.body
+            .contains(&format!("href=\"/w/4/a/lab/t/rooms/r/{blue}\">Blue</a>")),
+        "{}",
+        grid.body
+    );
+    assert!(grid.body.contains(">Red</a>") && grid.body.contains(">Yellow</a>"));
+    // A cell takes a label; one in another building is not on offer.
+    let patched = olga
+        .json(
+            &site,
+            Method::PATCH,
+            &format!("{TABLE}/records?view=all"),
+            &json!({"rows": [{"id": 1, "rev": 2, "set": {"room": "Yellow"}}]}).to_string(),
+        )
+        .await;
+    assert_eq!(patched.status, StatusCode::OK, "{}", patched.body);
+    assert!(
+        patched.body.contains(">Yellow</a></td>"),
+        "{}",
+        patched.body
+    );
+    let refused = olga
+        .json(
+            &site,
+            Method::PATCH,
+            &format!("{TABLE}/records?view=all"),
+            &json!({"rows": [{"id": 1, "rev": 3, "set": {"room": "Green"}}]}).to_string(),
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    // What it holds stays, even when the record moves to the south.
+    let moved = olga
+        .json(
+            &site,
+            Method::PATCH,
+            &format!("{TABLE}/records?view=all"),
+            &json!({"rows": [{"id": 1, "rev": 3, "set": {"building": "South"}}]}).to_string(),
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::OK, "{}", moved.body);
+
+    // The REST API: the numbers of the records, checked as the form checks them.
+    let mut writer = writer(&site, &mut olga).await;
+    let one = writer
+        .json(&site, Method::GET, &format!("{RECORDS}/1"), "")
+        .await;
+    let one: Value = serde_json::from_str(&one.body).unwrap();
+    assert_eq!(one["fields"]["room"], json!(yellow.parse::<i64>().unwrap()));
+    assert_eq!(
+        one["fields"]["spare_rooms"],
+        json!([2, yellow.parse::<i64>().unwrap()])
+    );
+    let made = writer
+        .json(
+            &site,
+            Method::POST,
+            RECORDS,
+            &json!({ "fields": { "name": "South meeting", "building": "South", "room": 3 } })
+                .to_string(),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+    let refused = writer
+        .json(
+            &site,
+            Method::POST,
+            RECORDS,
+            &json!({ "fields": { "name": "Wrong", "building": "South", "room": 1 } }).to_string(),
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+
+    // A reader who may not read the rooms is offered none and sees numbers.
+    site.t
+        .owner_sql("INSERT INTO meta.membership SELECT 4, id, 'editor' FROM meta.usr WHERE email = 'alice@example.org' ON CONFLICT DO NOTHING")
+        .await;
+    let rules = olga
+        .put(&site, "/w/4/a/lab/t/rooms/rules", "roles.read.admin=1")
+        .await;
+    assert!(rules.status.is_success(), "{}", rules.body);
+    let mut alice = Browser::of(&site, "alice").await;
+    let theirs = alice.get(&site, &format!("{TABLE}/v/all")).await;
+    assert!(!theirs.body.contains(">Yellow<"), "{}", theirs.body);
+    assert!(
+        theirs.body.contains(&format!("#{yellow}")),
+        "{}",
+        theirs.body
+    );
+    let mut as_alice = alice.htmx(&site, None).await;
+    let refused = save(
+        &site,
+        &mut as_alice,
+        &format!("f.name=Hers&f.building=North&f.room=%23{blue}"),
+    )
+    .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    olga.put(
+        &site,
+        "/w/4/a/lab/t/rooms/rules",
+        "roles.read.editor=1&roles.read.viewer=1",
+    )
+    .await;
+
+    // History and export by label.
+    let history = page.get(&site, &format!("{TABLE}/r/1/history")).await;
+    assert!(
+        history.body.contains("Blue") && history.body.contains("Yellow"),
+        "{}",
+        history.body
+    );
+    let csv = page
+        .get(&site, &format!("{TABLE}/v/all/export?format=csv"))
+        .await;
+    assert!(
+        csv.body.contains("Meeting,South,Yellow,Red; Yellow"),
+        "{}",
+        csv.body
+    );
+
+    // A backup keeps the source and the numbers.
+    let copy = restored(&site).await;
+    let grid = page
+        .get(&site, &format!("/w/{copy}/a/lab/t/tasks/v/all"))
+        .await;
+    assert!(
+        grid.body.contains(&format!(
+            "href=\"/w/{copy}/a/lab/t/rooms/r/{yellow}\">Yellow</a>"
+        )),
+        "{}",
+        grid.body
+    );
+}

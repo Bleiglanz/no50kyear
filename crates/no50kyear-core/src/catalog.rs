@@ -194,6 +194,14 @@ impl FieldType {
         )
     }
 
+    /// A choice of records from a table (plan 5.1).
+    pub fn is_dynamic_choice(self) -> bool {
+        matches!(
+            self,
+            FieldType::DynamicChoice | FieldType::DynamicMultiChoice
+        )
+    }
+
     /// The value is the id of one document (`meta.document`): a file, or a
     /// signature, which is a picture drawn in the form (plan 5.1).
     pub fn holds_document(self) -> bool {
@@ -264,6 +272,33 @@ pub struct FieldSettings {
     /// An appointment: no two records' appointments overlap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_overlap: Option<NoOverlap>,
+    /// A choice from a table: where its records come from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ChoiceSource>,
+}
+
+/// The records a choice from a table offers (plan 5.1): those of a table,
+/// as one of its views filters them, and of those the ones that match the
+/// record the choice is made for. Everything by internal name; a name that
+/// no longer leads anywhere offers nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChoiceSource {
+    /// Internal name of the table.
+    pub table: String,
+    /// Internal name of a view of it, whose filter the records meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// Only the records whose field `there` equals this record's field `here`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matching: Option<Matching>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Matching {
+    /// Internal name of a field of the source table.
+    pub there: String,
+    /// Internal name of a field of this table.
+    pub here: String,
 }
 
 /// "No two appointments overlap", held by an exclusion constraint.
@@ -279,7 +314,7 @@ pub struct NoOverlap {
 impl Document for FieldSettings {
     const KIND: &'static str = "field settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &["no_overlap"];
+    const KEYS: &'static [&'static str] = &["no_overlap", "source"];
 }
 
 /// A stored condition, `{"v": 1, "expr": …}`. The expression stays JSON until

@@ -187,6 +187,9 @@ one = "Das Passwort muss mindestens ein Zeichen haben."
 other = "Das Passwort muss mindestens {min} Zeichen haben."
 
 [error.field]
+not_on_offer = "Dieser Datensatz gehört nicht zu denen, die das Feld anbietet."
+source_not_valid = "Diese Tabelle oder Ansicht gibt es nicht."
+matching_not_valid = "Diese beiden Felder passen nicht zusammen: Sie müssen dieselbe Art eines einzelnen Werts halten (eine Verknüpfung: zur selben Tabelle)."
 ends_before_start = "Das Ende muss nach dem Beginn liegen."
 not_an_appointment = "Das ist kein Termin: Beginn, Strich und Ende schreiben (15.7.2026 14:00 – 15:30)."
 appointment_incomplete = "Ein Termin braucht Beginn und Ende."
@@ -304,6 +307,9 @@ with_attachments = "Datensätze haben Anhänge (ein Feld für mehrere Dateien)"
 attachments_field = "Anhänge"
 
 [field]
+source = "Datensätze aus"
+matching = "Nur die passenden"
+matching_none = "(alle)"
 no_overlap = "Keine zwei Termine überschneiden sich"
 no_overlap_within = "Gezählt unter Datensätzen mit gleichem Wert in"
 no_overlap_all = "(allen Datensätzen)"

@@ -42,8 +42,8 @@ use no50kyear_auth::Principal;
 use no50kyear_catalog::Db;
 use no50kyear_catalog::cache::announce_change;
 use no50kyear_core::catalog::{
-    COLORS, FieldSettings, FieldType, Locale, NoOverlap, OnDelete, is_icon, is_physical_column,
-    is_physical_table, is_schema_name,
+    COLORS, ChoiceSource, FieldSettings, FieldType, Locale, NoOverlap, OnDelete, is_icon,
+    is_physical_column, is_physical_table, is_schema_name,
 };
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::value::{CHOICE_SEPARATOR, CHOICES_MAX, is_email, is_phone, is_url};
@@ -321,6 +321,10 @@ pub fn column_type(ty: FieldType) -> Option<&'static str> {
         FieldType::Datetime => Some("timestamptz"),
         // Address, latitude, longitude in one value (migration 13).
         FieldType::Location => Some("meta.location"),
+        // The id of a record of the source table, or the ids of several,
+        // ascending; no foreign key (PROGRESS Q122).
+        FieldType::DynamicChoice => Some("bigint"),
+        FieldType::DynamicMultiChoice => Some("bigint[]"),
         // Whole seconds, written as such (plan 5.1).
         FieldType::Duration => Some("interval"),
         // From a start up to an end (plan 5.1); `meta.field.settings` may
@@ -1315,6 +1319,9 @@ fn checked_field(input: &FieldInput) -> Result<CheckedField, Error> {
     if input.ty == FieldType::Files && input.unique {
         fields.push(FieldError::new("unique", "field.no_unique_on_files"));
     }
+    if input.ty == FieldType::DynamicMultiChoice && input.unique {
+        fields.push(FieldError::new("unique", "field.no_unique_on_multi_choice"));
+    }
     if input.ty == FieldType::MultiChoice && input.unique {
         fields.push(FieldError::new("unique", "field.no_unique_on_multi_choice"));
     }
@@ -1826,7 +1833,10 @@ fn unique_later(work: &mut Work, table: &str, column: &str) {
 
 fn index_later(work: &mut Work, table: &str, column: &str, ty: FieldType) {
     let schema = &work.schema;
-    let sql = if matches!(ty, FieldType::MultiChoice | FieldType::Files) {
+    let sql = if matches!(
+        ty,
+        FieldType::MultiChoice | FieldType::Files | FieldType::DynamicMultiChoice
+    ) {
         // "Has any / all of these options" is answered from an inverted index.
         format!("CREATE INDEX CONCURRENTLY {column}_ix ON {schema}.{table} USING gin ({column})")
     } else if ty == FieldType::Appointment {
@@ -2113,6 +2123,79 @@ fn overlap_scope_kept(appointment: &str) -> Error {
     Error::new(ErrorKind::Conflict, "field.overlap_scope_kept").param("field", appointment)
 }
 
+/// The field of a table by internal name, in use: (type, table a link leads to).
+async fn active_field(
+    work: &mut Work,
+    table: i64,
+    name: &str,
+) -> Result<Option<(FieldType, Option<i64>)>, Error> {
+    let row: Option<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT type, target_tbl_id FROM meta.field WHERE tbl_id = $1 AND internal_name = $2 AND state = 'active'",
+    )
+    .bind(table)
+    .bind(name)
+    .fetch_optional(&mut *work.tx)
+    .await
+    .map_err(internal)?;
+    Ok(row.and_then(|(ty, target)| FieldType::parse(&ty).map(|ty| (ty, target))))
+}
+
+/// Whether the source of a choice from a table leads somewhere: a table of
+/// the workspace in use, a view of it, and fields to match that hold the
+/// same kind of single value (a link: to the same table).
+async fn check_source(work: &mut Work, here: i64, source: &ChoiceSource) -> Result<(), Error> {
+    let table: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM meta.tbl WHERE workspace_id = $1 AND internal_name = $2 AND state = 'active'",
+    )
+    .bind(work.workspace)
+    .bind(&source.table)
+    .fetch_optional(&mut *work.tx)
+    .await
+    .map_err(internal)?;
+    let Some(table) = table else {
+        return Err(one(FieldError::new("source", "field.source_not_valid")));
+    };
+    if let Some(view) = &source.view {
+        let found: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM meta.view WHERE tbl_id = $1 AND internal_name = $2")
+                .bind(table)
+                .bind(view)
+                .fetch_optional(&mut *work.tx)
+                .await
+                .map_err(internal)?;
+        if found.is_none() {
+            return Err(one(FieldError::new("source", "field.source_not_valid")));
+        }
+    }
+    if let Some(matching) = &source.matching {
+        let there = active_field(work, table, &matching.there).await?;
+        let mine = active_field(work, here, &matching.here).await?;
+        let fits = match (there, mine) {
+            (Some((a, a_to)), Some((b, b_to))) => {
+                let (ta, tb) = (
+                    no50kyear_core::expr::Ty::of(a),
+                    no50kyear_core::expr::Ty::of(b),
+                );
+                ta.is_some()
+                    && ta == tb
+                    // Options are a field's own: no two fields share one.
+                    && !matches!(
+                        ta,
+                        Some(no50kyear_core::expr::Ty::Choice
+                            | no50kyear_core::expr::Ty::Multi
+                            | no50kyear_core::expr::Ty::Location)
+                    )
+                    && (a != FieldType::LinkOne || a_to == b_to)
+            }
+            _ => false,
+        };
+        if !fits {
+            return Err(one(FieldError::new("source", "field.matching_not_valid")));
+        }
+    }
+    Ok(())
+}
+
 /// Writes the settings a field has after a change, and makes or drops what
 /// they ask of the column. `old`: the field as it was, None for a new one.
 /// `retyped`: the column has another type now (and none of its old constraints).
@@ -2131,6 +2214,14 @@ async fn settle_settings(
     let mut after = input.settings.clone().unwrap_or_else(|| before.clone());
     if input.ty != FieldType::Appointment {
         after.no_overlap = None;
+    }
+    if !input.ty.is_dynamic_choice() {
+        after.source = None;
+    } else if let Some(source) = &after.source {
+        // Checked when it is set; without one the field offers nothing yet.
+        if input.settings.is_some() {
+            check_source(work, table.id, source).await?;
+        }
     }
     // What is counted within must be another field of the table, in use, of a type `=` compares.
     let mut scope_column = None;

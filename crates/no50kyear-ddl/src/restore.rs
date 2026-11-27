@@ -1106,6 +1106,9 @@ pub async fn load<R: Read + Seek>(
                             FieldType::Location => ("meta.location", format!("s.{name}")),
                             FieldType::Duration => ("interval", format!("s.{name}")),
                             FieldType::Appointment => ("tstzrange", format!("s.{name}")),
+                            // Records keep their numbers in a restore.
+                            FieldType::DynamicChoice => ("bigint", format!("s.{name}")),
+                            FieldType::DynamicMultiChoice => ("bigint[]", format!("s.{name}")),
                             _ => ("text", format!("s.{name}")),
                         };
                         staged.push(format!("{name} {kind}"));
