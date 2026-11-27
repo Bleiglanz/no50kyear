@@ -520,6 +520,7 @@ untitled = "Record {id}"
 more = "{count} more cards are not shown."
 
 [calendar]
+drag_end = "Drag to the day it ends on"
 settings = "Calendar"
 start = "Records begin on"
 none = "(no calendar)"

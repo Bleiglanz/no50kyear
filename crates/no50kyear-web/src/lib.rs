@@ -244,6 +244,10 @@ pub fn router(state: AppState) -> Router {
             patch(view::calendar::move_entry),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/end",
+            patch(view::calendar::move_end),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
             get(view::footer),
         )

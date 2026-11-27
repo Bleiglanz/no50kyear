@@ -49,7 +49,10 @@ pub fn board_field(ty: FieldType) -> bool {
 
 /// Whether a field of this type can say where a record stands in a calendar.
 pub fn calendar_field(ty: FieldType) -> bool {
-    matches!(ty, FieldType::Date | FieldType::Datetime)
+    matches!(
+        ty,
+        FieldType::Date | FieldType::Datetime | FieldType::Appointment
+    )
 }
 
 impl Records<'_> {
@@ -117,9 +120,13 @@ impl Records<'_> {
                 ));
             }
             // The end has the start's type: a move shifts both by the same days.
+            // An appointment has its own end.
             if calendar.end.as_deref().is_some_and(|name| {
-                known(name)
-                    .is_none_or(|f| Some(f.ty) != start.map(|s| s.ty) || name == calendar.start)
+                known(name).is_none_or(|f| {
+                    Some(f.ty) != start.map(|s| s.ty)
+                        || name == calendar.start
+                        || f.ty == FieldType::Appointment
+                })
             }) {
                 problems.push(FieldError::new(
                     "calendar_end",

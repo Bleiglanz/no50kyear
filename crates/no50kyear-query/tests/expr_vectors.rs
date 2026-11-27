@@ -56,6 +56,7 @@ fn column_type(ty: FieldType) -> &'static str {
         FieldType::MultiChoice => "integer[]",
         FieldType::User => "uuid",
         FieldType::LinkOne => "bigint",
+        FieldType::Appointment => "tstzrange",
         _ => "text",
     }
 }
@@ -104,6 +105,7 @@ fn catalog(types: &Json) -> WorkspaceCatalog {
                 "choice" => (FieldType::Choice, None),
                 "multi" => (FieldType::MultiChoice, None),
                 "user" => (FieldType::User, None),
+                "span" => (FieldType::Appointment, None),
                 "link" => {
                     parts.relations.push(Relation {
                         id: next,
@@ -162,6 +164,12 @@ fn text(v: Option<&Json>) -> Option<String> {
     match v? {
         Json::Null => None,
         Json::String(s) => Some(s.clone()),
+        // An appointment: a range of instants, the end not part of it.
+        Json::Object(ends) => Some(format!(
+            "[\"{}\",\"{}\")",
+            ends["start"].as_str().unwrap(),
+            ends["end"].as_str().unwrap()
+        )),
         Json::Array(all) => Some(format!(
             "{{{}}}",
             all.iter()

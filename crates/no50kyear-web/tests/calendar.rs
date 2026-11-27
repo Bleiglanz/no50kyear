@@ -348,3 +348,148 @@ async fn a_view_is_a_calendar_whose_entries_are_moved_as_the_visitor_may() {
             .contains("id=\"nx-grid\"")
     );
 }
+
+#[tokio::test]
+async fn a_calendar_of_appointments_shows_them_on_their_days_moves_them_and_moves_their_end() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    olga.post(&site, "/w/4/a/lab/tables", "name=Bookings").await;
+    for field in ["name=Name&type=text", "name=Slot&type=appointment"] {
+        let made = olga
+            .post(&site, "/w/4/a/lab/t/bookings/fields", field)
+            .await;
+        assert_eq!(
+            made.status,
+            StatusCode::NO_CONTENT,
+            "{field}: {}",
+            made.body
+        );
+    }
+    // Times are UTC for these people.
+    for record in [
+        "f.name=Talk&f.slot=2026-11-03T09%3A00&f.slot.end=2026-11-03T10%3A00",
+        "f.name=Trip&f.slot=2026-11-10T08%3A00&f.slot.end=2026-11-12T18%3A00",
+        "f.name=Night&f.slot=2026-11-20T22%3A00&f.slot.end=2026-11-21T00%3A00",
+    ] {
+        let made = olga
+            .post(
+                &site,
+                "/w/4/a/lab/t/bookings/records?view=all",
+                &format!("_form=1&back=&{record}"),
+            )
+            .await;
+        assert!(made.status.is_success(), "{record}: {}", made.body);
+    }
+    let view = "/w/4/a/lab/t/bookings/v/calendar";
+    olga.post(
+        &site,
+        "/w/4/a/lab/t/bookings/views",
+        "from=all&name=Calendar",
+    )
+    .await;
+    // An appointment has its own end: no second field for it.
+    let settings = "name=Calendar&internal_name=calendar&rev=1&c.name.on=1&no_filter=1";
+    let refused = olga
+        .put(
+            &site,
+            view,
+            &format!("{settings}&calendar_start=slot&calendar_end=slot"),
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    let saved = olga
+        .put(&site, view, &format!("{settings}&calendar_start=slot"))
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+
+    // On every day from start to end; one that ends at midnight not on the next day.
+    let mut page = Browser::of(&site, "olga").await;
+    let month = page.get(&site, &format!("{view}?at=2026-11-15")).await;
+    assert_eq!(
+        shape(&month.body),
+        "2026-11-03: 09:00 Talk | 2026-11-10: 08:00 Trip | 2026-11-11: Trip | 2026-11-12: Trip | 2026-11-20: 22:00 Night",
+        "{}",
+        month.body
+    );
+    // The handle of the end is on the last day only.
+    assert_eq!(
+        month.body.matches("data-end-handle").count(),
+        3,
+        "{}",
+        month.body
+    );
+    // A new one from a day starts on it.
+    assert!(
+        month.body.contains("f.slot=2026-11-20T00:00"),
+        "{}",
+        month.body
+    );
+
+    // Moved: both ends by the same days, times kept.
+    let mut as_olga = page.htmx(&site, None).await;
+    let moved = as_olga
+        .patch(
+            &site,
+            &format!("{view}/day?at=2026-11-15"),
+            "record=1&rev=1&from=2026-11-03&to=2026-11-05",
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::OK, "{}", moved.body);
+    assert!(
+        shape(&moved.body).starts_with("2026-11-05: 09:00 Talk |"),
+        "{}",
+        moved.body
+    );
+    // Its end to two days later: the trip now lasts to the 14th, at the same hour.
+    let longer = as_olga
+        .patch(
+            &site,
+            &format!("{view}/end?at=2026-11-15"),
+            "record=2&rev=1&to=2026-11-14",
+        )
+        .await;
+    assert_eq!(longer.status, StatusCode::OK, "{}", longer.body);
+    assert!(
+        shape(&longer.body).contains("2026-11-13: Trip | 2026-11-14: Trip"),
+        "{}",
+        longer.body
+    );
+    let grid = page.get(&site, "/w/4/a/lab/t/bookings/v/all").await;
+    assert!(
+        grid.body.contains("2026-11-10 08:00 – 2026-11-14 18:00"),
+        "{}",
+        grid.body
+    );
+    // Before its start: refused, and nothing changed.
+    let refused = as_olga
+        .patch(
+            &site,
+            &format!("{view}/end?at=2026-11-15"),
+            "record=2&rev=2&to=2026-11-01",
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    // A reader drags nothing.
+    let mut bob = Browser::of(&site, "bob").await;
+    let theirs = bob.get(&site, &format!("{view}?at=2026-11-15")).await;
+    assert!(!theirs.body.contains("data-end-handle"), "{}", theirs.body);
+    let mut as_bob = bob.htmx(&site, None).await;
+    let refused = as_bob
+        .patch(
+            &site,
+            &format!("{view}/end?at=2026-11-15"),
+            "record=2&rev=2&to=2026-11-20",
+        )
+        .await;
+    assert!(refused.status.is_client_error(), "{}", refused.body);
+}

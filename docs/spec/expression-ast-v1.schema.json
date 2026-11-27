@@ -602,6 +602,40 @@
      ],
      "additionalProperties": false,
      "description": "Calendar date of a datetime in the user's time zone."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "start_of"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "arg"
+     ],
+     "additionalProperties": false,
+     "description": "The start of an appointment field, as a datetime (added with plan 5.2)."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "end_of"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "arg"
+     ],
+     "additionalProperties": false,
+     "description": "The end of an appointment field, as a datetime; the end itself is not part of the appointment (added with plan 5.2)."
     }
    ]
   },

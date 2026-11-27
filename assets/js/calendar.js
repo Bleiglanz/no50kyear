@@ -3,9 +3,10 @@
 // The calendar of a view (plan 3.3). An entry that is dragged to another
 // day is one request that says which record went from which day to which;
 // the answer is the calendar as it is then and replaces the one on the
-// page. A move the server refuses leaves the calendar as it was: it is
-// fetched again, with the server's message above it. This script holds no
-// data.
+// page. The handle at the end of an entry is dragged to the day the entry
+// is to end on: one request too. A move the server refuses leaves the
+// calendar as it was: it is fetched again, with the server's message above
+// it. This script holds no data.
 
 const calendar = () => document.getElementById('nx-calendar');
 let dragging = false;
@@ -70,6 +71,49 @@ async function moved(event) {
   say(text);
 }
 
+// The handle at the end of an entry, dragged to the day it is to end on.
+// Pointer events of its own: the drag of the entry leaves it alone.
+async function stretched(entry, to) {
+  const c = calendar();
+  const body = new URLSearchParams({ record: entry.dataset.id, rev: entry.dataset.rev, to });
+  let status = 0, html = '';
+  try {
+    const res = await fetch(c.dataset.end, {
+      method: 'PATCH',
+      headers: { 'X-CSRF-Token': csrf(), 'HX-Request': 'true' },
+      body,
+    });
+    status = res.status;
+    html = await res.text();
+  } catch { /* network error: status stays 0 */ }
+  if (status === 200) { say(''); put(html); return; }
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const text = t.content.textContent.trim() || c.dataset.msgFailed || '';
+  await reload();
+  say(text);
+}
+
+document.addEventListener('pointerdown', (event) => {
+  const handle = event.target instanceof Element ? event.target.closest('[data-end-handle]') : null;
+  if (!handle) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const entry = handle.closest('.nx-centry');
+  const from = handle.closest('.nx-cal-day')?.dataset.day;
+  dragging = true;
+  document.body.classList.add('nx-stretching');
+  const up = (done) => {
+    document.removeEventListener('pointerup', up, true);
+    document.body.classList.remove('nx-stretching');
+    dragging = false;
+    const under = document.elementFromPoint(done.clientX, done.clientY);
+    const to = under?.closest('.nx-cal-day')?.dataset.day;
+    if (entry && to && to !== from) stretched(entry, to);
+  };
+  document.addEventListener('pointerup', up, true);
+}, true);
+
 function arm() {
   const c = calendar();
   if (!c || !('movable' in c.dataset) || !window.Sortable) return;
@@ -85,6 +129,9 @@ function arm() {
       forceFallback: true,
       fallbackTolerance: 4,
       draggable: '.nx-centry[data-movable]',
+      // The handle at the end makes an entry longer, it does not move it.
+      filter: '[data-end-handle]',
+      preventOnFilter: false,
       ghostClass: 'nx-kcard-ghost',
       onStart: () => { dragging = true; },
       onEnd: moved,

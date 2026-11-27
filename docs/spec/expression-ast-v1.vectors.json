@@ -41,6 +41,9 @@
    "p": {
     "type": "link",
     "target": "tgt"
+   },
+   "w": {
+    "type": "span"
    }
   },
   "tgt": {
@@ -10200,6 +10203,439 @@
     "today": "2026-11-20",
     "now": "2026-11-20T23:30:00Z",
     "tz": "Asia/Kolkata"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: is_empty of an appointment",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "w"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "span: is_empty of no appointment",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "field",
+     "name": "w"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": null
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: start_of equals its start",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "start_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "datetime",
+     "value": "2026-11-20T09:00:00Z"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: end_of is not before its end",
+   "expr": {
+    "op": "lt",
+    "left": {
+     "op": "end_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "datetime",
+     "value": "2026-11-20T10:30:00Z"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "span: end_of is at most its end",
+   "expr": {
+    "op": "le",
+    "left": {
+     "op": "end_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "datetime",
+     "value": "2026-11-20T10:30:00Z"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: still running now",
+   "expr": {
+    "op": "and",
+    "args": [
+     {
+      "op": "le",
+      "left": {
+       "op": "start_of",
+       "arg": {
+        "op": "field",
+        "name": "w"
+       }
+      },
+      "right": {
+       "op": "now"
+      }
+     },
+     {
+      "op": "gt",
+      "left": {
+       "op": "end_of",
+       "arg": {
+        "op": "field",
+        "name": "w"
+       }
+      },
+      "right": {
+       "op": "now"
+      }
+     }
+    ]
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: over before now",
+   "expr": {
+    "op": "le",
+    "left": {
+     "op": "end_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    },
+    "right": {
+     "op": "now"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "span: date_of start_of in the user's zone",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "start_of",
+      "arg": {
+       "op": "field",
+       "name": "w"
+      }
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-20"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T09:00:00Z",
+      "end": "2026-11-20T10:30:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: a late start is the next day in Berlin",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "date_of",
+     "arg": {
+      "op": "start_of",
+      "arg": {
+       "op": "field",
+       "name": "w"
+      }
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "date",
+     "value": "2026-11-21"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": {
+      "start": "2026-11-20T23:30:00Z",
+      "end": "2026-11-21T01:00:00Z"
+     }
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: start_of of no appointment is empty",
+   "expr": {
+    "op": "is_empty",
+    "arg": {
+     "op": "start_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": null
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": true
+  },
+  {
+   "name": "span: start_of of no appointment compares false",
+   "expr": {
+    "op": "ge",
+    "left": {
+     "op": "start_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "type": "datetime",
+     "value": "2000-01-01T00:00:00Z"
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": null
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
+   },
+   "expect": false
+  },
+  {
+   "name": "span: end_of of no appointment equals no value",
+   "expr": {
+    "op": "eq",
+    "left": {
+     "op": "end_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    },
+    "right": {
+     "op": "start_of",
+     "arg": {
+      "op": "field",
+      "name": "w"
+     }
+    }
+   },
+   "record": {
+    "fields": {
+     "a": "open",
+     "w": null
+    }
+   },
+   "ctx": {
+    "user": "00000000-0000-4000-8000-000000000001",
+    "roles": [
+     "editor"
+    ],
+    "today": "2026-11-20",
+    "now": "2026-11-20T10:00:00Z",
+    "tz": "Europe/Berlin"
    },
    "expect": true
   }

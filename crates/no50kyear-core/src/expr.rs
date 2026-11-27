@@ -63,6 +63,9 @@ pub enum Ty {
     /// A location (address and point); fields only, no literal, and only
     /// `is_empty` asks anything of it.
     Location,
+    /// An appointment (a start and a later end); fields only, no literal:
+    /// `is_empty`, `start_of` and `end_of` ask something of it.
+    Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -197,6 +200,14 @@ pub enum Expr {
     DateOf {
         arg: Box<Expr>,
     },
+    /// The start of an appointment, an instant (added with plan 5.2).
+    StartOf {
+        arg: Box<Expr>,
+    },
+    /// The end of an appointment, an instant that is not part of it.
+    EndOf {
+        arg: Box<Expr>,
+    },
     /// One hop over a link-one field: the linked record exists and satisfies `where`.
     Linked {
         via: String,
@@ -239,6 +250,7 @@ impl Ty {
             CatalogType::MultiChoice => Ty::Multi,
             CatalogType::LinkOne => Ty::Link,
             CatalogType::Location => Ty::Location,
+            CatalogType::Appointment => Ty::Span,
             _ => return None,
         })
     }
@@ -519,6 +531,23 @@ impl Eval<'_> {
                     .map(|t| t.with_timezone(&tz).date_naive().to_string());
                 (Ty::Date, d.map_or(Value::Null, Value::String))
             }
+            Expr::StartOf { arg } | Expr::EndOf { arg } => {
+                let (ty, v) = self.value(arg, rec, table)?;
+                if ty != Ty::Span {
+                    bail!("start_of and end_of need an appointment");
+                }
+                let key = if matches!(e, Expr::StartOf { .. }) {
+                    "start"
+                } else {
+                    "end"
+                };
+                let t = v
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .and_then(parse_instant)
+                    .map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string());
+                (Ty::Datetime, t.map_or(Value::Null, Value::String))
+            }
             other => bail!("{other:?} is not a value"),
         })
     }
@@ -541,7 +570,7 @@ impl Eval<'_> {
         table: &str,
     ) -> Result<(Ty, Value, Value)> {
         let ((lt, lv), (rt, rv)) = (self.value(l, rec, table)?, self.value(r, rec, table)?);
-        if lt != rt || matches!(lt, Ty::Multi | Ty::Location) || (ci && lt != Ty::Text) {
+        if lt != rt || matches!(lt, Ty::Multi | Ty::Location | Ty::Span) || (ci && lt != Ty::Text) {
             bail!("bad comparison: {lt:?} vs {rt:?}");
         }
         Ok(if ci {
@@ -669,7 +698,9 @@ impl Eval<'_> {
                 }
                 // Type errors must not depend on the list being empty.
                 let (ty, _) = self.value(value, rec, table)?;
-                if matches!(ty, Ty::Multi | Ty::Bool | Ty::Location) || (*ci && ty != Ty::Text) {
+                if matches!(ty, Ty::Multi | Ty::Bool | Ty::Location | Ty::Span)
+                    || (*ci && ty != Ty::Text)
+                {
                     bail!("in-list on {ty:?}");
                 }
                 hit

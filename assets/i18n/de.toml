@@ -520,6 +520,7 @@ untitled = "Datensatz {id}"
 more = "{count} weitere Karten werden nicht gezeigt."
 
 [calendar]
+drag_end = "Auf den Tag ziehen, an dem es endet"
 settings = "Kalender"
 start = "Datensätze beginnen am"
 none = "(kein Kalender)"

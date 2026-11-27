@@ -735,6 +735,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/end",
+        "PATCH",
+        "/w/4/a/lab/t/items/v/calendar/end",
+        "record=1&rev=1&to=2026-11-25",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
         "GET",
         "/w/4/a/lab/t/items/v/all/row/1",

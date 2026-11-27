@@ -9,7 +9,9 @@
 //! An entry that is dragged to another day is one request (`PATCH
 //! …/v/{view}/day`): the start — and the end with it — moves by as many
 //! days, through `Records::update` with the record's revision. The answer
-//! is the calendar as it is then. The script (`assets/js/calendar.js`)
+//! is the calendar as it is then. The handle at the end of an entry with an
+//! end is dragged to the day it is to end on (`PATCH …/v/{view}/end`, plan
+//! 5.2). An appointment field (plan 5.1) is start and end in one. The script (`assets/js/calendar.js`)
 //! holds no data: it says which entry went from which day to which.
 
 use super::*;
@@ -128,11 +130,25 @@ fn fields<'a>(grid: &Grid<'a>, calendar: &Calendar) -> Result<Fields<'a>, Error>
     })
 }
 
-/// The day of a value of the start or end field, in the visitor's time zone.
+/// The day of a value of the start or end field, in the visitor's time
+/// zone; of an appointment, the day it starts on.
 fn day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
     match value {
         Value::Date(d) => Some(*d),
-        Value::Instant(t) => Some(t.with_timezone(&zone).date_naive()),
+        Value::Instant(t) | Value::Span(t, _) => Some(t.with_timezone(&zone).date_naive()),
+        _ => None,
+    }
+}
+
+/// The last day an appointment is on: its end is not part of it, so one
+/// that ends at midnight ends the day before.
+fn last_day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
+    match value {
+        Value::Span(_, end) => Some(
+            (*end - chrono::Duration::microseconds(1))
+                .with_timezone(&zone)
+                .date_naive(),
+        ),
         _ => None,
     }
 }
@@ -141,10 +157,12 @@ fn day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
 /// where the visitor is.
 fn as_date(field: &Field) -> serde_json::Value {
     let value = serde_json::json!({ "op": "field", "name": field.internal_name });
-    if field.ty == FieldType::Datetime {
-        serde_json::json!({ "op": "date_of", "arg": value })
-    } else {
-        value
+    match field.ty {
+        FieldType::Datetime => serde_json::json!({ "op": "date_of", "arg": value }),
+        FieldType::Appointment => {
+            serde_json::json!({ "op": "date_of", "arg": { "op": "start_of", "arg": value } })
+        }
+        _ => value,
     }
 }
 
@@ -161,6 +179,13 @@ fn within(
         serde_json::json!({ "op": "le", "left": start, "right": date(period.last) });
     let begins_in = serde_json::json!({ "op": "ge", "left": start, "right": date(period.first) });
     let lasts_into = match fields.end {
+        // Its own end: on or after the first day (one that ends at its
+        // midnight is fetched and not shown there).
+        None if fields.start.ty == FieldType::Appointment => serde_json::json!({
+            "op": "ge",
+            "left": { "op": "date_of", "arg": { "op": "end_of", "arg": { "op": "field", "name": fields.start.internal_name } } },
+            "right": date(period.first),
+        }),
         None => begins_in,
         // Without an end it is a record of one day.
         Some(end) => serde_json::json!({ "op": "or", "args": [
@@ -217,7 +242,14 @@ fn at(grid: &Grid, query: &ViewQuery, day: NaiveDate, span: Span) -> String {
     )
 }
 
-fn entry(grid: &Grid, fields: &Fields, record: &Record, on: NaiveDate, movable: bool) -> Markup {
+fn entry(
+    grid: &Grid,
+    fields: &Fields,
+    record: &Record,
+    on: NaiveDate,
+    movable: bool,
+    last: bool,
+) -> Markup {
     let l = grid.l();
     let zone = zone(grid.inside());
     let open = format!("{}/r/{}", grid.address(), record.id);
@@ -230,7 +262,7 @@ fn entry(grid: &Grid, fields: &Fields, record: &Record, on: NaiveDate, movable: 
         .unwrap_or_else(|| i18n::t_with(l, "board.untitled", &[("id", record.id.to_string())]));
     // The time of a date-time, on the day it begins.
     let time = match record.value(fields.start.id) {
-        Value::Instant(t) if t.with_timezone(&zone).date_naive() == on => {
+        Value::Instant(t) | Value::Span(t, _) if t.with_timezone(&zone).date_naive() == on => {
             Some(format::time(t.with_timezone(&zone).time()))
         }
         _ => None,
@@ -251,6 +283,10 @@ fn entry(grid: &Grid, fields: &Fields, record: &Record, on: NaiveDate, movable: 
           data-movable[movable] {
             @if let Some(time) = time { span.nx-centry-time { (time) } " " }
             (title)
+            // On its last day, an entry with an end can be made longer or shorter.
+            @if movable && last && (fields.end.is_some() || fields.start.ty == FieldType::Appointment) {
+                span.nx-centry-end data-end-handle role="presentation" title=(i18n::t(l, "calendar.drag_end")) {}
+            }
         }
     }
 }
@@ -280,22 +316,28 @@ fn render(grid: &Grid, query: &ViewQuery, fields: &Fields, period: &Period, read
             format::date(l, period.last)
         ),
     };
+    // The last day of a record: of its end, or of its start.
+    let ends_on = |record: &Record| -> NaiveDate {
+        let begins = day(record.value(fields.start.id), zone).unwrap_or(NaiveDate::MIN);
+        fields
+            .end
+            .and_then(|end| day(record.value(end.id), zone))
+            .or_else(|| last_day(record.value(fields.start.id), zone))
+            .filter(|e| *e >= begins)
+            .unwrap_or(begins)
+    };
     // Which days a record is on: from its start to its end, within the period.
     let on = |record: &Record, d: NaiveDate| -> bool {
         let Some(begins) = day(record.value(fields.start.id), zone) else {
             return false;
         };
-        let ends = fields
-            .end
-            .and_then(|end| day(record.value(end.id), zone))
-            .filter(|e| *e >= begins)
-            .unwrap_or(begins);
-        begins <= d && d <= ends
+        begins <= d && d <= ends_on(record)
     };
     let names = weekdays(l);
     html! {
         div #nx-calendar data-movable[movable]
           data-day={ (grid.address()) "/day" (state) }
+          data-end={ (grid.address()) "/end" (state) }
           data-calendar={ (grid.address()) "/calendar" (state) }
           data-live={ "/w/" (grid.inside().ws()) "/events?app=" (grid.place.app.internal_name) "&table=" (grid.place.table.internal_name) "&last=" (grid.inside().live_at) }
           data-msg-failed=(i18n::t(l, "view.save_failed")) {
@@ -326,7 +368,7 @@ fn render(grid: &Grid, query: &ViewQuery, fields: &Fields, period: &Period, read
                         div.nx-cal-head {
                             span.nx-cal-date { (d.day()) }
                             @if let Some(add) = &add {
-                                @let value = if fields.start.ty == FieldType::Datetime { format!("{key}T00:00") } else { key.clone() };
+                                @let value = if matches!(fields.start.ty, FieldType::Datetime | FieldType::Appointment) { format!("{key}T00:00") } else { key.clone() };
                                 @let new = format!("{add}{value}");
                                 a.nx-cal-add href=(new) hx-get=(new) hx-target="#nx-panel" hx-push-url="true"
                                   aria-label=(i18n::t_with(l, "calendar.add", &[("date", format::date(l, d))])) { "+" }
@@ -334,7 +376,7 @@ fn render(grid: &Grid, query: &ViewQuery, fields: &Fields, period: &Period, read
                         }
                         div.nx-cal-entries {
                             @for record in read.records.iter().filter(|r| on(r, d)) {
-                                (entry(grid, fields, record, d, movable))
+                                (entry(grid, fields, record, d, movable, ends_on(record) == d))
                             }
                         }
                     }
@@ -410,8 +452,107 @@ fn shifted(value: &Value, days: i64, zone: chrono_tz::Tz) -> Result<Value, Error
                 .ok_or_else(bad_request)?;
             Value::Instant(at.with_timezone(&Utc))
         }
+        Value::Span(start, end) => Value::Span(
+            match shifted(&Value::Instant(*start), days, zone)? {
+                Value::Instant(t) => t,
+                _ => *start,
+            },
+            match shifted(&Value::Instant(*end), days, zone)? {
+                Value::Instant(t) => t,
+                _ => *end,
+            },
+        ),
         other => other.clone(),
     })
+}
+
+#[derive(Deserialize)]
+pub struct NewEnd {
+    record: i64,
+    rev: i64,
+    /// The day the entry is to end on (`YYYY-MM-DD`).
+    to: String,
+}
+
+/// `PATCH …/v/{view}/end` — the end of an entry goes to another day, its
+/// time of day kept; the start stays. An end before the start is refused
+/// as it would be in the form. Answers the calendar as it is then.
+pub async fn move_end(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, view)): ViewPath,
+    Query(query): Query<ViewQuery>,
+    axum::Form(sent): axum::Form<NewEnd>,
+) -> Response {
+    grid!(state, session, ws, app, table, view => inside, tx, grid);
+    grid.records.search(query.q.as_deref().unwrap_or(""));
+    let moved = async {
+        let calendar = grid
+            .def
+            .calendar
+            .clone()
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "view.not_found"))?;
+        let fields = fields(&grid, &calendar)?;
+        let to =
+            NaiveDate::parse_from_str(sent.to.trim(), "%Y-%m-%d").map_err(|_| bad_request())?;
+        let zone = zone(grid.inside());
+        let current = grid.records.get(&mut tx, sent.record).await?;
+        let (field, value) = match (fields.end, current.value(fields.start.id)) {
+            // An appointment: from its last day to the new one.
+            (None, Value::Span(start, end)) => {
+                let last = last_day(&Value::Span(*start, *end), zone).ok_or_else(bad_request)?;
+                let days = (to - last).num_days();
+                let end = match shifted(&Value::Instant(*end), days, zone)? {
+                    Value::Instant(t) => t,
+                    _ => *end,
+                };
+                let value = no50kyear_core::value::span(*start, end).map_err(|code| {
+                    Error::not_valid(vec![no50kyear_core::FieldError::refused(
+                        fields.start.internal_name.clone(),
+                        code,
+                    )])
+                })?;
+                (fields.start, value)
+            }
+            (Some(end), _) => {
+                let now = current.value(end.id);
+                let from = day(now, zone)
+                    .or_else(|| day(current.value(fields.start.id), zone))
+                    .ok_or_else(bad_request)?;
+                let base = if now.is_null() {
+                    current.value(fields.start.id)
+                } else {
+                    now
+                };
+                let value = shifted(base, (to - from).num_days(), zone)?;
+                let begins = day(current.value(fields.start.id), zone);
+                if begins.is_some_and(|b| Some(b) > day(&value, zone)) {
+                    return Err(Error::not_valid(vec![no50kyear_core::FieldError::new(
+                        end.internal_name.clone(),
+                        "field.ends_before_start",
+                    )]));
+                }
+                (end, value)
+            }
+            _ => return Err(bad_request()),
+        };
+        grid.records
+            .update(
+                &mut tx,
+                sent.record,
+                sent.rev,
+                &[(field.internal_name.clone(), value)],
+            )
+            .await?;
+        let body = read(&mut grid, &mut tx, &query).await?;
+        tx.commit().await.map_err(Error::internal)?;
+        Ok::<_, Error>(body)
+    }
+    .await;
+    match moved {
+        Ok(body) => fragment(StatusCode::OK, body),
+        Err(e) => respond(&e, &inside.visitor),
+    }
 }
 
 /// `PATCH …/v/{view}/day` — an entry goes from one day to another: its

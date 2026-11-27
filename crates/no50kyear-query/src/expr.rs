@@ -345,6 +345,22 @@ impl<'a> Compiler<'_, 'a> {
                     ty: Ty::Date,
                 }
             }
+            Expr::StartOf { arg } | Expr::EndOf { arg } => {
+                let a = self.val(arg, t, alias)?;
+                if a.ty != Ty::Span {
+                    bail!("start_of and end_of need an appointment");
+                }
+                let end = if matches!(e, Expr::StartOf { .. }) {
+                    "lower"
+                } else {
+                    "upper"
+                };
+                Val {
+                    sql: format!("{end}({})", a.sql),
+                    nullable: a.nullable,
+                    ty: Ty::Datetime,
+                }
+            }
             other => bail!("{other:?} is not a value"),
         })
     }
@@ -377,6 +393,9 @@ impl<'a> Compiler<'_, 'a> {
         }
         if l.ty == Ty::Location {
             bail!("location supports is_empty only");
+        }
+        if l.ty == Ty::Span {
+            bail!("an appointment supports is_empty, start_of and end_of only");
         }
         let ordering = !matches!(op, "eq" | "ne");
         if ordering && !matches!(l.ty, Ty::Number | Ty::Date | Ty::Time | Ty::Datetime) {
@@ -488,7 +507,8 @@ impl<'a> Compiler<'_, 'a> {
             }
             Expr::In { value, list, ci } => {
                 let v = self.val(value, t, alias)?;
-                if matches!(v.ty, Ty::Multi | Ty::Bool | Ty::Location) || (*ci && v.ty != Ty::Text)
+                if matches!(v.ty, Ty::Multi | Ty::Bool | Ty::Location | Ty::Span)
+                    || (*ci && v.ty != Ty::Text)
                 {
                     bail!("in-list on {:?}", v.ty);
                 }
@@ -640,9 +660,11 @@ pub fn names_field(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field
                 .fields
                 .iter()
                 .any(|f| f.id == field && f.internal_name == *name),
-            Expr::DateAdd { arg, .. } | Expr::DateStart { arg, .. } | Expr::DateOf { arg } => {
-                value(arg, table, field)
-            }
+            Expr::DateAdd { arg, .. }
+            | Expr::DateStart { arg, .. }
+            | Expr::DateOf { arg }
+            | Expr::StartOf { arg }
+            | Expr::EndOf { arg } => value(arg, table, field),
             _ => false,
         }
     }
