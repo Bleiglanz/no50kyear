@@ -345,6 +345,109 @@ impl<'a> Compiler<'_, 'a> {
                     ty: Ty::Date,
                 }
             }
+            // Formulas (plan 5.3): `numeric` arithmetic, which is exact; a
+            // quotient cut after `decimal::DIV_PLACES` places toward zero as
+            // the Rust evaluator cuts it (`div` of integers is exact).
+            Expr::Add { left, right }
+            | Expr::Sub { left, right }
+            | Expr::Mul { left, right }
+            | Expr::Div { left, right } => {
+                let (a, b) = (self.number(left, t, alias)?, self.number(right, t, alias)?);
+                let sql = match e {
+                    Expr::Add { .. } => format!("({} + {})", a.sql, b.sql),
+                    Expr::Sub { .. } => format!("({} - {})", a.sql, b.sql),
+                    Expr::Mul { .. } => format!("({} * {})", a.sql, b.sql),
+                    _ => format!(
+                        "(CASE WHEN {b} = 0 THEN NULL ELSE trim_scale(div({a} * 10000000000, {b}) * 0.0000000001) END)",
+                        a = a.sql,
+                        b = b.sql
+                    ),
+                };
+                Val {
+                    sql,
+                    nullable: a.nullable || b.nullable || matches!(e, Expr::Div { .. }),
+                    ty: Ty::Number,
+                }
+            }
+            Expr::Neg { arg } => {
+                let a = self.number(arg, t, alias)?;
+                Val {
+                    sql: format!("(- {})", a.sql),
+                    ..a
+                }
+            }
+            Expr::Round { arg, digits } => {
+                if *digits > 10 {
+                    bail!("round to 0 … 10 places");
+                }
+                let a = self.number(arg, t, alias)?;
+                Val {
+                    sql: format!("round({}, {digits})", a.sql),
+                    ..a
+                }
+            }
+            Expr::Concat { args } => {
+                let mut parts = Vec::new();
+                for arg in args {
+                    let a = self.val(arg, t, alias)?;
+                    if a.ty != Ty::Text {
+                        bail!("concat needs text");
+                    }
+                    parts.push(format!("coalesce({}, '')", a.sql));
+                }
+                if parts.is_empty() {
+                    parts.push("''".into());
+                }
+                // `||` of texts, which a generated column may use (`concat` may not).
+                Val {
+                    sql: format!("NULLIF({}, '')", parts.join(" || ")),
+                    nullable: true,
+                    ty: Ty::Text,
+                }
+            }
+            Expr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let (a, b) = (self.val(then, t, alias)?, self.val(otherwise, t, alias)?);
+                if a.ty != b.ty || matches!(a.ty, Ty::Multi | Ty::Location | Ty::Span) {
+                    bail!("if: both branches of one type");
+                }
+                let test = self.pred(cond, t, alias, false, false)?;
+                Val {
+                    sql: format!("(CASE WHEN {test} THEN {} ELSE {} END)", a.sql, b.sql),
+                    nullable: a.nullable || b.nullable,
+                    ty: a.ty,
+                }
+            }
+            Expr::Coalesce { args } => {
+                let mut parts: Vec<Val> = Vec::new();
+                for arg in args {
+                    let a = self.val(arg, t, alias)?;
+                    if parts.first().is_some_and(|p| p.ty != a.ty)
+                        || matches!(a.ty, Ty::Multi | Ty::Location | Ty::Span)
+                    {
+                        bail!("coalesce: arguments of one type");
+                    }
+                    parts.push(a);
+                }
+                let first = parts
+                    .first()
+                    .ok_or_else(|| mistake!("coalesce needs arguments"))?;
+                Val {
+                    sql: format!(
+                        "coalesce({})",
+                        parts
+                            .iter()
+                            .map(|p| p.sql.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    nullable: parts.iter().all(|p| p.nullable),
+                    ty: first.ty,
+                }
+            }
             Expr::StartOf { arg } | Expr::EndOf { arg } => {
                 let a = self.val(arg, t, alias)?;
                 if a.ty != Ty::Span {
@@ -363,6 +466,14 @@ impl<'a> Compiler<'_, 'a> {
             }
             other => bail!("{other:?} is not a value"),
         })
+    }
+
+    fn number(&mut self, arg: &Expr, t: &'a Table, alias: &str) -> Result<Val> {
+        let a = self.val(arg, t, alias)?;
+        if a.ty != Ty::Number {
+            bail!("arithmetic on {:?}", a.ty);
+        }
+        Ok(a)
     }
 
     fn date_arg(&mut self, arg: &Expr, t: &'a Table, alias: &str) -> Result<Val> {
@@ -654,8 +765,27 @@ impl<'a> Compiler<'_, 'a> {
 /// that a stored condition names cannot be renamed, retyped or removed
 /// without the condition (ADR 3 §8).
 pub fn names_field(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field: i64) -> bool {
-    fn value(expr: &Expr, table: &Table, field: i64) -> bool {
+    fn value(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field: i64) -> bool {
         match expr {
+            Expr::Add { left, right }
+            | Expr::Sub { left, right }
+            | Expr::Mul { left, right }
+            | Expr::Div { left, right } => {
+                value(left, table, catalog, field) || value(right, table, catalog, field)
+            }
+            Expr::Neg { arg } | Expr::Round { arg, .. } => value(arg, table, catalog, field),
+            Expr::Concat { args } | Expr::Coalesce { args } => {
+                args.iter().any(|a| value(a, table, catalog, field))
+            }
+            Expr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                names_field(cond, table, catalog, field)
+                    || value(then, table, catalog, field)
+                    || value(otherwise, table, catalog, field)
+            }
             Expr::Field { name } => table
                 .fields
                 .iter()
@@ -664,7 +794,7 @@ pub fn names_field(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field
             | Expr::DateStart { arg, .. }
             | Expr::DateOf { arg }
             | Expr::StartOf { arg }
-            | Expr::EndOf { arg } => value(arg, table, field),
+            | Expr::EndOf { arg } => value(arg, table, catalog, field),
             _ => false,
         }
     }
@@ -689,12 +819,12 @@ pub fn names_field(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field
         | Expr::Contains { left, right, .. }
         | Expr::StartsWith { left, right, .. }
         | Expr::EndsWith { left, right, .. } => {
-            value(left, table, field) || value(right, table, field)
+            value(left, table, catalog, field) || value(right, table, catalog, field)
         }
         Expr::In { value: tested, .. }
         | Expr::HasAny { value: tested, .. }
-        | Expr::HasAll { value: tested, .. } => value(tested, table, field),
-        Expr::IsEmpty { arg } => value(arg, table, field),
+        | Expr::HasAll { value: tested, .. } => value(tested, table, catalog, field),
+        Expr::IsEmpty { arg } => value(arg, table, catalog, field),
         Expr::Linked { via: name, cond } => match via(table, name) {
             Some((id, target)) => {
                 id == field

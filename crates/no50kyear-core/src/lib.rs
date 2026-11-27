@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod config;
+pub mod decimal;
 pub mod document;
 pub mod error;
 pub mod expr;

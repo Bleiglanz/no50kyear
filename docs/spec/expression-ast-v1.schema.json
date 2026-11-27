@@ -636,6 +636,197 @@
      ],
      "additionalProperties": false,
      "description": "The end of an appointment field, as a datetime; the end itself is not part of the appointment (added with plan 5.2)."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "add"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Sum of two numbers; empty if either is (plan 5.3)."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "sub"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Difference of two numbers; empty if either is."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "mul"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Product of two numbers; empty if either is."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "div"
+      },
+      "left": {
+       "$ref": "#/$defs/value"
+      },
+      "right": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "left",
+      "right"
+     ],
+     "additionalProperties": false,
+     "description": "Quotient, cut after ten decimal places toward zero; empty if either is empty or the divisor is zero."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "neg"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "arg"
+     ],
+     "additionalProperties": false,
+     "description": "The number with the other sign."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "round"
+      },
+      "arg": {
+       "$ref": "#/$defs/value"
+      },
+      "digits": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 10
+      }
+     },
+     "required": [
+      "op",
+      "arg",
+      "digits"
+     ],
+     "additionalProperties": false,
+     "description": "Rounded to digits places, half away from zero."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "concat"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/value"
+       },
+       "minItems": 1
+      }
+     },
+     "required": [
+      "op",
+      "args"
+     ],
+     "additionalProperties": false,
+     "description": "Texts one after the other; empty parts skipped; all empty is empty."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "if"
+      },
+      "cond": {
+       "$ref": "#/$defs/cond"
+      },
+      "then": {
+       "$ref": "#/$defs/value"
+      },
+      "else": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "required": [
+      "op",
+      "cond",
+      "then",
+      "else"
+     ],
+     "additionalProperties": false,
+     "description": "then where cond holds, else where not; both of one type."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "op": {
+       "const": "coalesce"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/value"
+       },
+       "minItems": 1
+      }
+     },
+     "required": [
+      "op",
+      "args"
+     ],
+     "additionalProperties": false,
+     "description": "The first argument with a value; all of one type."
     }
    ]
   },

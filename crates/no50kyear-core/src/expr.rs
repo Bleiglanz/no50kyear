@@ -226,6 +226,48 @@ pub enum Expr {
     Const {
         value: bool,
     },
+    // Formulas (plan 5.3, ADR 3 "Not in v1, designed to fit"): value nodes.
+    // An empty operand gives an empty result.
+    Add {
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Sub {
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Mul {
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    /// Cut after `decimal::DIV_PLACES` places toward zero; by zero: empty.
+    Div {
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Neg {
+        arg: Box<Expr>,
+    },
+    /// Half away from zero, to 0 … 10 places.
+    Round {
+        arg: Box<Expr>,
+        digits: u8,
+    },
+    /// Texts one after the other; empty parts are skipped, all empty is empty.
+    Concat {
+        args: Vec<Expr>,
+    },
+    /// `then` where the condition holds, `else` where it does not; both of one type.
+    If {
+        cond: Box<Expr>,
+        then: Box<Expr>,
+        #[serde(rename = "else")]
+        otherwise: Box<Expr>,
+    },
+    /// The first argument that has a value; all of one type.
+    Coalesce {
+        args: Vec<Expr>,
+    },
 }
 
 impl Ty {
@@ -531,6 +573,88 @@ impl Eval<'_> {
                     .map(|t| t.with_timezone(&tz).date_naive().to_string());
                 (Ty::Date, d.map_or(Value::Null, Value::String))
             }
+            Expr::Add { left, right }
+            | Expr::Sub { left, right }
+            | Expr::Mul { left, right }
+            | Expr::Div { left, right } => {
+                let a = self.number(left, rec, table)?;
+                let b = self.number(right, rec, table)?;
+                let f = match e {
+                    Expr::Add { .. } => crate::decimal::add,
+                    Expr::Sub { .. } => crate::decimal::sub,
+                    Expr::Mul { .. } => crate::decimal::mul,
+                    _ => crate::decimal::div,
+                };
+                let v = a.zip(b).and_then(|(a, b)| f(&a, &b));
+                (Ty::Number, v.map_or(Value::Null, Value::String))
+            }
+            Expr::Neg { arg } => {
+                let v = self
+                    .number(arg, rec, table)?
+                    .and_then(|a| crate::decimal::neg(&a));
+                (Ty::Number, v.map_or(Value::Null, Value::String))
+            }
+            Expr::Round { arg, digits } => {
+                if *digits > 10 {
+                    bail!("round to 0 … 10 places");
+                }
+                let v = self
+                    .number(arg, rec, table)?
+                    .and_then(|a| crate::decimal::round(&a, usize::from(*digits)));
+                (Ty::Number, v.map_or(Value::Null, Value::String))
+            }
+            Expr::Concat { args } => {
+                let mut out = String::new();
+                for a in args {
+                    let (ty, v) = self.value(a, rec, table)?;
+                    if ty != Ty::Text {
+                        bail!("concat needs text");
+                    }
+                    if let Some(s) = v.as_str() {
+                        out.push_str(s);
+                    }
+                }
+                (
+                    Ty::Text,
+                    if out.is_empty() {
+                        Value::Null
+                    } else {
+                        Value::String(out)
+                    },
+                )
+            }
+            Expr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let (a, b) = (
+                    self.value(then, rec, table)?,
+                    self.value(otherwise, rec, table)?,
+                );
+                if a.0 != b.0 || matches!(a.0, Ty::Multi | Ty::Location | Ty::Span) {
+                    bail!("if: both branches of one type");
+                }
+                if self.eval(cond, rec, table)? { a } else { b }
+            }
+            Expr::Coalesce { args } => {
+                let mut found: Option<Typed> = None;
+                let mut ty: Option<Ty> = None;
+                for a in args {
+                    let (t, v) = self.value(a, rec, table)?;
+                    if ty.is_some_and(|known| known != t)
+                        || matches!(t, Ty::Multi | Ty::Location | Ty::Span)
+                    {
+                        bail!("coalesce: arguments of one type");
+                    }
+                    ty = Some(t);
+                    if found.is_none() && !v.is_null() {
+                        found = Some((t, v));
+                    }
+                }
+                let ty = ty.ok_or_else(|| mistake!("coalesce needs arguments"))?;
+                found.unwrap_or((ty, Value::Null))
+            }
             Expr::StartOf { arg } | Expr::EndOf { arg } => {
                 let (ty, v) = self.value(arg, rec, table)?;
                 if ty != Ty::Span {
@@ -550,6 +674,14 @@ impl Eval<'_> {
             }
             other => bail!("{other:?} is not a value"),
         })
+    }
+
+    fn number(&self, arg: &Expr, rec: &Record, table: &str) -> Result<Option<String>> {
+        let (ty, v) = self.value(arg, rec, table)?;
+        if ty != Ty::Number {
+            bail!("arithmetic on {ty:?}");
+        }
+        Ok(v.as_str().map(str::to_string))
     }
 
     fn date(&self, arg: &Expr, rec: &Record, table: &str) -> Result<Option<String>> {
