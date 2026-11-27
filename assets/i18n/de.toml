@@ -407,6 +407,7 @@ has_links = "Diese Tabelle hat Verknüpfungsfelder, oder andere Tabellen verweis
 display_field_not_valid = "Dieses Feld kann nicht für einen Datensatz stehen."
 
 [error.view]
+format_not_valid = "Eine Regel zum Hervorheben ist unvollständig oder passt nicht zu ihrem Feld."
 sort_not_for_rollup = "Eine Ansicht kann nicht nach einem aus verknüpften Datensätzen zusammengefassten Feld geordnet oder gruppiert werden."
 one_kind = "Eine Ansicht ist eines davon: Board, Kalender, Galerie, Diagramm oder Pivot-Tabelle."
 gallery_cover_not_valid = "Das Bild einer Karte kommt aus einem Datei- oder Unterschriftsfeld."
@@ -1188,3 +1189,12 @@ min = "Kleinster Wert"
 max = "Größter Wert"
 first = "Der erste"
 concat = "Alle, aneinandergereiht"
+
+[highlight]
+settings = "Hervorheben"
+rule = "Regel {n}: Feld"
+test = "Prüfung"
+value = "Wert"
+color = "Farbe"
+cell = "Nur dieses Feld"
+hint = "Ein Datensatz, dessen Feld die Prüfung besteht, bekommt die Farbe, in der ganzen Zeile oder nur in diesem Feld. Die erste zutreffende Regel zählt."

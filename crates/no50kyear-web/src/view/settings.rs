@@ -267,6 +267,50 @@ pub(super) fn panel(
                     p.nx-note { (i18n::t(l, "calendar.hint")) }
                 }
 
+                // Conditional formatting (plan 5.3): up to five rules of one test each.
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "highlight.settings")) }
+                    @if let Some(problem) = problems.field("formats") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    @let testable: Vec<&Field> = grid.records.readable().into_iter().filter(|f| f.physical_column.is_some()).collect();
+                    @for at in 0..no50kyear_core::catalog::HIGHLIGHTS_MAX {
+                        @let saved = grid.def.formats.get(at);
+                        @let simple = saved.and_then(|h| grid.records.simple_filter(&h.when));
+                        @let chosen_field = value(&format!("h.{at}.f"), simple.as_ref().map_or("", |f| f.field.internal_name.as_str()));
+                        @let saved_test = simple.as_ref().and_then(|f| TESTS.iter().find(|(t, _)| *t == f.test)).map_or("eq", |(_, n)| *n);
+                        @let chosen_test = value(&format!("h.{at}.t"), saved_test);
+                        @let saved_value = simple.as_ref().map(|f| grid.text(f.field, &f.value)).unwrap_or_default();
+                        @let chosen_value = value(&format!("h.{at}.v"), &saved_value);
+                        @let chosen_color = value(&format!("h.{at}.c"), saved.map_or("yellow", |h| h.color.as_str()));
+                        div.nx-view-key.nx-highlight {
+                            select name={ "h." (at) ".f" } aria-label=(i18n::t_with(l, "highlight.rule", &[("n", (at + 1).to_string())])) {
+                                option value="" { "—" }
+                                @for field in &testable {
+                                    option value=(field.internal_name) selected[field.internal_name == chosen_field] { (field.name) }
+                                }
+                            }
+                            select name={ "h." (at) ".t" } aria-label=(i18n::t(l, "highlight.test")) {
+                                @for (test, name) in TESTS {
+                                    option value=(name) selected[*name == chosen_test] { (test_label(l, test)) }
+                                }
+                            }
+                            input type="text" name={ "h." (at) ".v" } value=(chosen_value) aria-label=(i18n::t(l, "highlight.value"));
+                            select name={ "h." (at) ".c" } aria-label=(i18n::t(l, "highlight.color")) {
+                                @for color in no50kyear_core::catalog::COLORS {
+                                    option value=(color) selected[color == chosen_color] { (crate::workspace::color_label(l, color)) }
+                                }
+                            }
+                            label.nx-check {
+                                input type="checkbox" name={ "h." (at) ".cell" } value="1"
+                                  checked[ticked(&format!("h.{at}.cell"), saved.is_some_and(|h| h.field.is_some()))];
+                                span { (i18n::t(l, "highlight.cell")) }
+                            }
+                        }
+                    }
+                    p.nx-note { (i18n::t(l, "highlight.hint")) }
+                }
+
                 // A gallery, a chart, a pivot (plan 5.2).
                 @let readable = grid.records.readable();
                 @let measures: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "chart.count")))
@@ -616,10 +660,34 @@ pub async fn save_view(
         let rev: i64 = typed(&sent, "rev")
             .and_then(|r| r.parse().ok())
             .ok_or_else(bad_request)?;
+        let mut def = definition(&grid, &sent)?;
+        // The rules of conditional formatting: one test of one field each,
+        // read like the quick filter reads it.
+        for at in 0..no50kyear_core::catalog::HIGHLIGHTS_MAX {
+            let part = |name: &str| typed(&sent, &format!("h.{at}.{name}")).unwrap_or("");
+            let Some(when) = super::leaf(&grid, &mut tx, part("f"), part("t"), part("v"))
+                .await
+                .map_err(|_| {
+                    Error::not_valid(vec![no50kyear_core::FieldError::new(
+                        "formats",
+                        "view.format_not_valid",
+                    )])
+                })?
+            else {
+                continue;
+            };
+            def.formats.push(no50kyear_core::catalog::Highlight {
+                when,
+                color: part("c").to_string(),
+                field: typed(&sent, &format!("h.{at}.cell"))
+                    .is_some()
+                    .then(|| part("f").to_string()),
+            });
+        }
         let input = ViewInput {
             name: typed(&sent, "name").unwrap_or("").to_string(),
             internal_name: typed(&sent, "internal_name").unwrap_or("").to_string(),
-            def: definition(&grid, &sent)?,
+            def,
         };
         let name = grid
             .records

@@ -198,6 +198,17 @@ impl Records<'_> {
                 problems.push(FieldError::new("pivot_measure", "view.measure_not_valid"));
             }
         }
+        // Conditional formatting (plan 5.3): a condition on the table, a
+        // colour, and a field of the view or none.
+        if def.formats.len() > no50kyear_core::catalog::HIGHLIGHTS_MAX
+            || def.formats.iter().any(|h| {
+                !no50kyear_core::catalog::COLORS.contains(&h.color.as_str())
+                    || h.field.as_deref().is_some_and(|name| known(name).is_none())
+                    || self.condition(&h.when).is_err()
+            })
+        {
+            problems.push(FieldError::new("formats", "view.format_not_valid"));
+        }
         if def.freeze.is_some_and(|n| n > VIEW_FREEZE_MAX) {
             problems.push(FieldError::new("freeze", "view.freeze_not_valid"));
         }

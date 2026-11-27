@@ -670,6 +670,10 @@ pub struct ViewDef {
     /// Shown as a pivot table (plan 5.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<Pivot>,
+    /// Rows or cells coloured where a condition holds (plan 5.3), the
+    /// first rule that holds first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formats: Vec<Highlight>,
 }
 
 /// A view as a calendar: every record on the days from its start to its
@@ -686,6 +690,22 @@ pub struct Calendar {
     /// entries have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+}
+
+/// Most highlight rules a view has.
+pub const HIGHLIGHTS_MAX: usize = 5;
+
+/// A rule of conditional formatting (plan 5.3): where `when` holds for a
+/// record, its row — or only the cell of `field` — has the colour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Highlight {
+    /// A condition of the AST on the view's table.
+    pub when: Value,
+    /// One of `COLORS`.
+    pub color: String,
+    /// Internal name of the field whose cell is coloured; none: the row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
 }
 
 /// A view as cards in rows (plan 5.2): the columns of the view on each
@@ -807,6 +827,7 @@ impl Document for ViewDef {
         "gallery",
         "chart",
         "pivot",
+        "formats",
     ];
 }
 

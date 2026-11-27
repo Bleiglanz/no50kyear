@@ -350,6 +350,9 @@ struct Grid<'a> {
     /// hold (`name_links`), and their names in the form `Reading` takes.
     files: Vec<no50kyear_records::files::FileShown>,
     file_names: Vec<(i64, String)>,
+    /// The colours of conditional formatting of the records about to be
+    /// shown (`name_links`): record id → (field or none for the row, colour).
+    colors: HashMap<i64, Vec<(Option<String>, String)>>,
 }
 
 impl<'a> Grid<'a> {
@@ -410,6 +413,7 @@ impl<'a> Grid<'a> {
             lists: HashMap::new(),
             files: Vec::new(),
             file_names: Vec::new(),
+            colors: HashMap::new(),
         })
     }
 
@@ -454,6 +458,22 @@ impl<'a> Grid<'a> {
         records: &[&Record],
     ) -> Result<(), Error> {
         let (l, zone) = (self.l(), zone(self.inside()));
+        // Conditional formatting: which rule holds for which of them.
+        if !self.def.formats.is_empty() {
+            let ids: Vec<i64> = records.iter().map(|r| r.id).collect();
+            let found = self
+                .records
+                .highlighted(tx, &self.def.formats, &ids)
+                .await?;
+            for (rule, holds) in self.def.formats.iter().zip(found) {
+                for id in holds {
+                    self.colors
+                        .entry(id)
+                        .or_default()
+                        .push((rule.field.clone(), rule.color.clone()));
+                }
+            }
+        }
         // The documents of the file fields, which are named like links are.
         let mut documents: Vec<i64> = self
             .records
@@ -976,7 +996,9 @@ fn row(grid: &Grid, record: &Record, marks: &Marks) -> Markup {
     let l = grid.l();
     let zone = zone(inside);
     html! {
-        tr #{ "r" (record.id) } data-id=(record.id) data-rev=(record.rev) {
+        @let colors = grid.colors.get(&record.id);
+        @let row_color = colors.and_then(|c| c.iter().find(|(f, _)| f.is_none())).map(|(_, c)| c.as_str());
+        tr #{ "r" (record.id) } data-id=(record.id) data-rev=(record.rev) data-color=[row_color] {
             td.nx-row-tools {
                 @let open = format!("{}/r/{}", grid.address(), record.id);
                 a.nx-row-open href=(open) hx-get=(open) hx-target="#nx-panel" hx-push-url="true"
@@ -1013,7 +1035,8 @@ fn row(grid: &Grid, record: &Record, marks: &Marks) -> Markup {
                     _ => None,
                 };
                 // A file is put into a record in its form, not in a cell.
-                td data-f=(field.internal_name) data-kind=(kind(field.ty))
+                @let cell_color = colors.and_then(|c| c.iter().find(|(f, _)| f.as_deref() == Some(field.internal_name.as_str()))).map(|(_, c)| c.as_str());
+                td data-f=(field.internal_name) data-kind=(kind(field.ty)) data-color=[cell_color]
                   data-ro[!grid.may_edit(field) || (field.ty.holds_documents() || matches!(field.ty, FieldType::RichText | FieldType::Location))] data-raw=[raw]
                   class=[mark.map(|m| m.0)] title=[mark.map(|m| m.2.as_str())] { (shown) }
             }

@@ -407,6 +407,7 @@ has_links = "This table has link fields, or other tables link to it. Delete thos
 display_field_not_valid = "This field cannot stand for a record."
 
 [error.view]
+format_not_valid = "A highlight rule is not complete or does not fit its field."
 sort_not_for_rollup = "A view cannot be ordered or grouped by a field summed up from linked records."
 one_kind = "A view is one of these: a board, a calendar, a gallery, a chart or a pivot table."
 gallery_cover_not_valid = "The picture of a card comes from a file or signature field."
@@ -1188,3 +1189,12 @@ min = "Smallest"
 max = "Largest"
 first = "The first"
 concat = "All, joined"
+
+[highlight]
+settings = "Highlight"
+rule = "Rule {n}: field"
+test = "Test"
+value = "Value"
+color = "Colour"
+cell = "Only this field"
+hint = "A record whose field passes the test gets the colour, on its whole row or only in that field. The first rule that holds counts."

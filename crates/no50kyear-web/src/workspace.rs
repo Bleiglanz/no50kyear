@@ -171,7 +171,7 @@ impl Inside {
     }
 }
 
-fn color_label(l: Locale, color: &str) -> String {
+pub(crate) fn color_label(l: Locale, color: &str) -> String {
     match color {
         "gray" => i18n::t(l, "color.gray"),
         "red" => i18n::t(l, "color.red"),

@@ -1028,6 +1028,36 @@ impl<'a> Records<'a> {
             .collect()
     }
 
+    /// Which of these records each rule of conditional formatting holds
+    /// for, as the caller reads them (plan 5.3): for each rule, the ids.
+    /// A rule that is not a valid condition holds for none.
+    pub async fn highlighted(
+        &self,
+        conn: &mut PgConnection,
+        rules: &[no50kyear_core::catalog::Highlight],
+        ids: &[i64],
+    ) -> Result<Vec<Vec<i64>>, Error> {
+        let mut all = Vec::with_capacity(rules.len());
+        for rule in rules {
+            let Ok(condition) = self.condition(&rule.when) else {
+                all.push(Vec::new());
+                continue;
+            };
+            if ids.is_empty() {
+                all.push(Vec::new());
+                continue;
+            }
+            let (sql, bound) =
+                no50kyear_query::select_ids_where(self.target(), Some(&condition), ids);
+            let found: Vec<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), bound)
+                .fetch_all(&mut *conn)
+                .await
+                .map_err(internal)?;
+            all.push(found);
+        }
+        Ok(all)
+    }
+
     /// Checks named values against the table: the field exists, may be
     /// written by the caller, and the value fits its type.
     fn checked(&self, input: &[(String, Value)]) -> Result<Vec<(&'a Field, Value)>, Error> {

@@ -302,3 +302,87 @@ async fn a_view_is_a_gallery_a_chart_or_a_pivot_table() {
         hidden.body
     );
 }
+
+#[tokio::test]
+async fn rows_and_cells_are_coloured_where_a_rule_holds() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let settings =
+        "name=All&internal_name=all&rev=1&c.name.on=1&c.kind.on=1&c.stock.on=1&no_filter=1";
+    // A rule whose value does not fit its field is refused.
+    let refused = olga
+        .put(
+            &site,
+            &format!("{TABLE}/v/all"),
+            &format!("{settings}&h.0.f=stock&h.0.t=lt&h.0.v=many&h.0.c=red"),
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    assert!(
+        refused.body.contains("A highlight rule is not complete"),
+        "{}",
+        refused.body
+    );
+    // Little stock: the row red; nuts: the kind blue.
+    let saved = olga
+        .put(
+            &site,
+            &format!("{TABLE}/v/all"),
+            &format!("{settings}&h.0.f=stock&h.0.t=lt&h.0.v=5&h.0.c=red&h.1.f=kind&h.1.t=eq&h.1.v=Nuts&h.1.c=blue&h.1.cell=1"),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let mut page = Browser::of(&site, "olga").await;
+    let grid = page.get(&site, &format!("{TABLE}/v/all")).await;
+    let row = |name: &str| -> String {
+        let at = grid.body.find(&format!(">{name}</td>")).expect(name);
+        let start = grid.body[..at].rfind("<tr ").unwrap();
+        let end = at + grid.body[at..].find("</tr>").unwrap();
+        grid.body[start..end].to_string()
+    };
+    for (name, red) in [
+        ("Bolt", false),
+        ("Washer", true),
+        ("Hex", true),
+        ("Cap", false),
+        ("Loose", true),
+    ] {
+        assert_eq!(
+            row(name).starts_with("<tr")
+                && row(name)[..row(name).find('>').unwrap()].contains("data-color=\"red\""),
+            red,
+            "{name}: {}",
+            row(name)
+        );
+    }
+    assert!(
+        row("Hex").contains("data-f=\"kind\" data-kind=\"other\" data-color=\"blue\""),
+        "{}",
+        row("Hex")
+    );
+    assert!(
+        !row("Bolt").contains("data-color=\"blue\""),
+        "{}",
+        row("Bolt")
+    );
+    // The settings show the rules as they were saved.
+    let form = page.get(&site, &format!("{TABLE}/v/all?settings=1")).await;
+    assert!(
+        form.body.contains("name=\"h.1.v\" value=\"Nuts\""),
+        "{}",
+        form.body
+    );
+    // A reader sees the same colours.
+    let mut bob = Browser::of(&site, "bob").await;
+    let theirs = bob.get(&site, &format!("{TABLE}/v/all")).await;
+    assert!(
+        theirs.body.contains("data-color=\"red\""),
+        "{}",
+        theirs.body
+    );
+}
