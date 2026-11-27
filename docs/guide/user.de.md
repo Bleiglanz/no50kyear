@@ -127,6 +127,42 @@ Das „+“ eines Tages öffnet einen neuen Datensatz mit diesem Tag als
 Beginn. Ein Monat oder eine Woche zeigt bis zu 500 Datensätze; filtern
 Sie, um die anderen zu sehen.
 
+Seit 0.4 kann der Beginn ein **Termin**-Feld sein, das Beginn und Ende in
+einem ist: Der Eintrag steht an jedem Tag des Termins (einer, der um
+Mitternacht endet, nicht am nächsten Tag). Der letzte Tag eines Eintrags
+mit Ende hat am rechten Rand einen Griff: Ziehen Sie ihn auf einen anderen
+Tag, endet der Eintrag dort, zur selben Uhrzeit — ein Ende vor dem Beginn
+wird abgelehnt.
+
+## Galerien, Diagramme und Pivot-Tabellen
+
+Seit 0.4 kann eine Ansicht auch eines davon sein; ein Administrator legt
+es in den Einstellungen der Ansicht fest. Jede liest die Datensätze, die
+der Filter der Ansicht übrig lässt, so wie Sie sie lesen dürfen, wie das
+Raster der Ansicht.
+
+- Eine **Galerie** zeigt für jeden Datensatz eine Karte: oben das erste
+  Bild eines Datei- oder Unterschriftsfeldes („Bild aus“), die erste
+  Spalte der Ansicht als Titel und die anderen Spalten darunter. Eine
+  Karte öffnet den Datensatz. Eine Galerie zeigt die ersten 200
+  Datensätze.
+- Ein **Diagramm** hat für jeden Wert eines Feldes („Ein Zeichen für jeden
+  Wert von“) einen Balken, einen Punkt einer Linie oder ein Tortenstück,
+  so groß wie die Anzahl seiner Datensätze oder die Summe, der
+  Durchschnitt, der kleinste oder größte Wert eines Zahlenfeldes
+  („Größe“). Mit der Maus über einem Zeichen erscheint sein Wert; „Als
+  Tabelle“ darunter hat dieselben Zahlen mit der Summe. Balken und Linie
+  zeichnen die ersten 50 Gruppen, eine Torte die ersten 12 und nur, was
+  größer als null ist.
+- Eine **Pivot-Tabelle** hat die Werte eines Feldes untereinander und
+  eines anderen nebeneinander, und in jeder Zelle die Anzahl der
+  Datensätze mit beiden, oder die Summe, den Durchschnitt, den kleinsten
+  oder größten Wert eines Zahlenfeldes — mit der Summe jeder Zeile, jeder
+  Spalte und aller. Die Summen werden aus den Datensätzen selbst
+  berechnet: Der Durchschnitt einer Zeile ist der ihrer Datensätze, nicht
+  der ihrer Zellen. Datensätze ohne Wert eines Feldes stehen in einer
+  Zeile oder Spalte „(ohne)“. Bis zu 40 Spalten werden gezeigt.
+
 ## Während andere arbeiten
 
 Eine Seite, die eine Tabelle zeigt, folgt dem, was andere ändern (seit

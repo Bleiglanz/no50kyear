@@ -110,6 +110,36 @@ start and end move by as many days, a date-time keeping its time of day
 that day as its start. A month or a week shows up to 500 records; filter
 to see the others.
 
+Since 0.4 the start can be an **appointment** field, which is start and
+end in one: the entry is on every day of the appointment (one that ends at
+midnight is not on the next day). The last day of an entry that has an
+end has a handle at its right edge: drag it to another day and the entry
+ends there, at the same time of day — an end before the start is refused.
+
+## Galleries, charts and pivot tables
+
+Since 0.4 a view can also be one of these; an administrator sets it in
+the view's settings. Each reads the records the view's filter leaves, as
+you may read them, like the grid of the view.
+
+- A **gallery** shows a card for each record: the first picture of a
+  file or signature field on top (“Picture from”), the first column of
+  the view as the title and the other columns below. A card opens the
+  record. A gallery shows the first 200 records.
+- A **chart** has a bar, a point of a line or a slice of a pie for each
+  value of a field (“One mark for each value of”), as big as the number of
+  its records or the sum, average, smallest or largest value of a number
+  field (“Size”). Hovering over a mark shows its value; “As a table”
+  below has the same numbers with the total. A bar or line chart draws
+  the first 50 groups, a pie the first 12 and only what is more than zero.
+- A **pivot table** has the values of one field down and of another
+  across, and in each cell the number of records with both, or the sum,
+  average, smallest or largest value of a number field — with the total
+  of each row, of each column and of all. The totals are worked out from
+  the records themselves: the average of a row is the average of its
+  records, not of its cells. Records without a value of a field are in a
+  row or column “(none)”. Up to 40 columns are shown.
+
 ## While others work
 
 A page that shows a table follows what others change (since 0.2). A row

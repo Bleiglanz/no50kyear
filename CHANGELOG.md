@@ -22,6 +22,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   multiple choice from another table (the records a view of it shows,
   matched to the record). The history of a record names linked records
   by their labels. Database migration 16.
+- **New kinds of view:** a gallery (cards with a picture), a chart (bars,
+  a line or a pie, with the numbers as a table) and a pivot table (two
+  fields, with the totals of rows, columns and all). A calendar can be
+  made of appointments, and an entry's end dragged to another day.
+  Database migration 17.
 - **Metrics for Prometheus** on an address of their own
   (`NO50KYEAR_METRICS_LISTEN`): requests by route with their duration,
   database pools, jobs, live-update streams.

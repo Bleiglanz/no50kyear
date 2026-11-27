@@ -28,8 +28,8 @@ Views,"Table view: filter, sort, group, columns, footer aggregates; saved views"
 Views,"Full grid: keyboard, range selection, copy as TSV, paste as one batch, fill down, undo of the last batch, frozen columns",MVP,done,1.8 / 3.6,"Paste does not add records; undo once, of this page's last batch; no resizing or reordering of columns by dragging (PROGRESS Q118)",docs/guide/user.en.md#changing-records
 Views,"Conditional formatting, view-local logic columns",V1,not started,,,
 Views,"Kanban: a view as a board, columns from a choice, a person or a link, cards dragged between and within columns",MVP,done,3.2,"The order of cards is kept per view; up to 100 cards a column (PROGRESS Q114)",docs/guide/user.en.md#boards
-Views,"Calendar: a view on a date or date-time field, a month or a week, entries dragged to another day, coloured by a choice",MVP,done,3.3,"No appointment type yet (5.1); up to 500 records a month (PROGRESS Q115)",docs/guide/user.en.md#calendars
-Views,"Gallery, chart, pivot",V1,not started,,,
+Views,"Calendar: a view on a date or date-time field, a month or a week, entries dragged to another day, coloured by a choice",MVP,done,3.3 / 5.2,"On appointment fields too, and the end dragged to another day, since 5.2; up to 500 records a month (PROGRESS Q115, Q123)",docs/guide/user.en.md#calendars
+Views,"Gallery, chart, pivot",V1,done,5.2,"Gallery with a cover from a file field; bar, line and pie charts drawn as SVG on the server (tooltips by <title>, no zoom, no chart library); pivot of two fields with row, column and grand totals counted by the database; no expand / collapse, no click from a mark to its records (PROGRESS Q123)",docs/guide/user.en.md#galleries-charts-and-pivot-tables
 Views,"Gantt, map",V2,not started,,,
 Views,View sharing by link,V2,not started,,Read-only public view links are planned for step 5,
 Views,"Live updates: a changed row is fetched again by open pages, new records are announced, an open record form says when it is out of date (SSE)",MVP,done,3.1,"One stream per tab and table; events carry ids only, the row is fetched as the visitor (PROGRESS Q113)",docs/guide/user.en.md#while-others-work
