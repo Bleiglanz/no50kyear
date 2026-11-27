@@ -282,6 +282,87 @@ pub struct FieldSettings {
     /// its generated column is made of, from the record's own fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<Value>,
+    /// A rollup (plan 5.3): its value is worked out from the records of a
+    /// list of links of its table, as the reader sees them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollup: Option<Rollup>,
+}
+
+text_enum!(
+    /// What a rollup makes of the linked records.
+    RollupAggregate {
+        Count => "count", Sum => "sum", Avg => "avg", Min => "min", Max => "max", First => "first",
+        Concat => "concat",
+    }
+);
+
+impl Serialize for RollupAggregate {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RollupAggregate {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<RollupAggregate, D::Error> {
+        let text = String::deserialize(d)?;
+        RollupAggregate::parse(&text).ok_or_else(|| serde::de::Error::custom("no such rollup"))
+    }
+}
+
+impl RollupAggregate {
+    /// The type of the result for a field of type `of` (none for a count),
+    /// or None where the aggregate does not fit.
+    pub fn result(self, of: Option<FieldType>) -> Option<FieldType> {
+        match (self, of) {
+            (RollupAggregate::Count, _) => Some(FieldType::Number),
+            (RollupAggregate::Sum | RollupAggregate::Avg, Some(FieldType::Number)) => {
+                Some(FieldType::Number)
+            }
+            (
+                RollupAggregate::Min | RollupAggregate::Max | RollupAggregate::First,
+                Some(
+                    ty @ (FieldType::Number
+                    | FieldType::Date
+                    | FieldType::Datetime
+                    | FieldType::Text),
+                ),
+            ) => Some(ty),
+            (RollupAggregate::Concat, Some(FieldType::Text)) => Some(FieldType::Text),
+            _ => None,
+        }
+    }
+}
+
+/// The settings of a rollup, by internal names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rollup {
+    /// A list of links of the field's table.
+    pub via: String,
+    /// The field of the linked records it is made of; none for a count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    pub aggregate: RollupAggregate,
+}
+
+/// A rollup with the physical names a statement needs: from the catalog,
+/// never from a request.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RollupPlan {
+    /// The table of the linked records.
+    pub table: String,
+    /// How a linked record is found from the record (`id`).
+    pub link: RollupLink,
+    /// The column it is made of; none for a count.
+    pub column: Option<String>,
+    pub aggregate: RollupAggregate,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RollupLink {
+    /// The linked records hold the record's id in this column.
+    Column(String),
+    /// A junction: (its table, the column with the record's id, the column with theirs).
+    Junction(String, &'static str, &'static str),
 }
 
 /// The records a choice from a table offers (plan 5.1): those of a table,
@@ -321,7 +402,7 @@ pub struct NoOverlap {
 impl Document for FieldSettings {
     const KIND: &'static str = "field settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &["no_overlap", "source", "formula"];
+    const KEYS: &'static [&'static str] = &["no_overlap", "source", "formula", "rollup"];
 }
 
 /// A stored condition, `{"v": 1, "expr": …}`. The expression stays JSON until
@@ -1236,6 +1317,49 @@ impl WorkspaceCatalog {
 
     pub fn relation(&self, id: i64) -> Option<&Relation> {
         self.relations.get(&id)
+    }
+
+    /// The rollup of a field with its physical names; None for a field that
+    /// is no rollup, or whose list or field is not there (any more).
+    pub fn rollup(&self, field: &Field) -> Option<RollupPlan> {
+        let rollup = field.settings.rollup.as_ref()?;
+        let table = self.table_by_id(field.tbl_id)?;
+        let via = table
+            .active_fields()
+            .find(|f| f.internal_name == rollup.via && f.ty == FieldType::LinkMany)?;
+        let link = via.link.as_ref()?;
+        let target = self.table_by_id(link.target_tbl_id)?;
+        if target.state != TableState::Active {
+            return None;
+        }
+        let relation = self.relation(link.relation_id)?;
+        let how = match relation.kind {
+            RelationKind::ManyToMany => {
+                let (own, theirs) = match link.side {
+                    RelationSide::A => ("a_id", "b_id"),
+                    RelationSide::B => ("b_id", "a_id"),
+                };
+                RollupLink::Junction(relation.junction_name.clone()?, own, theirs)
+            }
+            // The other side holds the key.
+            RelationKind::One => RollupLink::Column(self.other_side(via)?.physical_column.clone()?),
+        };
+        let column = match &rollup.field {
+            None => None,
+            Some(name) => Some(
+                target
+                    .active_fields()
+                    .find(|f| &f.internal_name == name && f.settings.rollup.is_none())?
+                    .physical_column
+                    .clone()?,
+            ),
+        };
+        Some(RollupPlan {
+            table: target.physical_name.clone(),
+            link: how,
+            column,
+            aggregate: rollup.aggregate,
+        })
     }
 
     /// The field on the other side of a link field's relation, if that side has one.

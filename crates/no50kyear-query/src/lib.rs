@@ -34,6 +34,39 @@ pub struct Target<'a> {
     /// `ws_<n>`, from `Workspace::schema_name`.
     pub schema: &'a str,
     pub table: &'a Table,
+    /// The catalog, where a statement reads rollups (plan 5.3); without it
+    /// a rollup reads as no value.
+    pub catalog: Option<&'a no50kyear_core::catalog::WorkspaceCatalog>,
+}
+
+/// The value of a rollup for the row of `outer` (its qualifier, `t_1.` or
+/// empty), as a subquery over the linked records — under their policies,
+/// so a reader counts what they may see. Every name is the catalog's.
+pub fn rollup_sql(plan: &no50kyear_core::catalog::RollupPlan, schema: &str, outer: &str) -> String {
+    use no50kyear_core::catalog::{RollupAggregate as A, RollupLink};
+    let from = match &plan.link {
+        RollupLink::Column(key) => format!("{schema}.{} c WHERE c.{key} = {outer}id", plan.table),
+        RollupLink::Junction(junction, own, theirs) => format!(
+            "{schema}.{} c JOIN {schema}.{junction} j ON j.{theirs} = c.id WHERE j.{own} = {outer}id",
+            plan.table
+        ),
+    };
+    let col = plan.column.as_deref().map(|c| format!("c.{c}"));
+    match (plan.aggregate, col) {
+        (A::First, Some(col)) => {
+            format!("(SELECT {col} FROM {from} AND {col} IS NOT NULL ORDER BY c.id LIMIT 1)")
+        }
+        (A::Count, None) => format!("(SELECT count(*)::numeric FROM {from})"),
+        (A::Count, Some(col)) => format!("(SELECT count({col})::numeric FROM {from})"),
+        (A::Sum, Some(col)) => format!("(SELECT sum({col}) FROM {from})"),
+        (A::Avg, Some(col)) => format!("(SELECT trim_scale(round(avg({col}), 4)) FROM {from})"),
+        (A::Min, Some(col)) => format!("(SELECT min({col}) FROM {from})"),
+        (A::Max, Some(col)) => format!("(SELECT max({col}) FROM {from})"),
+        (A::Concat, Some(col)) => {
+            format!("(SELECT string_agg({col}, '; ' ORDER BY c.id) FROM {from})")
+        }
+        _ => "NULL".to_string(),
+    }
 }
 
 /// One row of a user table: the system columns and the values of the
@@ -523,6 +556,21 @@ fn select(target: Target, fields: &[&Field]) -> SelectStatement {
     }
     for field in fields {
         let col = column(field);
+        // A rollup: worked out from the linked records, as the reader sees them.
+        if let Some(plan) = target.catalog.and_then(|c| c.rollup(field)) {
+            let sql = rollup_sql(
+                &plan,
+                target.schema,
+                &format!("{}.", target.table.physical_name),
+            );
+            let sql = if field.ty == FieldType::Number {
+                format!("CAST({sql} AS text)")
+            } else {
+                sql
+            };
+            query.expr_as(Expr::cust(sql), col);
+            continue;
+        }
         if field.ty == FieldType::Number {
             query.expr_as(Expr::col(col.clone()).cast_as("text"), col);
         } else if field.ty == FieldType::Location {
@@ -1353,6 +1401,7 @@ mod tests {
         let target = Target {
             schema: "ws_4",
             table: &table,
+            catalog: None,
         };
         let (name, stock) = (
             field(1, "f_1", FieldType::Text),
@@ -1403,6 +1452,7 @@ mod tests {
         let target = Target {
             schema: "ws_4",
             table: &table,
+            catalog: None,
         };
         let stock = field(2, "f_2", FieldType::Number);
         let sort = Sort {
@@ -1425,6 +1475,7 @@ mod tests {
         let target = Target {
             schema: "ws_4",
             table: &table,
+            catalog: None,
         };
         let stock = field(2, "f_2", FieldType::Number);
         let from = format!(r#"SELECT {SYSTEM} FROM "ws_4"."t_17""#);

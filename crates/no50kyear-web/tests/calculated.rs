@@ -260,7 +260,7 @@ async fn a_calculated_field_is_worked_out_by_the_database_from_its_record() {
             olga.delete(&site, &format!("{TABLE}/fields/price")).await
         };
         assert!(
-            answer.body.contains("the formula of"),
+            answer.body.contains("is worked out from it"),
             "{method} {form}: {} {}",
             answer.status,
             answer.body

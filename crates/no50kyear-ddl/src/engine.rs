@@ -2117,6 +2117,7 @@ async fn formula_sql(
                 f.state == no50kyear_core::catalog::FieldState::Active
                     && f.physical_column.is_some()
                     && f.settings.formula.is_none()
+                    && f.settings.rollup.is_none()
                     && Some(f.id) != field
             })
             .collect()
@@ -2215,6 +2216,98 @@ fn overlap_scope_kept(appointment: &str) -> Error {
     Error::new(ErrorKind::Conflict, "field.overlap_scope_kept").param("field", appointment)
 }
 
+/// Whether a rollup fits: a list of links of the table, a field of the
+/// linked records whose aggregate is of the field's type, a field that is
+/// plain and holds nothing (its column is never read).
+async fn check_rollup(
+    work: &mut Work,
+    table: &TableRow,
+    column: &str,
+    input: &FieldInput,
+    rollup: &no50kyear_core::catalog::Rollup,
+    existing: bool,
+) -> Result<(), Error> {
+    let wrong = || one(FieldError::new("rollup", "field.rollup_not_valid"));
+    if input.required
+        || input.unique
+        || input.searchable
+        || input.default.as_ref().is_some_and(|d| !d.is_null())
+    {
+        return Err(one(FieldError::new("rollup", "field.rollup_plain")));
+    }
+    let catalog = rules::catalog(work).await?;
+    let here = catalog.table_by_id(table.id).ok_or_else(wrong)?;
+    let via = here
+        .active_fields()
+        .find(|f| f.internal_name == rollup.via && f.ty == FieldType::LinkMany)
+        .ok_or_else(wrong)?;
+    let target = via
+        .link
+        .as_ref()
+        .and_then(|l| catalog.table_by_id(l.target_tbl_id))
+        .ok_or_else(wrong)?;
+    let of = match &rollup.field {
+        None => None,
+        Some(name) => Some(
+            target
+                .active_fields()
+                .find(|f| {
+                    &f.internal_name == name
+                        && f.physical_column.is_some()
+                        && f.settings.rollup.is_none()
+                })
+                .ok_or_else(wrong)?
+                .ty,
+        ),
+    };
+    if rollup.aggregate.result(of) != Some(input.ty) {
+        return Err(one(FieldError::new("rollup", "field.rollup_wrong_type")));
+    }
+    if existing {
+        let held: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM {}.{} WHERE {column} IS NOT NULL)",
+            work.schema, table.physical_name
+        )))
+        .fetch_one(&mut *work.tx)
+        .await
+        .map_err(internal)?;
+        if held {
+            return Err(one(FieldError::new("rollup", "field.rollup_needs_empty")));
+        }
+    }
+    Ok(())
+}
+
+/// A rollup of the workspace that is made from this field (as its list of
+/// links or as the field of the linked records): its name.
+async fn rollup_naming(work: &mut Work, field: i64) -> Result<Option<String>, Error> {
+    let catalog = rules::catalog(work).await?;
+    let Some(named) = catalog.field_by_id(field) else {
+        return Ok(None);
+    };
+    for table in catalog.tables() {
+        for f in table.active_fields() {
+            let Some(rollup) = &f.settings.rollup else {
+                continue;
+            };
+            let Some(via) = table
+                .active_fields()
+                .find(|v| v.internal_name == rollup.via)
+            else {
+                continue;
+            };
+            let target = via.link.as_ref().map(|l| l.target_tbl_id);
+            let uses = via.id == field
+                || (Some(named.tbl_id) == target
+                    && rollup.field.as_deref() == Some(named.internal_name.as_str()));
+            if uses {
+                return Ok(Some(f.name.clone()));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// The field of a table by internal name, in use: (type, table a link leads to).
 async fn active_field(
     work: &mut Work,
@@ -2306,6 +2399,20 @@ async fn settle_settings(
     let mut after = input.settings.clone().unwrap_or_else(|| before.clone());
     if input.ty != FieldType::Appointment {
         after.no_overlap = None;
+    }
+    // A rollup (plan 5.3): a number, text or date with nothing in its
+    // column, worked out from a list of links of its table.
+    if !matches!(
+        input.ty,
+        FieldType::Number | FieldType::Text | FieldType::Date | FieldType::Datetime
+    ) || after.formula.is_some()
+    {
+        after.rollup = None;
+    }
+    if let Some(rollup) = &after.rollup
+        && before.rollup.as_ref() != Some(rollup)
+    {
+        check_rollup(work, table, column, input, rollup, old.is_some()).await?;
     }
     if !input.ty.is_dynamic_choice() {
         after.source = None;
@@ -2524,6 +2631,11 @@ async fn update_field(
         && let Some(calculated) = formula_naming(work, table.id, old.id).await?
     {
         return Err(used_in_formula(&calculated));
+    }
+    if (renamed || input.ty != old.ty)
+        && let Some(rollup) = rollup_naming(work, old.id).await?
+    {
+        return Err(used_in_formula(&rollup));
     }
     // A calculated field: its formula changes, or it stops being calculated
     // and keeps its values; a field is calculated from the start or never.
@@ -3317,6 +3429,12 @@ async fn trash_link(work: &mut Work, table: &TableRow, link: &LinkRow) -> Result
     if let Some(named_in) = rules::names(work, link.a_field).await? {
         return Err(rules::used_in_rule(&named_in));
     }
+    // A rollup is made from the list of links of either side.
+    for side in [link.a_field, link.b_field] {
+        if let Some(rollup) = rollup_naming(work, side).await? {
+            return Err(used_in_formula(&rollup));
+        }
+    }
     let before = work.snapshot(table.id).await?;
     let schema = work.schema.clone();
     match (&link.a_column, &link.junction) {
@@ -3941,6 +4059,9 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
     }
     if let Some(calculated) = formula_naming(work, table.id, old.id).await? {
         return Err(used_in_formula(&calculated));
+    }
+    if let Some(rollup) = rollup_naming(work, old.id).await? {
+        return Err(used_in_formula(&rollup));
     }
     let before = work.snapshot(table.id).await?;
     let schema = work.schema.clone();

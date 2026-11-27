@@ -911,6 +911,13 @@ pub struct FieldForm {
     calculated: bool,
     /// Sent: the field stops being calculated and keeps its values.
     stop_calculating: Option<String>,
+    /// A rollup (plan 5.3): `via` or `via.field`, and the aggregate; the
+    /// form had these controls.
+    rollup_of: String,
+    rollup_aggregate: String,
+    rollup_shown: bool,
+    /// What a rollup can be made of: (value, label). Not sent.
+    rollups: Vec<(String, String)>,
 }
 
 impl FieldForm {
@@ -942,6 +949,11 @@ impl FieldForm {
                 "no_overlap_within" => form.no_overlap_within = value.clone(),
                 "source" => form.source = value.clone(),
                 "stop_calculating" => form.stop_calculating = on(),
+                "rollup_of" => {
+                    form.rollup_of = value.clone();
+                    form.rollup_shown = true;
+                }
+                "rollup_aggregate" => form.rollup_aggregate = value.clone(),
                 "matching" => form.matching = value.clone(),
                 other => {
                     // `o.<n>.<part>`: one control of row n of the option editor.
@@ -1165,6 +1177,21 @@ fn field_panel(
                 (other_name)
                 (field(&i18n::t(l, "form.internal_name"), "internal_name", "text", &given.internal_name, true, problems))
                 (select(&i18n::t(l, "field.type_label"), "type", &types(l), &given.ty, problems))
+                // A number, text or date can sum up the records of a list of links.
+                @if !given.calculated && matches!(given.ty.as_str(), "number" | "text" | "date" | "datetime") && !given.rollups.is_empty() {
+                    fieldset.nx-field.nx-rollup {
+                        legend.nx-field-label { (i18n::t(l, "rollup.title")) }
+                        @let of: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "rollup.none")))
+                            .chain(given.rollups.iter().cloned()).collect();
+                        (select(&i18n::t(l, "rollup.of"), "rollup_of", &of, &given.rollup_of, problems))
+                        @let aggregates: Vec<(String, String)> = ["count", "sum", "avg", "min", "max", "first", "concat"].iter()
+                            .map(|a| (a.to_string(), rollup_label(l, a))).collect();
+                        (select(&i18n::t(l, "rollup.aggregate"), "rollup_aggregate", &aggregates, &given.rollup_aggregate, problems))
+                        @if let Some(problem) = problems.field("rollup") {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                }
                 // A calculated field: its formula, and the way back to a field of its own.
                 @if given.calculated {
                     p.nx-note {
@@ -1280,6 +1307,18 @@ fn field_panel(
                 button.nx-danger type="submit" { (i18n::t(l, "field.trash")) }
             }
         }
+    }
+}
+
+fn rollup_label(l: Locale, aggregate: &str) -> String {
+    match aggregate {
+        "count" => i18n::t(l, "rollup.count"),
+        "sum" => i18n::t(l, "rollup.sum"),
+        "avg" => i18n::t(l, "rollup.avg"),
+        "min" => i18n::t(l, "rollup.min"),
+        "max" => i18n::t(l, "rollup.max"),
+        "first" => i18n::t(l, "rollup.first"),
+        _ => i18n::t(l, "rollup.concat"),
     }
 }
 
@@ -1551,6 +1590,23 @@ fn option_rows(inside: &Inside, field: &Field) -> Vec<OptionRow> {
 }
 
 impl FieldForm {
+    /// The rollup as the form sends it; none where no list is chosen.
+    fn rollup(&self) -> Option<no50kyear_core::catalog::Rollup> {
+        let (via, field) = match self.rollup_of.split_once('.') {
+            Some((via, field)) => (via, Some(field.to_string())),
+            None => (self.rollup_of.as_str(), None),
+        };
+        if via.is_empty() {
+            return None;
+        }
+        Some(no50kyear_core::catalog::Rollup {
+            via: via.to_string(),
+            field,
+            aggregate: no50kyear_core::catalog::RollupAggregate::parse(&self.rollup_aggregate)
+                .unwrap_or(no50kyear_core::catalog::RollupAggregate::Count),
+        })
+    }
+
     /// The source of a choice from a table as the form sends it.
     fn choice_source(&self) -> Option<ChoiceSource> {
         let (table, view) = match self.source.split_once('/') {
@@ -1569,6 +1625,40 @@ impl FieldForm {
             }),
         })
     }
+}
+
+/// What a rollup of a field of `table` can be made of: each list of links,
+/// counted, and each field of the linked records that has a value of its
+/// own: (`via` or `via.field`, label).
+fn rollup_choices(inside: &Inside, table: &Table) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    for via in table
+        .active_fields()
+        .filter(|f| f.ty == FieldType::LinkMany)
+    {
+        all.push((via.internal_name.clone(), via.name.clone()));
+        let Some(target) = via
+            .link
+            .as_ref()
+            .and_then(|l| inside.catalog.table_by_id(l.target_tbl_id))
+        else {
+            continue;
+        };
+        for f in target.active_fields().filter(|f| {
+            f.physical_column.is_some()
+                && f.settings.rollup.is_none()
+                && matches!(
+                    f.ty,
+                    FieldType::Number | FieldType::Text | FieldType::Date | FieldType::Datetime
+                )
+        }) {
+            all.push((
+                format!("{}.{}", via.internal_name, f.internal_name),
+                format!("{} – {}", via.name, f.name),
+            ));
+        }
+    }
+    all
 }
 
 /// What the form of a choice from a table offers: the tables and their
@@ -1721,9 +1811,27 @@ pub async fn field_settings(
         matchings: Vec::new(),
         calculated: found.settings.formula.is_some(),
         stop_calculating: None,
+        rollup_of: found
+            .settings
+            .rollup
+            .as_ref()
+            .map(|r| match &r.field {
+                Some(f) => format!("{}.{f}", r.via),
+                None => r.via.clone(),
+            })
+            .unwrap_or_default(),
+        rollup_aggregate: found
+            .settings
+            .rollup
+            .as_ref()
+            .map(|r| r.aggregate.as_str().to_string())
+            .unwrap_or_default(),
+        rollup_shown: false,
+        rollups: Vec::new(),
     };
     let mut given = given;
     choice_sources(&inside, place.table, &mut given);
+    given.rollups = rollup_choices(&inside, place.table);
     let roles = crate::members::role_choices(&state, &inside).await;
     let panel = field_panel(
         l,
@@ -1763,6 +1871,7 @@ pub async fn change_field(
     given.scopes = overlap_scopes(place.table, &found.internal_name);
     given.calculated = found.settings.formula.is_some();
     choice_sources(&inside, place.table, &mut given);
+    given.rollups = rollup_choices(&inside, place.table);
     let roles = crate::members::role_choices(&state, &inside).await;
     let l = inside.visitor.locale;
     let base = place.base();
@@ -1848,24 +1957,26 @@ pub async fn change_field(
                     readable: given.read_roles.clone(),
                     writable: given.write_roles.clone(),
                 }),
-                settings: if given.stop_calculating.is_some() {
-                    // Not calculated any more: the column keeps the values it has.
-                    Some(FieldSettings {
-                        formula: None,
-                        ..found.settings.clone()
-                    })
-                } else {
-                    (ty == FieldType::Appointment || ty.is_dynamic_choice()).then(|| {
-                        FieldSettings {
-                            no_overlap: given.no_overlap.as_ref().map(|_| NoOverlap {
-                                within: Some(given.no_overlap_within.clone())
-                                    .filter(|w| !w.is_empty()),
-                            }),
-                            source: given.choice_source(),
-                            formula: None,
-                        }
-                    })
-                },
+                // What the form shows changes; the rest stays as it is.
+                settings: Some({
+                    let mut settings = found.settings.clone();
+                    if given.stop_calculating.is_some() {
+                        // Not calculated any more: the column keeps the values it has.
+                        settings.formula = None;
+                    }
+                    if ty == FieldType::Appointment {
+                        settings.no_overlap = given.no_overlap.as_ref().map(|_| NoOverlap {
+                            within: Some(given.no_overlap_within.clone()).filter(|w| !w.is_empty()),
+                        });
+                    }
+                    if ty.is_dynamic_choice() {
+                        settings.source = given.choice_source();
+                    }
+                    if given.rollup_shown {
+                        settings.rollup = given.rollup();
+                    }
+                    settings
+                }),
             },
         }
     };

@@ -456,6 +456,7 @@ fn usable(place: &Place, field: &Field) -> Vec<(String, String)> {
             f.id != field.id
                 && f.physical_column.is_some()
                 && f.settings.formula.is_none()
+                && f.settings.rollup.is_none()
                 && no50kyear_core::expr::Ty::of(f.ty).is_some()
         })
         .map(|f| (f.internal_name.clone(), f.name.clone()))

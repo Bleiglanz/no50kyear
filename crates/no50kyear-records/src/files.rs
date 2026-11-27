@@ -127,6 +127,7 @@ pub async fn held(
             let target = Target {
                 schema: &catalog.workspace.schema_name,
                 table,
+                catalog: Some(catalog),
             };
             let (sql, bound) = no50kyear_query::select_holding(target, field, document);
             let found = sqlx::query_with(sqlx::AssertSqlSafe(sql), bound)

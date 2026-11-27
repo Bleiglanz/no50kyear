@@ -258,8 +258,9 @@ impl<'a> Records<'a> {
     /// Whether the caller's roles allow writing this field (the table's
     /// rule for the action comes on top).
     pub fn may_write(&self, field: &Field) -> bool {
-        // A calculated field is written by the database alone (plan 5.3).
-        if field.settings.formula.is_some() {
+        // A calculated field is written by the database alone, a rollup by
+        // nobody (plan 5.3).
+        if field.settings.formula.is_some() || field.settings.rollup.is_some() {
             return false;
         }
         self.is_admin()
@@ -453,6 +454,7 @@ impl<'a> Records<'a> {
         Target {
             schema: &self.catalog.workspace.schema_name,
             table: self.table,
+            catalog: Some(self.catalog),
         }
     }
 
@@ -768,6 +770,13 @@ impl<'a> Records<'a> {
                     .ok_or_else(bad_cursor)?,
             ),
         };
+        // A rollup has no column to order by (plan 5.3).
+        if field.is_some_and(|f| f.settings.rollup.is_some()) {
+            return Err(Error::refused(
+                ErrorKind::BadRequest,
+                refusal("view.sort_not_for_rollup"),
+            ));
+        }
         let sort = Sort {
             field,
             descending: request.descending,
@@ -974,7 +983,7 @@ impl<'a> Records<'a> {
         let mut groups = Vec::new();
         for name in by {
             let field = find(name)?;
-            if !groupable(field.ty) {
+            if !groupable(field.ty) || field.settings.rollup.is_some() {
                 return Err(Error::refused(
                     ErrorKind::BadRequest,
                     refusal("view.group_not_for_type"),

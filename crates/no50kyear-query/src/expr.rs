@@ -349,7 +349,15 @@ impl<'a> Compiler<'_, 'a> {
     fn val(&mut self, e: &Expr, t: &'a Table, alias: &str) -> Result<Val> {
         Ok(match e {
             Expr::Field { name } => {
-                let (_, column, ty) = self.field(t, name)?;
+                let (field, column, ty) = self.field(t, name)?;
+                // A rollup is worked out from the linked records (plan 5.3).
+                if let Some(plan) = self.scope.catalog.rollup(field) {
+                    return Ok(Val {
+                        sql: crate::rollup_sql(&plan, self.scope.schema, alias),
+                        nullable: true,
+                        ty,
+                    });
+                }
                 Val {
                     sql: format!("{alias}{column}"),
                     nullable: true,
