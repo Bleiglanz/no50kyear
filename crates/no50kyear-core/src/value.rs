@@ -84,6 +84,9 @@ pub enum Value {
     Files(Vec<i64>),
     /// A location: an address, a point, or both. Neither is no value.
     Location(Place),
+    /// A duration in whole seconds, possibly negative, at most
+    /// `format::DURATION_MAX` either way.
+    Duration(i64),
 }
 
 /// A point on the earth: latitude and longitude in degrees (WGS 84),
@@ -352,6 +355,31 @@ pub fn phone_digits(s: &str) -> String {
         .collect()
 }
 
+/// A colour in its one form: `#` and six lower-case hex digits.
+pub fn is_color(s: &str) -> bool {
+    s.len() == 7
+        && s.starts_with('#')
+        && s[1..]
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// A colour as typed: `#3a7bd5`, `3A7BD5` or the short `#37d`.
+fn color_of_text(text: &str) -> Result<Value, Refusal> {
+    let hex = text.trim().trim_start_matches('#').to_ascii_lowercase();
+    let hex = if hex.len() == 3 {
+        hex.chars().flat_map(|c| [c, c]).collect()
+    } else {
+        hex
+    };
+    let color = format!("#{hex}");
+    if is_color(&color) {
+        Ok(Value::Text(color))
+    } else {
+        Err(refusal("field.not_a_color"))
+    }
+}
+
 /// A web address: `http` or `https`, a host, and nothing a browser would
 /// not take as part of an address.
 pub fn is_url(s: &str) -> bool {
@@ -608,6 +636,11 @@ impl Value {
             {
                 Ok(())
             }
+            (FieldType::Color, Value::Text(s)) if is_color(s) => Ok(()),
+            (FieldType::Color, Value::Text(_)) => Err(refusal("field.not_a_color")),
+            (FieldType::Icon, Value::Text(s)) if crate::icon::path(s).is_some() => Ok(()),
+            (FieldType::Icon, Value::Text(_)) => Err(refusal("field.not_an_icon")),
+            (FieldType::Duration, Value::Duration(s)) if s.abs() <= format::DURATION_MAX => Ok(()),
             (FieldType::Number, Value::Number(s)) if !canonical_number(s) => {
                 Err(refusal("field.not_a_number"))
             }
@@ -640,6 +673,13 @@ impl Value {
             | FieldType::Url => checked_text(ty, text),
             FieldType::RichText => checked_rich(text),
             FieldType::Location => location_of_text(text),
+            FieldType::Color => color_of_text(text),
+            FieldType::Icon => crate::icon::by_text(text)
+                .map(|name| Value::Text(name.to_string()))
+                .ok_or(refusal("field.not_an_icon")),
+            FieldType::Duration => format::parse_duration(trimmed)
+                .map(Value::Duration)
+                .ok_or(refusal("field.not_a_duration")),
             FieldType::Number => checked_number(
                 format::parse_number(locale, trimmed).ok_or(refusal("field.not_a_number"))?,
             ),
@@ -778,6 +818,15 @@ impl Value {
         }
     }
 
+    /// The value as a person reads it, for a field of this type: an icon
+    /// by what it is called; everything else as `show` has it.
+    pub fn show_as(&self, ty: FieldType, with: &Reading) -> String {
+        match (ty, self) {
+            (FieldType::Icon, Value::Text(name)) => crate::icon::label(with.locale, name),
+            _ => self.show(with),
+        }
+    }
+
     /// The value as a person reads and types it. Options and users are
     /// ids here; `show` names them.
     pub fn to_text(&self, locale: Locale, zone: Tz) -> String {
@@ -803,6 +852,7 @@ impl Value {
                 (None, None) => String::new(),
             },
             Value::Text(s) => s.clone(),
+            Value::Duration(seconds) => format::duration(*seconds),
             Value::Number(s) => format::decimal(locale, s),
             Value::Bool(b) => b.to_string(),
             Value::Date(d) => format::date(locale, *d),
@@ -819,6 +869,19 @@ impl Value {
             (FieldType::Text | FieldType::Multiline, Json::String(s)) => checked_text(ty, s),
             (FieldType::RichText, Json::String(s)) => checked_rich(s),
             (FieldType::Location, json) => location_of_json(json),
+            (FieldType::Color, Json::String(s)) if is_color(s) => Ok(Value::Text(s.clone())),
+            (FieldType::Color, _) => Err(refusal("field.not_a_color")),
+            (FieldType::Icon, Json::String(s)) if crate::icon::path(s).is_some() => {
+                Ok(Value::Text(s.clone()))
+            }
+            (FieldType::Icon, _) => Err(refusal("field.not_an_icon")),
+            // Whole seconds (PROGRESS Q122).
+            (FieldType::Duration, Json::Number(n)) => n
+                .as_i64()
+                .filter(|s| s.abs() <= format::DURATION_MAX)
+                .map(Value::Duration)
+                .ok_or(refusal("field.not_a_duration")),
+            (FieldType::Duration, _) => Err(refusal("field.not_a_duration")),
             (FieldType::Email | FieldType::Phone | FieldType::Url, Json::String(s)) => {
                 // The canonical form is exact: nothing is added to it.
                 let value = formed_text(ty, s)?;
@@ -913,6 +976,7 @@ impl Value {
             Value::Choices(ids) => Json::from(ids.clone()),
             Value::User(id) => Json::String(id.to_string()),
             Value::Link(id) | Value::File(id) => Json::from(*id),
+            Value::Duration(seconds) => Json::from(*seconds),
             Value::Files(ids) => Json::from(ids.clone()),
             Value::Location(Place { address, point }) => serde_json::json!({
                 "address": address,
@@ -928,6 +992,82 @@ mod tests {
     use super::*;
     use Locale::{De, En};
     use serde_json::json;
+
+    #[test]
+    fn durations_colours_and_icons_in_their_three_forms() {
+        let read = |ty, text: &str| Value::from_text(ty, text, De, berlin());
+        assert_eq!(
+            read(FieldType::Duration, "90 min"),
+            Ok(Value::Duration(5400))
+        );
+        assert_eq!(
+            read(FieldType::Duration, "1,5 h"),
+            Ok(Value::Duration(5400))
+        );
+        assert_eq!(
+            read(FieldType::Duration, "lange"),
+            Err("field.not_a_duration")
+        );
+        assert_eq!(Value::Duration(5400).to_text(En, berlin()), "1:30");
+        assert_eq!(Value::Duration(5400).to_json(), json!(5400));
+        assert_eq!(
+            Value::from_json(FieldType::Duration, &json!(5400)),
+            Ok(Value::Duration(5400))
+        );
+        assert!(Value::from_json(FieldType::Duration, &json!("1:30")).is_err());
+        assert!(Value::from_json(FieldType::Duration, &json!(1.5)).is_err());
+        assert!(
+            Value::Duration(format::DURATION_MAX + 1)
+                .check(FieldType::Duration)
+                .is_err()
+        );
+
+        assert_eq!(
+            read(FieldType::Color, "#3A7BD5"),
+            Ok(Value::Text("#3a7bd5".into()))
+        );
+        assert_eq!(
+            read(FieldType::Color, "37d"),
+            Ok(Value::Text("#3377dd".into()))
+        );
+        assert_eq!(read(FieldType::Color, "blau"), Err("field.not_a_color"));
+        assert_eq!(read(FieldType::Color, "#12345g"), Err("field.not_a_color"));
+        assert!(Value::from_json(FieldType::Color, &json!("#3A7BD5")).is_err());
+        assert!(Value::Text("red".into()).check(FieldType::Color).is_err());
+        assert!(
+            Value::Text("#ff0000".into())
+                .check(FieldType::Color)
+                .is_ok()
+        );
+
+        assert_eq!(
+            read(FieldType::Icon, "Stern"),
+            Ok(Value::Text("star".into()))
+        );
+        assert_eq!(
+            read(FieldType::Icon, "star"),
+            Ok(Value::Text("star".into()))
+        );
+        assert_eq!(read(FieldType::Icon, "unicorn"), Err("field.not_an_icon"));
+        assert!(Value::from_json(FieldType::Icon, &json!("Stern")).is_err());
+        assert!(
+            Value::Text("unicorn".into())
+                .check(FieldType::Icon)
+                .is_err()
+        );
+        let reading = Reading {
+            locale: De,
+            zone: berlin(),
+            options: &[],
+            people: &[],
+            links: &[],
+            files: &[],
+        };
+        assert_eq!(
+            Value::Text("star".into()).show_as(FieldType::Icon, &reading),
+            "Stern"
+        );
+    }
 
     fn berlin() -> Tz {
         "Europe/Berlin".parse().unwrap()

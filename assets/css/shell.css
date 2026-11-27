@@ -286,6 +286,18 @@ div.nx-form { border: 0; padding: 0; }
 /* The sign between two options: in the text of the cell, not on the screen. */
 .nx-sep { display: inline-block; width: 0.25rem; overflow: hidden; color: transparent; white-space: pre; vertical-align: bottom; }
 
+/* Colours and icons (plan 5.1): drawn, in a cell and as choices of the form. */
+.nx-swatch, .nx-icon { display: inline-block; vertical-align: -0.2em; flex: none; }
+.nx-pictures { margin: 0.75rem 0 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.nx-pictures legend { width: 100%; }
+.nx-picture { position: relative; display: inline-flex; align-items: center; padding: 0.3rem; border: 1px solid var(--nx-line); border-radius: var(--nx-radius); cursor: pointer; }
+.nx-picture input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.nx-picture:has(input:checked) { outline: 2px solid var(--nx-accent, currentColor); outline-offset: 1px; }
+.nx-picture:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--nx-focus, rgba(26, 115, 232, 0.4)); }
+.nx-picture .nx-swatch { width: 1.4rem; height: 1.4rem; }
+.nx-picture .nx-icon { width: 1.4rem; height: 1.4rem; }
+.nx-picture-none { font-size: 0.85rem; color: var(--nx-muted); padding: 0 0.25rem; }
+
 .nx-checks { margin: 0.75rem 0 0; padding: 0; border: 0; }
 .nx-checks .nx-check { margin-top: 0.25rem; }
 .nx-options { margin: 0.75rem 0 0; padding: 0.5rem; border: 1px solid var(--nx-line); border-radius: var(--nx-radius); }

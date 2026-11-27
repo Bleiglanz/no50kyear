@@ -317,6 +317,10 @@ pub fn column_type(ty: FieldType) -> Option<&'static str> {
         FieldType::Datetime => Some("timestamptz"),
         // Address, latitude, longitude in one value (migration 13).
         FieldType::Location => Some("meta.location"),
+        // Whole seconds, written as such (plan 5.1).
+        FieldType::Duration => Some("interval"),
+        // `#rrggbb`; the name of an icon (`no50kyear_core::icon`).
+        FieldType::Color | FieldType::Icon => Some("text"),
         _ => None,
     }
 }
@@ -371,6 +375,14 @@ pub fn default_literal(ty: FieldType, value: &Value) -> Option<String> {
         (FieldType::Email, Value::String(s)) => is_email(s).then(|| quoted(s)),
         (FieldType::Phone, Value::String(s)) => is_phone(s).then(|| quoted(s)),
         (FieldType::Url, Value::String(s)) => is_url(s).then(|| quoted(s)),
+        (FieldType::Color, Value::String(s)) => {
+            no50kyear_core::value::is_color(s).then(|| quoted(s))
+        }
+        (FieldType::Icon, Value::String(s)) => no50kyear_core::icon::path(s).map(|_| quoted(s)),
+        (FieldType::Duration, Value::Number(n)) => n
+            .as_i64()
+            .filter(|s| s.abs() <= no50kyear_core::format::DURATION_MAX)
+            .map(|s| format!("'{s} seconds'::interval")),
         // The ids of options: digits only. That they are options of the
         // field is checked where the options are known.
         (FieldType::Choice, value) => default_options(value)
@@ -559,6 +571,7 @@ fn conversion(old: FieldType, new: FieldType, src: &str, to: i64) -> Option<Stri
         (FieldType::Choice, _) if text => Some(format!(
             "(SELECT o.label FROM meta.choice_option o WHERE o.id = {src})"
         )),
+
         (FieldType::MultiChoice, _) if text => Some(format!(
             "(SELECT string_agg(o.label, '; ' ORDER BY o.position, o.id) FROM meta.choice_option o \
               WHERE o.id = ANY ({src}))"
@@ -607,6 +620,18 @@ fn column_constraint(
         )),
         FieldType::Phone => Some(form("^\\+?[0-9 ()/.-]*[0-9][0-9 ()/.-]*$")),
         FieldType::Url => Some(form("^https?://[^[:space:]<>\"\\\\]+$")),
+        FieldType::Color => Some(form("^#[0-9a-f]{6}$")),
+        FieldType::Icon => Some(form("^[a-z][a-z0-9_]{0,39}$")),
+        // Whole seconds within `format::DURATION_MAX`, no months or days part.
+        FieldType::Duration => Some((
+            format!("{column}_ck"),
+            format!(
+                "{on} ADD CONSTRAINT {column}_ck CHECK (\
+                 {column} BETWEEN interval '-1000000 hours' AND interval '1000000 hours' \
+                 AND date_part('year', {column}) = 0 AND date_part('month', {column}) = 0 \
+                 AND date_part('day', {column}) = 0) NOT VALID"
+            ),
+        )),
         FieldType::Choice => Some(reference("meta.choice_option")),
         FieldType::User => Some(reference("meta.usr")),
         // Both coordinates or none, within their ranges (`value::Point::is_valid`;
@@ -1277,6 +1302,13 @@ fn checked_field(input: &FieldInput) -> Result<CheckedField, Error> {
                 | FieldType::LinkOne
                 | FieldType::File
                 | FieldType::Files
+                | FieldType::Duration
+                | FieldType::Color
+                | FieldType::Icon
+                | FieldType::Appointment
+                | FieldType::Signature
+                | FieldType::DynamicChoice
+                | FieldType::DynamicMultiChoice
         )
     {
         fields.push(FieldError::new("searchable", "field.search_needs_text"));
@@ -2163,7 +2195,12 @@ async fn update_field(
     // HTML that became plain text would show its tags (PROGRESS Q116).
     let formed = matches!(
         input.ty,
-        FieldType::Email | FieldType::Phone | FieldType::Url | FieldType::RichText
+        FieldType::Email
+            | FieldType::Phone
+            | FieldType::Url
+            | FieldType::RichText
+            | FieldType::Color
+            | FieldType::Icon
     ) || old.ty == FieldType::RichText;
     if input.ty != old.ty && same_column && formed && work.has_rows(&table).await? {
         return Err(one(FieldError::new(
@@ -3979,6 +4016,22 @@ mod tests {
             Some("'2026-11-22T13:30:00Z'::timestamptz")
         );
         assert_eq!(lit(FieldType::Datetime, json!("2026-11-22 14:30")), None);
+        assert_eq!(
+            lit(FieldType::Duration, json!(5400)).as_deref(),
+            Some("'5400 seconds'::interval")
+        );
+        assert_eq!(lit(FieldType::Duration, json!("1:30")), None);
+        assert_eq!(lit(FieldType::Duration, json!(3_600_000_001_i64)), None);
+        assert_eq!(
+            lit(FieldType::Color, json!("#1a73e8")).as_deref(),
+            Some("'#1a73e8'")
+        );
+        assert_eq!(lit(FieldType::Color, json!("#1A73E8'")), None);
+        assert_eq!(
+            lit(FieldType::Icon, json!("star")).as_deref(),
+            Some("'star'")
+        );
+        assert_eq!(lit(FieldType::Icon, json!("star'; --")), None);
         assert_eq!(lit(FieldType::Choice, json!("x")), None);
         assert_eq!(lit(FieldType::Choice, json!(12)).as_deref(), Some("12"));
         assert_eq!(lit(FieldType::Choice, json!([12])), None);

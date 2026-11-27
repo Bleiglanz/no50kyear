@@ -226,7 +226,9 @@ impl Ty {
             | CatalogType::Multiline
             | CatalogType::Email
             | CatalogType::Phone
-            | CatalogType::Url => Ty::Text,
+            | CatalogType::Url
+            | CatalogType::Color
+            | CatalogType::Icon => Ty::Text,
             CatalogType::Number => Ty::Number,
             CatalogType::Bool => Ty::Bool,
             CatalogType::Date => Ty::Date,

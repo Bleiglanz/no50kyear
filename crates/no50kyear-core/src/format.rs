@@ -250,10 +250,174 @@ pub fn parse_date_time(locale: Locale, input: &str) -> Option<NaiveDateTime> {
     Some(parse_date(locale, day)?.and_time(parse_time(clock)?))
 }
 
+/// Longest duration, in seconds: a million hours either way.
+pub const DURATION_MAX: i64 = 3_600_000_000;
+
+/// A duration as hours, minutes and seconds: `1:30`, `26:05`, `0:00:45`,
+/// `-0:10`; the seconds only where there are some. The same in both
+/// languages, as a stopwatch shows it.
+pub fn duration(seconds: i64) -> String {
+    let sign = if seconds < 0 { "-" } else { "" };
+    let all = seconds.unsigned_abs();
+    let (h, m, s) = (all / 3600, all / 60 % 60, all % 60);
+    if s == 0 {
+        format!("{sign}{h}:{m:02}")
+    } else {
+        format!("{sign}{h}:{m:02}:{s:02}")
+    }
+}
+
+/// The unit a word names, in seconds: English and German, long and short.
+fn duration_unit(word: &str) -> Option<i64> {
+    let word = word.trim_end_matches('.').to_lowercase();
+    Some(match word.as_str() {
+        "d" | "day" | "days" | "t" | "tag" | "tage" | "tagen" => 86_400,
+        "h" | "hr" | "hrs" | "hour" | "hours" | "std" | "stunde" | "stunden" => 3_600,
+        "m" | "min" | "mins" | "minute" | "minutes" | "minuten" => 60,
+        "s" | "sec" | "secs" | "second" | "seconds" | "sek" | "sekunde" | "sekunden" => 1,
+        _ => return None,
+    })
+}
+
+/// A number of a duration as typed: digits, with a point or a comma before
+/// the fraction (in either language: a duration has no thousands).
+fn duration_number(text: &str) -> Option<f64> {
+    let text = text.replace(',', ".");
+    if text.is_empty()
+        || !text.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        || text.bytes().filter(|b| *b == b'.').count() > 1
+        || text == "."
+    {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// A typed duration in seconds, rounded to the second (PROGRESS Q122):
+/// `1:30` and `1:30:15` (hours first), `90 min`, `1,5 h`, `2 h 15 min`,
+/// `1 Std. 30 Min.`, `2d 4h`; a number alone is hours. A `-` in front makes
+/// it negative.
+pub fn parse_duration(input: &str) -> Option<i64> {
+    let input = input.trim();
+    let (negative, rest) = match input.strip_prefix('-') {
+        Some(rest) => (true, rest.trim_start()),
+        None => (false, input.strip_prefix('+').unwrap_or(input).trim_start()),
+    };
+    if rest.is_empty() {
+        return None;
+    }
+    let seconds: f64 = if rest.contains(':') {
+        let parts: Vec<&str> = rest.split(':').collect();
+        if parts.len() > 3 || parts.iter().any(|p| p.is_empty() || !all_digits(p)) {
+            return None;
+        }
+        let h: f64 = parts[0].parse().ok()?;
+        let m: f64 = parts[1].parse().ok()?;
+        let s: f64 = parts.get(2).map_or(Some(0.0), |p| p.parse().ok())?;
+        if m >= 60.0
+            || s >= 60.0
+            || parts[1].len() != 2
+            || parts.get(2).is_some_and(|p| p.len() != 2)
+        {
+            return None;
+        }
+        h * 3600.0 + m * 60.0 + s
+    } else if let Some(hours) = duration_number(rest) {
+        hours * 3600.0
+    } else {
+        // Pairs of a number and a unit, with or without a space between.
+        let mut total = 0.0;
+        let mut text = rest;
+        let mut any = false;
+        while !text.is_empty() {
+            let digits = text
+                .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+                .unwrap_or(text.len());
+            let n = duration_number(&text[..digits])?;
+            text = text[digits..].trim_start();
+            let word = text
+                .find(|c: char| c.is_whitespace() || c.is_ascii_digit())
+                .unwrap_or(text.len());
+            let unit = duration_unit(&text[..word])?;
+            text = text[word..].trim_start();
+            total += n * unit as f64;
+            any = true;
+        }
+        if !any {
+            return None;
+        }
+        total
+    };
+    let seconds = seconds.round();
+    if !seconds.is_finite() || seconds > DURATION_MAX as f64 {
+        return None;
+    }
+    let seconds = seconds as i64;
+    Some(if negative { -seconds } else { seconds })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Locale::{De, En};
+
+    #[test]
+    fn durations_are_read_in_many_forms_and_shown_as_hours_and_minutes() {
+        for (typed, seconds) in [
+            ("1:30", 5400),
+            ("1:30:15", 5415),
+            ("0:05", 300),
+            ("26:00", 93_600),
+            ("90 min", 5400),
+            ("90min", 5400),
+            ("1,5 h", 5400),
+            ("1.5h", 5400),
+            ("2 h 15 min", 8100),
+            ("2h15m", 8100),
+            ("1 Std. 30 Min.", 5400),
+            ("2 Stunden", 7200),
+            ("45 s", 45),
+            ("45 Sek.", 45),
+            ("1 day 2 hours", 93_600),
+            ("2 Tage", 172_800),
+            ("1,5", 5400),
+            ("2", 7200),
+            ("-0:10", -600),
+            ("- 15 min", -900),
+            ("0", 0),
+        ] {
+            assert_eq!(parse_duration(typed), Some(seconds), "{typed}");
+        }
+        for wrong in [
+            "",
+            "abc",
+            "1:3",
+            "1:60",
+            "1:30:5",
+            "1:",
+            ":30",
+            "1:30:00:00",
+            "15 apples",
+            "min",
+            "1e3",
+            "1,2,3 h",
+            "1.2.3",
+            "9999999 h",
+        ] {
+            assert_eq!(parse_duration(wrong), None, "{wrong}");
+        }
+        for (seconds, shown) in [
+            (5400, "1:30"),
+            (5415, "1:30:15"),
+            (0, "0:00"),
+            (45, "0:00:45"),
+            (93_600, "26:00"),
+            (-600, "-0:10"),
+        ] {
+            assert_eq!(duration(seconds), shown);
+            assert_eq!(parse_duration(shown), Some(seconds));
+        }
+    }
 
     #[test]
     fn numbers_are_grouped_in_the_form_of_the_language() {

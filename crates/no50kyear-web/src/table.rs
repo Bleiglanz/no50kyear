@@ -32,7 +32,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// The field types a builder can choose in this release.
-const TYPES: [FieldType; 19] = [
+const TYPES: [FieldType; 22] = [
     FieldType::Text,
     FieldType::Multiline,
     FieldType::RichText,
@@ -41,6 +41,7 @@ const TYPES: [FieldType; 19] = [
     FieldType::Date,
     FieldType::Time,
     FieldType::Datetime,
+    FieldType::Duration,
     FieldType::Choice,
     FieldType::MultiChoice,
     FieldType::Email,
@@ -52,6 +53,8 @@ const TYPES: [FieldType; 19] = [
     FieldType::File,
     FieldType::Files,
     FieldType::Location,
+    FieldType::Color,
+    FieldType::Icon,
 ];
 
 pub fn type_label(l: Locale, ty: FieldType) -> String {
@@ -75,6 +78,13 @@ pub fn type_label(l: Locale, ty: FieldType) -> String {
         FieldType::LinkMany => i18n::t(l, "field.type.link_many"),
         FieldType::File => i18n::t(l, "field.type.file"),
         FieldType::Files => i18n::t(l, "field.type.files"),
+        FieldType::Duration => i18n::t(l, "field.type.duration"),
+        FieldType::Color => i18n::t(l, "field.type.color"),
+        FieldType::Icon => i18n::t(l, "field.type.icon"),
+        FieldType::Appointment => i18n::t(l, "field.type.appointment"),
+        FieldType::Signature => i18n::t(l, "field.type.signature"),
+        FieldType::DynamicChoice => i18n::t(l, "field.type.dynamic_choice"),
+        FieldType::DynamicMultiChoice => i18n::t(l, "field.type.dynamic_multi_choice"),
     }
 }
 
@@ -101,12 +111,15 @@ fn default_from_text(ty: FieldType, text: &str, l: Locale, zone: Tz) -> Result<O
     let value = match ty {
         FieldType::Text | FieldType::Multiline => Value::String(text.to_string()),
         // Checked and tidied like a value of a record.
-        FieldType::Email | FieldType::Phone | FieldType::Url => {
-            match no50kyear_core::value::Value::from_text(ty, text, l, zone) {
-                Ok(value) if !value.is_null() => value.to_json(),
-                _ => return Err(()),
-            }
-        }
+        FieldType::Email
+        | FieldType::Phone
+        | FieldType::Url
+        | FieldType::Color
+        | FieldType::Icon
+        | FieldType::Duration => match no50kyear_core::value::Value::from_text(ty, text, l, zone) {
+            Ok(value) if !value.is_null() => value.to_json(),
+            _ => return Err(()),
+        },
         // The control of a choice sends the id of the option.
         FieldType::Choice => Value::from(text.parse::<i32>().map_err(|_| ())?),
         FieldType::Number => Value::String(format::parse_number(l, text).ok_or(())?),
@@ -141,6 +154,8 @@ fn default_to_text(ty: FieldType, value: Option<&Value>, l: Locale, zone: Tz) ->
     let shown = match (ty, value) {
         (_, None) => None,
         (FieldType::Bool, Some(Value::Bool(b))) => Some(b.to_string()),
+        (FieldType::Duration, Some(Value::Number(n))) => n.as_i64().map(format::duration),
+        (FieldType::Icon, Some(Value::String(s))) => Some(no50kyear_core::icon::label(l, s)),
         (FieldType::Number, Some(Value::String(s))) => Some(format::decimal(l, s)),
         (FieldType::Date, Some(Value::String(s))) => s
             .parse::<chrono::NaiveDate>()
@@ -554,6 +569,12 @@ fn display_choices(l: Locale, table: &Table) -> Vec<(String, String)> {
                             | FieldType::Multiline
                             | FieldType::RichText
                             | FieldType::Location
+                            | FieldType::Color
+                            | FieldType::Icon
+                            | FieldType::Appointment
+                            | FieldType::Signature
+                            | FieldType::DynamicChoice
+                            | FieldType::DynamicMultiChoice
                     )
             })
             .map(|f| (f.internal_name.clone(), f.name.clone())),

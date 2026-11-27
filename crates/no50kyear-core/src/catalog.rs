@@ -122,6 +122,8 @@ text_enum!(
         Time => "time", Datetime => "datetime", Choice => "choice", MultiChoice => "multi_choice",
         Email => "email", Phone => "phone", Url => "url", User => "user", LinkOne => "link_one",
         LinkMany => "link_many", File => "file", Files => "files", RichText => "rich_text", Location => "location",
+        Duration => "duration", Color => "color", Icon => "icon", Appointment => "appointment",
+        Signature => "signature", DynamicChoice => "dynamic_choice", DynamicMultiChoice => "dynamic_multi_choice",
     }
 );
 text_enum!(WorkspaceState { Active => "active", Restoring => "restoring", Archived => "archived" });
@@ -1455,7 +1457,7 @@ mod tests {
         for ty in FieldType::ALL {
             assert_eq!(FieldType::parse(ty.as_str()), Some(*ty));
         }
-        assert_eq!(FieldType::ALL.len(), 19);
+        assert_eq!(FieldType::ALL.len(), 26);
         assert_eq!(FieldType::parse("formula"), None);
         assert_eq!(Action::Edit.to_string(), "edit");
     }

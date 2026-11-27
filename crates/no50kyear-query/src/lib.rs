@@ -168,7 +168,9 @@ fn literal_type(ty: FieldType) -> Option<&'static str> {
         | FieldType::Multiline
         | FieldType::Email
         | FieldType::Phone
-        | FieldType::Url => Some("text"),
+        | FieldType::Url
+        | FieldType::Color
+        | FieldType::Icon => Some("text"),
         FieldType::Choice | FieldType::MultiChoice => Some("choice"),
         FieldType::User => Some("user"),
         FieldType::LinkOne => Some("link"),
@@ -456,8 +458,13 @@ fn bound(ty: FieldType, value: &Value) -> SimpleExpr {
             FieldType::User => Expr::val(Option::<Uuid>::None),
             FieldType::LinkOne | FieldType::File => Expr::val(Option::<i64>::None),
             FieldType::Location => Expr::cust("NULL::meta.location"),
+            FieldType::Duration => Expr::cust("NULL::interval"),
             _ => Expr::val(Option::<String>::None),
         },
+        // Whole seconds.
+        Value::Duration(seconds) => {
+            Expr::cust_with_values("($1::bigint * interval '1 second')", [*seconds])
+        }
         // The three parts, each bound; a missing one is NULL.
         Value::Location(place) => Expr::cust_with_exprs(
             "ROW($1, $2, $3)::meta.location",
@@ -511,6 +518,12 @@ fn select(target: Target, fields: &[&Field]) -> SelectStatement {
         } else if field.ty == FieldType::Location {
             query.expr_as(
                 Expr::cust_with_exprs("to_jsonb($1)::text", [Expr::col(col.clone())]),
+                col,
+            );
+        } else if field.ty == FieldType::Duration {
+            // Whole seconds, whatever the style of intervals in the session.
+            query.expr_as(
+                Expr::cust_with_exprs("extract(epoch FROM $1)::bigint", [Expr::col(col.clone())]),
                 col,
             );
         } else {
@@ -1220,6 +1233,7 @@ pub fn read_value(row: &PgRow, col: &str, ty: FieldType) -> Result<Value, sqlx::
                 }),
             FieldType::User => row.try_get::<Option<Uuid>, _>(col)?.map(Value::User),
             FieldType::LinkOne => row.try_get::<Option<i64>, _>(col)?.map(Value::Link),
+            FieldType::Duration => row.try_get::<Option<i64>, _>(col)?.map(Value::Duration),
             FieldType::File => row.try_get::<Option<i64>, _>(col)?.map(Value::File),
             FieldType::Files => row
                 .try_get::<Option<Vec<i64>>, _>(col)?

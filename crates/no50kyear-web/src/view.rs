@@ -624,7 +624,7 @@ impl<'a> Grid<'a> {
         if let (FieldType::RichText, Value::Text(html)) = (field.ty, value) {
             return no50kyear_core::rich::plain(html);
         }
-        value.show(&self.reading(field))
+        value.show_as(field.ty, &self.reading(field))
     }
 
     /// What was typed for a field, as a value of it.
@@ -750,6 +750,10 @@ impl<'a> Grid<'a> {
             (FieldType::Url, Value::Text(address)) => {
                 html! { a href=(address) target="_blank" rel="noopener noreferrer" { (address) } }
             }
+            (FieldType::Color, Value::Text(hex)) => html! { (swatch(hex)) " " (hex) },
+            (FieldType::Icon, Value::Text(name)) => {
+                html! { (icon(name)) " " span.nx-icon-name { (self.text(field, value)) } }
+            }
             (_, value) => html! { (self.text(field, value)) },
         }
     }
@@ -768,7 +772,13 @@ type Marks = HashMap<(i64, String), (&'static str, String, String)>;
 /// editor from the server.
 fn kind(ty: FieldType) -> &'static str {
     match ty {
-        FieldType::Text | FieldType::Email | FieldType::Phone | FieldType::Url => "text",
+        FieldType::Text
+        | FieldType::Email
+        | FieldType::Phone
+        | FieldType::Url
+        | FieldType::Duration
+        | FieldType::Color
+        | FieldType::Icon => "text",
         FieldType::Number => "number",
         FieldType::Date => "date",
         FieldType::Time => "time",
@@ -2500,6 +2510,79 @@ fn control(field: &Field) -> String {
     format!("f.{}", field.internal_name)
 }
 
+/// The colours a colour field offers in the record form (any other can be
+/// typed in a cell or sent through the API).
+const PALETTE: [&str; 16] = [
+    "#d93025", "#e8710a", "#f9ab00", "#188038", "#12857b", "#1a73e8", "#3949ab", "#8e24aa",
+    "#d01884", "#795548", "#5f6368", "#000000", "#f28b82", "#fdd663", "#81c995", "#8ab4f8",
+];
+
+/// The colours the form offers: the palette, and the colour the record
+/// holds if it is another.
+fn palette(value: &str) -> Vec<(String, String, Markup)> {
+    let mut offered: Vec<(String, String, Markup)> = PALETTE
+        .iter()
+        .map(|hex| (hex.to_string(), hex.to_string(), swatch(hex)))
+        .collect();
+    if !PALETTE.contains(&value) && no50kyear_core::value::is_color(value) {
+        offered.push((value.to_string(), value.to_string(), swatch(value)));
+    }
+    offered
+}
+
+/// A square of a colour. Drawn, not styled: a colour of a record never
+/// becomes CSS. `hex` is a checked colour (`value::is_color`).
+fn swatch(hex: &str) -> Markup {
+    html! {
+        svg.nx-swatch viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" {
+            rect x="0.5" y="0.5" width="15" height="15" rx="3" fill=(hex) stroke="currentColor" stroke-opacity="0.3" {}
+        }
+    }
+}
+
+/// An icon of the fixed set, drawn in the colour of the text.
+pub(crate) fn icon(name: &str) -> Markup {
+    html! {
+        @if let Some(path) = no50kyear_core::icon::path(name) {
+            svg.nx-icon viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" {
+                path d=(path) {}
+            }
+        }
+    }
+}
+
+/// A choice among drawn things (colours, icons): one radio button each,
+/// "none" first, and what the record holds if it is not among them.
+fn pictures(
+    label: &str,
+    name: &str,
+    none: &str,
+    offered: &[(String, String, Markup)],
+    value: &str,
+    problems: &page::Problems,
+) -> Markup {
+    let problem = problems.field(name);
+    html! {
+        fieldset.nx-field.nx-pictures aria-invalid=[problem.map(|_| "true")] {
+            legend.nx-field-label { (label) }
+            label.nx-picture title=(none) {
+                input type="radio" name=(name) value="" checked[value.is_empty()];
+                span.nx-picture-none { (none) }
+            }
+            @for (sent, title, drawn) in offered {
+                label.nx-picture title=(title) {
+                    input type="radio" name=(name) value=(sent) checked[sent == value] aria-label=(title);
+                    (drawn)
+                }
+            }
+            @if let Some(problem) = problem {
+                span.nx-field-error role="alert" { (problem) }
+            }
+        }
+    }
+}
+
 /// A value as the form control of its type wants it: the browser's date,
 /// time and date-time inputs speak ISO, whatever the language; an option
 /// is its label, a user their id.
@@ -2521,6 +2604,8 @@ fn control_value(grid: &Grid, field: &Field, value: &Value) -> String {
             .join(&separator()),
         // The HTML, for the editor.
         Value::Text(html) if field.ty == FieldType::RichText => html.clone(),
+        // The name, which the radio buttons send.
+        Value::Text(name) if field.ty == FieldType::Icon => name.clone(),
         other => grid.text(field, other),
     }
 }
@@ -2688,6 +2773,15 @@ fn record_panel(
                     FieldType::Datetime => (page::field(&field.name, &name, "datetime-local", &value, field.required, problems)),
                     FieldType::Email => (page::field(&field.name, &name, "email", &value, field.required, problems)),
                     FieldType::Phone => (page::field(&field.name, &name, "tel", &value, field.required, problems)),
+                    FieldType::Color => {
+                        @let offered: Vec<(String, String, Markup)> = palette(&value);
+                        (pictures(&field.name, &name, &i18n::t(l, "color.none"), &offered, &value, problems))
+                    }
+                    FieldType::Icon => {
+                        @let offered: Vec<(String, String, Markup)> = no50kyear_core::icon::ICONS.iter()
+                            .map(|(n, _)| (n.to_string(), no50kyear_core::icon::label(l, n), icon(n))).collect();
+                        (pictures(&field.name, &name, &i18n::t(l, "icon.none"), &offered, &value, problems))
+                    }
                     FieldType::Choice => {
                         @let held = record.map_or(&empty, |r| r.value(field.id));
                         @let options: Vec<(String, String)> = std::iter::once((String::new(), String::new()))

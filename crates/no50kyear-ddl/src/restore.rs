@@ -1092,6 +1092,7 @@ pub async fn load<R: Read + Seek>(
                             FieldType::Datetime => ("timestamptz", format!("s.{name}")),
                             // Its text form, `("address",lat,lon)`, as COPY wrote it.
                             FieldType::Location => ("meta.location", format!("s.{name}")),
+                            FieldType::Duration => ("interval", format!("s.{name}")),
                             _ => ("text", format!("s.{name}")),
                         };
                         staged.push(format!("{name} {kind}"));

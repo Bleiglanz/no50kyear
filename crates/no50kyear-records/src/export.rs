@@ -242,6 +242,8 @@ impl<'a> Records<'a> {
             Value::Date(d) => Cell::Date(*d),
             Value::Time(t) => Cell::Time(*t),
             Value::Instant(t) => Cell::Instant(*t),
+            // `1:30`, which an import reads back.
+            Value::Duration(seconds) => Cell::Text(no50kyear_core::format::duration(*seconds)),
             Value::Choice(id) => Cell::Text(option(id)),
             Value::Choices(ids) => {
                 Cell::Text(ids.iter().map(option).collect::<Vec<_>>().join(&separator))

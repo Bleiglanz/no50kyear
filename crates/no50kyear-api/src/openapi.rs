@@ -40,6 +40,17 @@ fn value_schema(ty: FieldType) -> Json {
             },
             "additionalProperties": false
         }),
+        FieldType::Duration => json!({
+            "type": "integer",
+            "description": "Whole seconds, negative for a duration back in time.",
+            "minimum": -no50kyear_core::format::DURATION_MAX,
+            "maximum": no50kyear_core::format::DURATION_MAX
+        }),
+        FieldType::Color => json!({ "type": "string", "pattern": "^#[0-9a-f]{6}$" }),
+        FieldType::Icon => json!({
+            "type": "string",
+            "enum": no50kyear_core::icon::ICONS.iter().map(|(name, _)| *name).collect::<Vec<_>>()
+        }),
         _ => json!({ "type": "string" }),
     }
 }

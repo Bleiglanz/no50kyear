@@ -51,6 +51,24 @@ fn internal(e: sqlx::Error) -> Error {
     Error::internal(e)
 }
 
+/// The seconds of an interval as PostgreSQL writes it in its default
+/// style: `01:30:00`, `-00:10:00`, `1000:00:00` (a duration has no days).
+fn interval_seconds(text: &str) -> Option<i64> {
+    let (negative, rest) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let mut parts = rest.split(':');
+    let h: i64 = parts.next()?.parse().ok()?;
+    let m: i64 = parts.next()?.parse().ok()?;
+    let s: f64 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let all = h * 3600 + m * 60 + s.round() as i64;
+    Some(if negative { -all } else { all })
+}
+
 /// A value as the trigger wrote it (text, instants in UTC) as a value of
 /// the field's type. What cannot be read (a field whose type changed
 /// since) is shown as text.
@@ -87,6 +105,7 @@ fn stored(ty: FieldType, text: Option<&str>) -> Value {
         FieldType::LinkOne => text.parse().ok().map(Value::Link),
         FieldType::File => text.parse().ok().map(Value::File),
         FieldType::Files => files_of_array(text),
+        FieldType::Duration => interval_seconds(text).map(Value::Duration),
         // The trigger writes the row value as JSON.
         FieldType::Location => serde_json::from_str(text)
             .ok()
