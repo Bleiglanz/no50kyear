@@ -258,6 +258,10 @@ impl<'a> Records<'a> {
     /// Whether the caller's roles allow writing this field (the table's
     /// rule for the action comes on top).
     pub fn may_write(&self, field: &Field) -> bool {
+        // A calculated field is written by the database alone (plan 5.3).
+        if field.settings.formula.is_some() {
+            return false;
+        }
         self.is_admin()
             || field
                 .writable_roles

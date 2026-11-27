@@ -147,6 +147,83 @@ pub fn compile_for_policy<'a>(
     compiler.pred(expr, table, "", false, false)
 }
 
+/// Whether a value depends on the row alone and nothing else: no session
+/// (user, roles, today, now, time zone), no other table. What a generated
+/// column may be made of (plan 5.3).
+pub fn of_the_row(expr: &Expr) -> bool {
+    match expr {
+        Expr::Field { .. } | Expr::Lit { .. } | Expr::Const { .. } => true,
+        Expr::Add { left, right }
+        | Expr::Sub { left, right }
+        | Expr::Mul { left, right }
+        | Expr::Div { left, right }
+        | Expr::Eq { left, right, .. }
+        | Expr::Ne { left, right, .. }
+        | Expr::Lt { left, right }
+        | Expr::Le { left, right }
+        | Expr::Gt { left, right }
+        | Expr::Ge { left, right }
+        | Expr::Contains { left, right, .. }
+        | Expr::StartsWith { left, right, .. }
+        | Expr::EndsWith { left, right, .. } => of_the_row(left) && of_the_row(right),
+        Expr::Neg { arg }
+        | Expr::Round { arg, .. }
+        | Expr::Not { arg }
+        | Expr::IsEmpty { arg }
+        | Expr::DateAdd { arg, .. }
+        | Expr::DateStart { arg, .. }
+        | Expr::StartOf { arg }
+        | Expr::EndOf { arg } => of_the_row(arg),
+        Expr::Concat { args }
+        | Expr::Coalesce { args }
+        | Expr::And { args }
+        | Expr::Or { args } => args.iter().all(of_the_row),
+        Expr::In { value, list, .. }
+        | Expr::HasAny { value, list }
+        | Expr::HasAll { value, list } => of_the_row(value) && list.iter().all(of_the_row),
+        Expr::If {
+            cond,
+            then,
+            otherwise,
+        } => of_the_row(cond) && of_the_row(then) && of_the_row(otherwise),
+        Expr::CurrentUser
+        | Expr::HasRole { .. }
+        | Expr::Today { .. }
+        | Expr::Now { .. }
+        | Expr::DateOf { .. }
+        | Expr::Linked { .. }
+        | Expr::AnyLinking { .. } => false,
+    }
+}
+
+/// A formula as the text of a generated column of `table` (plan 5.3): the
+/// value and its type. Literals are written into it as for a policy; the
+/// columns are the row's. Only what [`of_the_row`] allows.
+pub fn compile_formula<'a>(
+    expr: &Expr,
+    table: &'a Table,
+    scope: &Scope<'_, 'a>,
+) -> Result<(String, Ty)> {
+    if !of_the_row(expr) {
+        bail!("a formula is made of the record's own fields");
+    }
+    let session = Session {
+        user: String::new(),
+        roles: String::new(),
+        today: String::new(),
+        now: String::new(),
+        zone: String::new(),
+    };
+    let mut compiler = Compiler {
+        scope,
+        session: &session,
+        values: Vec::new(),
+        inline: true,
+    };
+    let value = compiler.val(expr, table, "")?;
+    Ok((value.sql, value.ty))
+}
+
 /// The tables whose rows a condition on `table` reads besides its own: the
 /// targets of `linked` and the tables of `any_linking`, by id. What the
 /// check against rules that lead back to their own table walks (ADR 2 §10).
@@ -396,11 +473,14 @@ impl<'a> Compiler<'_, 'a> {
                     parts.push(format!("coalesce({}, '')", a.sql));
                 }
                 if parts.is_empty() {
-                    parts.push("''".into());
+                    parts.push("CAST('' AS text)".into());
                 }
-                // `||` of texts, which a generated column may use (`concat` may not).
+                // `||` of texts, which a generated column may use (`concat` may
+                // not); empty is no value. `length`, not `NULLIF`: comparing
+                // texts there would need a collation.
+                let joined = parts.join(" || ");
                 Val {
-                    sql: format!("NULLIF({}, '')", parts.join(" || ")),
+                    sql: format!("(CASE WHEN length({joined}) > 0 THEN {joined} END)"),
                     nullable: true,
                     ty: Ty::Text,
                 }
@@ -765,39 +845,62 @@ impl<'a> Compiler<'_, 'a> {
 /// that a stored condition names cannot be renamed, retyped or removed
 /// without the condition (ADR 3 §8).
 pub fn names_field(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field: i64) -> bool {
-    fn value(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field: i64) -> bool {
-        match expr {
-            Expr::Add { left, right }
-            | Expr::Sub { left, right }
-            | Expr::Mul { left, right }
-            | Expr::Div { left, right } => {
-                value(left, table, catalog, field) || value(right, table, catalog, field)
-            }
-            Expr::Neg { arg } | Expr::Round { arg, .. } => value(arg, table, catalog, field),
-            Expr::Concat { args } | Expr::Coalesce { args } => {
-                args.iter().any(|a| value(a, table, catalog, field))
-            }
-            Expr::If {
-                cond,
-                then,
-                otherwise,
-            } => {
-                names_field(cond, table, catalog, field)
-                    || value(then, table, catalog, field)
-                    || value(otherwise, table, catalog, field)
-            }
-            Expr::Field { name } => table
-                .fields
-                .iter()
-                .any(|f| f.id == field && f.internal_name == *name),
-            Expr::DateAdd { arg, .. }
-            | Expr::DateStart { arg, .. }
-            | Expr::DateOf { arg }
-            | Expr::StartOf { arg }
-            | Expr::EndOf { arg } => value(arg, table, catalog, field),
-            _ => false,
+    value_names_field(expr, table, catalog, field)
+        || condition_names_field(expr, table, catalog, field)
+}
+
+/// Whether a value (a formula) names a field of `table`.
+pub fn value_names_field(
+    expr: &Expr,
+    table: &Table,
+    catalog: &WorkspaceCatalog,
+    field: i64,
+) -> bool {
+    value(expr, table, catalog, field)
+}
+
+fn value(expr: &Expr, table: &Table, catalog: &WorkspaceCatalog, field: i64) -> bool {
+    match expr {
+        Expr::Add { left, right }
+        | Expr::Sub { left, right }
+        | Expr::Mul { left, right }
+        | Expr::Div { left, right } => {
+            value(left, table, catalog, field) || value(right, table, catalog, field)
         }
+        Expr::Neg { arg } | Expr::Round { arg, .. } => value(arg, table, catalog, field),
+        Expr::Concat { args } | Expr::Coalesce { args } => {
+            args.iter().any(|a| value(a, table, catalog, field))
+        }
+        Expr::If {
+            cond,
+            then,
+            otherwise,
+        } => {
+            names_field(cond, table, catalog, field)
+                || value(then, table, catalog, field)
+                || value(otherwise, table, catalog, field)
+        }
+        Expr::Field { name } => table
+            .fields
+            .iter()
+            .any(|f| f.id == field && f.internal_name == *name),
+        Expr::DateAdd { arg, .. }
+        | Expr::DateStart { arg, .. }
+        | Expr::DateOf { arg }
+        | Expr::StartOf { arg }
+        | Expr::EndOf { arg } => value(arg, table, catalog, field),
+        _ => false,
     }
+}
+
+/// Whether a condition names a field: in a value, as the link it follows,
+/// or in the condition it puts on the other table.
+fn condition_names_field(
+    expr: &Expr,
+    table: &Table,
+    catalog: &WorkspaceCatalog,
+    field: i64,
+) -> bool {
     let via = |table: &Table, name: &str| {
         table
             .fields

@@ -155,6 +155,12 @@ pub fn router(state: AppState) -> Router {
                 .delete(table::remove_field),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/fields/{field}/formula",
+            get(table::formula::show)
+                .post(table::formula::rebuild)
+                .put(table::formula::save),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/forms/{form}",
             get(table::forms::show).put(table::forms::save),
         )

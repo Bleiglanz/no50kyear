@@ -758,6 +758,9 @@ pub struct NewField {
     /// Links: the name of the field the other table gets.
     #[serde(default)]
     reverse_name: String,
+    /// Calculated by a formula, which is put together after.
+    #[serde(default)]
+    calculated: Option<String>,
 }
 
 /// The tables of the workspace a field can link to, for a select.
@@ -822,6 +825,11 @@ fn new_field_form(
                 (select(&i18n::t(l, "field.link.target"), "target", targets, &given.target, problems))
                 (field(&i18n::t(l, "field.link.reverse_name"), "reverse_name", "text", &given.reverse_name, false, problems))
                 (check("many_to_many", &i18n::t(l, "field.link.many_to_many"), given.many_to_many.is_some()))
+            }
+            // Number, text, yes / no, date, time, date and time: calculated by a formula (plan 5.3).
+            (check("calculated", &i18n::t(l, "formula.calculated"), given.calculated.is_some()))
+            @if let Some(problem) = problems.field("formula") {
+                span.nx-field-error role="alert" { (problem) }
             }
             button type="submit" { (i18n::t(l, "form.create")) }
         }
@@ -899,6 +907,10 @@ pub struct FieldForm {
     /// What the two can be: (value, label). Not sent; filled in for the form.
     sources: Vec<(String, String)>,
     matchings: Vec<(String, String)>,
+    /// A calculated field (plan 5.3): shown, not sent.
+    calculated: bool,
+    /// Sent: the field stops being calculated and keeps its values.
+    stop_calculating: Option<String>,
 }
 
 impl FieldForm {
@@ -929,6 +941,7 @@ impl FieldForm {
                 "no_overlap" => form.no_overlap = on(),
                 "no_overlap_within" => form.no_overlap_within = value.clone(),
                 "source" => form.source = value.clone(),
+                "stop_calculating" => form.stop_calculating = on(),
                 "matching" => form.matching = value.clone(),
                 other => {
                     // `o.<n>.<part>`: one control of row n of the option editor.
@@ -1152,6 +1165,17 @@ fn field_panel(
                 (other_name)
                 (field(&i18n::t(l, "form.internal_name"), "internal_name", "text", &given.internal_name, true, problems))
                 (select(&i18n::t(l, "field.type_label"), "type", &types(l), &given.ty, problems))
+                // A calculated field: its formula, and the way back to a field of its own.
+                @if given.calculated {
+                    p.nx-note {
+                        (i18n::t(l, "formula.is_calculated")) " "
+                        a.nx-formula-link href={ (address) "/formula" } hx-get={ (address) "/formula" } hx-target="#nx-panel" { (i18n::t(l, "formula.edit")) }
+                    }
+                    @if let Some(problem) = problems.field("formula") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    (check("stop_calculating", &i18n::t(l, "formula.stop"), false))
+                }
                 @let offered: Vec<&OptionRow> = given.options.iter()
                     .filter(|o| !o.id.is_empty() && !o.archived && !o.delete).collect();
                 @if !given.target.is_empty() {
@@ -1363,6 +1387,7 @@ macro_rules! builder {
 
 // Declared here, behind the macro it uses.
 pub mod forms;
+pub mod formula;
 pub mod prints;
 pub mod rules;
 
@@ -1431,9 +1456,26 @@ pub async fn add_field(
             "field.type_not_available",
         )]));
     };
+    // A calculated field starts with a formula that is a value of its type;
+    // the builder makes the real one.
+    let formula = given.calculated.is_some().then(|| match ty {
+        FieldType::Number => serde_json::json!({"op": "lit", "type": "number", "value": "0"}),
+        FieldType::Bool => serde_json::json!({"op": "lit", "type": "bool", "value": false}),
+        FieldType::Date => serde_json::json!({"op": "lit", "type": "date", "value": "2000-01-01"}),
+        FieldType::Time => serde_json::json!({"op": "lit", "type": "time", "value": "00:00:00"}),
+        FieldType::Datetime => {
+            serde_json::json!({"op": "lit", "type": "datetime", "value": "2000-01-01T00:00:00Z"})
+        }
+        _ => serde_json::json!({"op": "concat", "args": []}),
+    });
     // Text is what people search for; the other settings start off.
     let input = FieldInput {
-        searchable: ty.is_text() || matches!(ty, FieldType::RichText | FieldType::Location),
+        searchable: formula.is_none()
+            && (ty.is_text() || matches!(ty, FieldType::RichText | FieldType::Location)),
+        settings: formula.clone().map(|formula| FieldSettings {
+            formula: Some(formula),
+            ..FieldSettings::default()
+        }),
         link: ty.is_link().then(|| LinkInput {
             target: given.target.clone(),
             many_to_many: given.many_to_many.is_some(),
@@ -1447,6 +1489,11 @@ pub async fn add_field(
         field: input,
     };
     match engine::apply(&state.db, &inside.principal, inside.ws(), &change, false).await {
+        // A calculated field: on to its formula.
+        Ok(applied) if formula.is_some() => {
+            let name = applied.field.unwrap_or_default();
+            page::go(&inside.visitor, &format!("{base}/fields/{name}/formula"))
+        }
         // A choice is of no use without options: on to its settings.
         Ok(applied) if ty.has_options() => {
             let name = applied.field.unwrap_or_default();
@@ -1672,6 +1719,8 @@ pub async fn field_settings(
             .unwrap_or_default(),
         sources: Vec::new(),
         matchings: Vec::new(),
+        calculated: found.settings.formula.is_some(),
+        stop_calculating: None,
     };
     let mut given = given;
     choice_sources(&inside, place.table, &mut given);
@@ -1712,6 +1761,7 @@ pub async fn change_field(
     };
     given.target = link_target_name(&inside, found);
     given.scopes = overlap_scopes(place.table, &found.internal_name);
+    given.calculated = found.settings.formula.is_some();
     choice_sources(&inside, place.table, &mut given);
     let roles = crate::members::role_choices(&state, &inside).await;
     let l = inside.visitor.locale;
@@ -1798,14 +1848,24 @@ pub async fn change_field(
                     readable: given.read_roles.clone(),
                     writable: given.write_roles.clone(),
                 }),
-                settings: (ty == FieldType::Appointment || ty.is_dynamic_choice()).then(|| {
-                    FieldSettings {
-                        no_overlap: given.no_overlap.as_ref().map(|_| NoOverlap {
-                            within: Some(given.no_overlap_within.clone()).filter(|w| !w.is_empty()),
-                        }),
-                        source: given.choice_source(),
-                    }
-                }),
+                settings: if given.stop_calculating.is_some() {
+                    // Not calculated any more: the column keeps the values it has.
+                    Some(FieldSettings {
+                        formula: None,
+                        ..found.settings.clone()
+                    })
+                } else {
+                    (ty == FieldType::Appointment || ty.is_dynamic_choice()).then(|| {
+                        FieldSettings {
+                            no_overlap: given.no_overlap.as_ref().map(|_| NoOverlap {
+                                within: Some(given.no_overlap_within.clone())
+                                    .filter(|w| !w.is_empty()),
+                            }),
+                            source: given.choice_source(),
+                            formula: None,
+                        }
+                    })
+                },
             },
         }
     };

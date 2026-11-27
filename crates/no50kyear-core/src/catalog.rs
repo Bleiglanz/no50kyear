@@ -278,6 +278,10 @@ pub struct FieldSettings {
     /// A choice from a table: where its records come from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<ChoiceSource>,
+    /// A calculated field (plan 5.3): the expression (AST, formula nodes)
+    /// its generated column is made of, from the record's own fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula: Option<Value>,
 }
 
 /// The records a choice from a table offers (plan 5.1): those of a table,
@@ -317,7 +321,7 @@ pub struct NoOverlap {
 impl Document for FieldSettings {
     const KIND: &'static str = "field settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &["no_overlap", "source"];
+    const KEYS: &'static [&'static str] = &["no_overlap", "source", "formula"];
 }
 
 /// A stored condition, `{"v": 1, "expr": …}`. The expression stays JSON until

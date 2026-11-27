@@ -399,6 +399,27 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/fields/{field}/formula",
+        "GET",
+        "/w/4/a/lab/t/items/fields/total/formula",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields/{field}/formula",
+        "POST",
+        "/w/4/a/lab/t/items/fields/total/formula",
+        "n.k=number&n.v=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/fields/{field}/formula",
+        "PUT",
+        "/w/4/a/lab/t/items/fields/total/formula",
+        "n.k=number&n.v=1",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/fields/{field}",
         "PATCH",
         "/w/4/a/lab/t/items/fields/name",
@@ -877,6 +898,13 @@ async fn world(site: &Site) -> Browser {
     .await;
     olga.post(site, "/w/4/a/lab/t/items/fields", "name=Due&type=date")
         .await;
+    // A calculated field, for the page of its formula.
+    olga.post(
+        site,
+        "/w/4/a/lab/t/items/fields",
+        "name=Total&type=number&calculated=1",
+    )
+    .await;
     let made = olga
         .post(
             site,

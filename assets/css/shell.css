@@ -389,3 +389,12 @@ body.nx-stretching, body.nx-stretching * { cursor: ew-resize !important; user-se
 .nx-pivot .nx-num { text-align: right; font-variant-numeric: tabular-nums; }
 .nx-pivot thead th, .nx-pivot tfoot th, .nx-pivot tfoot td, .nx-pivot .nx-pivot-total { font-weight: 600; background: var(--nx-c-gray-bg, rgba(0, 0, 0, .03)); }
 
+
+/* The formula builder (plan 5.3): parts within parts. */
+.nx-formula-part { border-left: 3px solid var(--nx-line); padding: .25rem 0 .25rem .5rem; margin: .25rem 0; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.nx-formula-part[aria-invalid] { border-left-color: var(--nx-c-red, #d93025); }
+.nx-formula-parts { flex-basis: 100%; padding-left: .5rem; }
+.nx-formula-item { display: flex; align-items: flex-start; gap: .25rem; }
+.nx-formula-if { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.nx-formula-if > span { color: var(--nx-muted); min-width: 3rem; }
+.nx-formula-inline { display: inline-flex; gap: .25rem; align-items: center; }

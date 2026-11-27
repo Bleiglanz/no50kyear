@@ -463,7 +463,20 @@ async fn build(
                 && table_name(number(f, "tbl_id")).is_some()
         })
         .collect();
-    fields.sort_by_key(|f| (number(f, "tbl_id"), number(f, "position"), number(f, "id")));
+    // A calculated field after those its formula is made of (plan 5.3).
+    let calculated = |f: &Value| {
+        f.get("settings")
+            .and_then(|s| s.get("formula"))
+            .is_some_and(|formula| !formula.is_null())
+    };
+    fields.sort_by_key(|f| {
+        (
+            number(f, "tbl_id"),
+            calculated(f),
+            number(f, "position"),
+            number(f, "id"),
+        )
+    });
     let other_side = |field: &Value| -> Option<&Value> {
         fields.iter().copied().find(|f| {
             number(f, "relation_id") == number(field, "relation_id")
@@ -523,6 +536,14 @@ async fn build(
                     .collect()
             }),
             roles: field_roles(field),
+            // A calculated field is made with its formula; nothing is loaded into it.
+            settings: calculated(field).then(|| FieldSettings {
+                formula: field
+                    .get("settings")
+                    .and_then(|s| s.get("formula"))
+                    .cloned(),
+                ..FieldSettings::default()
+            }),
             ..FieldInput::new(text(field, "name"), ty)
         };
         if ty.is_link() {
@@ -663,10 +684,16 @@ async fn build(
             .await
             .map_err(internal)?;
             let new_column: Option<String> = found.and_then(|r| r.get("physical_column"));
-            if let (Some(old), Some(new), Some(ty)) = (
+            // The database writes a calculated column itself.
+            let generated = field
+                .get("settings")
+                .and_then(|s| s.get("formula"))
+                .is_some_and(|f| !f.is_null());
+            if let (Some(old), Some(new), Some(ty), false) = (
                 field.get("physical_column").and_then(Value::as_str),
                 new_column,
                 FieldType::parse(text(field, "type")),
+                generated,
             ) {
                 columns.push((old.to_string(), new, ty));
             }

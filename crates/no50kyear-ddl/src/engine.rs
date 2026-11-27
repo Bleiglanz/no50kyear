@@ -2070,6 +2070,98 @@ async fn check_default_options(
     }
 }
 
+/// A formula of a field as the text of its generated column (plan 5.3):
+/// made of the record's own fields that are in use and not calculated
+/// themselves (PostgreSQL computes a generated column from the others), of
+/// the field's type, and refused with the field's message otherwise.
+async fn formula_sql(
+    work: &mut Work,
+    table: i64,
+    field: Option<i64>,
+    ty: FieldType,
+    formula: &Value,
+) -> Result<String, Error> {
+    let wrong = || one(FieldError::new("formula", "field.formula_not_valid"));
+    if !matches!(
+        ty,
+        FieldType::Text
+            | FieldType::Number
+            | FieldType::Bool
+            | FieldType::Date
+            | FieldType::Time
+            | FieldType::Datetime
+    ) {
+        return Err(one(FieldError::new("type", "field.formula_type_not_valid")));
+    }
+    let expr: no50kyear_core::expr::Expr =
+        serde_json::from_value(formula.clone()).map_err(|_| wrong())?;
+    let catalog = rules::catalog(work).await?;
+    let found = catalog
+        .tables()
+        .iter()
+        .find(|t| t.id == table)
+        .ok_or_else(|| no_table(""))?;
+    /// Gives a closure the signature a scope wants.
+    fn fields_by<
+        'a,
+        F: Fn(&'a no50kyear_core::catalog::Table) -> Vec<&'a no50kyear_core::catalog::Field>,
+    >(
+        f: F,
+    ) -> F {
+        f
+    }
+    let usable = fields_by(|t| {
+        t.fields
+            .iter()
+            .filter(|f| {
+                f.state == no50kyear_core::catalog::FieldState::Active
+                    && f.physical_column.is_some()
+                    && f.settings.formula.is_none()
+                    && Some(f.id) != field
+            })
+            .collect()
+    });
+    let scope = no50kyear_query::Scope {
+        schema: &catalog.workspace.schema_name,
+        catalog: &catalog,
+        fields: &usable,
+    };
+    let table = found;
+    let (sql, got) =
+        no50kyear_query::expr::compile_formula(&expr, table, &scope).map_err(|_| wrong())?;
+    if Some(got) != no50kyear_core::expr::Ty::of(ty) {
+        return Err(one(FieldError::new("formula", "field.formula_wrong_type")));
+    }
+    Ok(sql)
+}
+
+/// A calculated field of the table whose formula names this field, if there
+/// is one: such a field keeps its name and type.
+async fn formula_naming(work: &mut Work, table: i64, field: i64) -> Result<Option<String>, Error> {
+    let catalog = rules::catalog(work).await?;
+    let Some(found) = catalog.tables().iter().find(|t| t.id == table) else {
+        return Ok(None);
+    };
+    Ok(found
+        .fields
+        .iter()
+        .filter(|f| f.state == no50kyear_core::catalog::FieldState::Active && f.id != field)
+        .find(|f| {
+            f.settings
+                .formula
+                .as_ref()
+                .and_then(|j| serde_json::from_value::<no50kyear_core::expr::Expr>(j.clone()).ok())
+                .is_some_and(|e| {
+                    no50kyear_query::expr::value_names_field(&e, found, &catalog, field)
+                })
+        })
+        .map(|f| f.name.clone()))
+}
+
+fn used_in_formula(field: &str) -> Error {
+    Error::new(ErrorKind::Conflict, "field.used_in_formula").param("field", field)
+}
+
 /// The types a field can have that "no overlap" is counted within: an
 /// exclusion constraint compares it with `=`, which `btree_gist` offers.
 fn overlap_scope_fits(ty: FieldType) -> bool {
@@ -2302,6 +2394,14 @@ async fn add_field(work: &mut Work, table: &str, input: &FieldInput) -> Result<T
             "field.required_needs_default",
         )));
     }
+    let formula = input.settings.as_ref().and_then(|s| s.formula.clone());
+    if formula.is_some() && (input.required || default.is_some() || input.searchable) {
+        return Err(one(FieldError::new("formula", "field.calculated_plain")));
+    }
+    let generated = match &formula {
+        Some(formula) => Some(formula_sql(work, table.id, None, input.ty, formula).await?),
+        None => None,
+    };
     let column = next_physical(work, "f").await?;
     let field_id: i64 = sqlx::query_scalar(
         "INSERT INTO meta.field (workspace_id, tbl_id, name, internal_name, physical_column, type, position, \
@@ -2338,13 +2438,22 @@ async fn add_field(work: &mut Work, table: &str, input: &FieldInput) -> Result<T
     // A constant default and NOT NULL with it do not rewrite the table.
     let mut definition =
         format!("ALTER TABLE {schema}.{physical} ADD COLUMN {column} {column_type}");
+    // Calculated: the database writes it, for the rows there are too (a rewrite).
+    if let Some(sql) = &generated {
+        definition.push_str(&format!(" GENERATED ALWAYS AS ({sql}) STORED"));
+    }
     if let Some(default) = &default {
         definition.push_str(&format!(" DEFAULT {default}"));
     }
     if input.required {
         definition.push_str(" NOT NULL");
     }
-    work.run(Class::Instant, definition).await?;
+    let class = if generated.is_some() && has_rows {
+        Class::Rewrite
+    } else {
+        Class::Instant
+    };
+    work.run(class, definition).await?;
     work.run(Class::Instant, column_grant(&schema, &physical, &column))
         .await?;
     constrain(work, &physical, &column, input.ty).await?;
@@ -2411,6 +2520,43 @@ async fn update_field(
     {
         return Err(overlap_scope_kept(&appointment));
     }
+    if (renamed || input.ty != old.ty)
+        && let Some(calculated) = formula_naming(work, table.id, old.id).await?
+    {
+        return Err(used_in_formula(&calculated));
+    }
+    // A calculated field: its formula changes, or it stops being calculated
+    // and keeps its values; a field is calculated from the start or never.
+    let was = no50kyear_core::document::decode::<FieldSettings>(&old.settings)
+        .ok()
+        .and_then(|s| s.formula);
+    let wants = match &input.settings {
+        Some(settings) => settings.formula.clone(),
+        None => was.clone(),
+    };
+    if wants.is_some() && was.is_none() {
+        return Err(one(FieldError::new(
+            "formula",
+            "field.formula_on_new_field",
+        )));
+    }
+    if was.is_some() && input.ty != old.ty {
+        return Err(one(FieldError::new("type", "field.calculated_type_fixed")));
+    }
+    if wants.is_some()
+        && (input.required
+            || input.searchable
+            || input.default.as_ref().is_some_and(|d| !d.is_null()))
+    {
+        return Err(one(FieldError::new("formula", "field.calculated_plain")));
+    }
+    let new_expression = match (&was, &wants) {
+        (Some(before), Some(after)) if before != after => Some(Some(
+            formula_sql(work, table.id, Some(old.id), input.ty, after).await?,
+        )),
+        (Some(_), None) => Some(None),
+        _ => None,
+    };
     let before = work.snapshot(table.id).await?;
     let (name, internal_name, column_type, default) = checked_field(input)?;
     // A foreign key without an index makes every deletion in the other table a
@@ -2649,6 +2795,23 @@ async fn update_field(
     .await
     .map_err(internal)?;
 
+    match new_expression {
+        Some(Some(sql)) => {
+            work.run(
+                Class::Rewrite,
+                format!("{on} ALTER COLUMN {column} SET EXPRESSION AS ({sql})"),
+            )
+            .await?
+        }
+        Some(None) => {
+            work.run(
+                Class::Instant,
+                format!("{on} ALTER COLUMN {column} DROP EXPRESSION"),
+            )
+            .await?
+        }
+        None => {}
+    }
     write_field_roles(work, old.id, input).await?;
     settle_settings(work, &table, old.id, &column, input, Some(&old), retyped).await?;
     if input.searchable != old.searchable || (retyped && input.searchable) {
@@ -3775,6 +3938,9 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
     }
     if let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await? {
         return Err(overlap_scope_kept(&appointment));
+    }
+    if let Some(calculated) = formula_naming(work, table.id, old.id).await? {
+        return Err(used_in_formula(&calculated));
     }
     let before = work.snapshot(table.id).await?;
     let schema = work.schema.clone();
