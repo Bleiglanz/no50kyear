@@ -378,6 +378,41 @@ Administrators always may.
 - **“Structure changes”** lists every change of structure with who made
   it.
 
+### Calculated fields, rollups, highlighting, form conditions (since 0.4)
+
+- **Calculated field:** tick “Calculated by a formula” when you make a
+  number, text, yes / no, date, time or date-and-time field. The formula
+  is put together part by part — a field of the record, a number, a text,
+  a date, a sum, difference, product or quotient, a negative, a rounding,
+  texts joined, the first part with a value, “if … then … else” with one
+  test. There is nothing to type in a formula language. The database
+  works the value out whenever a record changes, for the records there
+  are too; nobody writes it. A quotient is cut after ten decimal places;
+  dividing by zero, or by an empty field, gives no value. A formula is
+  made of the record's own fields, not of other calculated fields or of
+  other tables. The fields it uses keep their names and types and cannot
+  go to the trash while it uses them. “Stop calculating” turns the field
+  into an ordinary one that keeps its values. A field is calculated from
+  the start or never.
+- **Summed up from linked records (rollup):** in the settings of an empty
+  number, text or date field, choose a list of links of the table and
+  what to make of its records: their number, or the sum, average,
+  smallest, largest or first value of one of their fields, or their texts
+  joined with “; ”. The value is worked out when it is read, from the
+  records **you** may see — someone who sees fewer lines sees a smaller
+  sum. Nobody writes it; views can filter by it but not order or group by
+  it.
+- **Highlight** (view settings): up to five rules, each one test of one
+  field and a colour, for the whole row or only that field's cell. The
+  first rule that holds counts.
+- **Form conditions** (the form designer): a field can be **shown only
+  if** one test of another field holds, and **changed only if** another
+  holds. The form follows while you type; when the record is saved the
+  server decides again: a field that is not shown keeps what it had, a
+  change to a field that may not be changed now is refused. These
+  conditions belong to the form; a cell of the grid or the REST API is
+  held to the permissions of the table, not to them.
+
 ## Who may do what
 
 Members have a role in the workspace: **Administrator**, **Editor**,

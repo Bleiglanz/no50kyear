@@ -430,6 +430,45 @@ oder nur einige Rollen. Administratoren dürfen immer.
 - **„Strukturänderungen“** listet jede Änderung der Struktur mit der
   Person, die sie gemacht hat.
 
+### Berechnete Felder, Zusammenfassungen, Hervorheben, Formularbedingungen (seit 0.4)
+
+- **Berechnetes Feld:** Kreuzen Sie „Durch eine Formel berechnet“ an,
+  wenn Sie ein Zahlen-, Text-, Ja/Nein-, Datums-, Uhrzeit- oder
+  Datum-und-Uhrzeit-Feld anlegen. Die Formel wird Teil für Teil
+  zusammengesetzt — ein Feld des Datensatzes, eine Zahl, ein Text, ein
+  Datum, Summe, Differenz, Produkt oder Quotient, negativ, gerundet, Texte
+  aneinander, der erste Teil mit Wert, „wenn … dann … sonst“ mit einer
+  Prüfung. Es gibt keine Formelsprache zu tippen. Die Datenbank berechnet
+  den Wert, wann immer sich ein Datensatz ändert, auch für die
+  vorhandenen; niemand schreibt ihn. Ein Quotient wird nach zehn
+  Nachkommastellen abgeschnitten; durch null oder ein leeres Feld geteilt
+  gibt keinen Wert. Eine Formel besteht aus den eigenen Feldern des
+  Datensatzes, nicht aus anderen berechneten Feldern oder anderen
+  Tabellen. Die Felder, die sie verwendet, behalten Namen und Typ und
+  können nicht in den Papierkorb, solange sie sie verwendet. „Nicht mehr
+  berechnen“ macht das Feld zu einem gewöhnlichen, das seine Werte
+  behält. Ein Feld wird von Anfang an berechnet oder nie.
+- **Aus verknüpften Datensätzen zusammengefasst:** In den Einstellungen
+  eines leeren Zahlen-, Text- oder Datumsfeldes wählen Sie eine Liste von
+  Verknüpfungen der Tabelle und was aus ihren Datensätzen werden soll:
+  ihre Anzahl, oder Summe, Durchschnitt, kleinster, größter oder erster
+  Wert eines ihrer Felder, oder ihre Texte mit „; “ aneinandergereiht.
+  Der Wert wird beim Lesen berechnet, aus den Datensätzen, die **Sie**
+  sehen dürfen — wer weniger Zeilen sieht, sieht eine kleinere Summe.
+  Niemand schreibt ihn; Ansichten können danach filtern, aber nicht
+  ordnen oder gruppieren.
+- **Hervorheben** (Einstellungen der Ansicht): bis zu fünf Regeln, je
+  eine Prüfung eines Feldes und eine Farbe, für die ganze Zeile oder nur
+  die Zelle dieses Feldes. Die erste zutreffende Regel zählt.
+- **Formularbedingungen** (Formular-Designer): Ein Feld kann **nur
+  gezeigt werden, wenn** eine Prüfung eines anderen Feldes zutrifft, und
+  **nur geändert werden, wenn** eine andere zutrifft. Das Formular folgt
+  beim Tippen; beim Speichern entscheidet der Server neu: Ein nicht
+  gezeigtes Feld behält, was es hatte, eine Änderung an einem Feld, das
+  jetzt nicht geändert werden darf, wird abgelehnt. Diese Bedingungen
+  gehören zum Formular; eine Zelle des Rasters oder die REST-API halten
+  sich an die Berechtigungen der Tabelle, nicht an sie.
+
 ## Wer was darf
 
 Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,

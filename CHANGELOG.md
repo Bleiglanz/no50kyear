@@ -27,6 +27,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   fields, with the totals of rows, columns and all). A calendar can be
   made of appointments, and an entry's end dragged to another day.
   Database migration 17.
+- **Calculated fields and rollups:** a field can be worked out by a
+  formula from its record (put together by pointing, computed by the
+  database), or sum up the records of a list of links as the reader sees
+  them. Views highlight rows or cells by rules; a record form can show or
+  allow changing a field only where a condition holds.
 - **Metrics for Prometheus** on an address of their own
   (`NO50KYEAR_METRICS_LISTEN`): requests by route with their duration,
   database pools, jobs, live-update streams.
