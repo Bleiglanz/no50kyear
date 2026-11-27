@@ -130,6 +130,9 @@ pub struct Server {
     /// The address people reach this instance at, without a slash at the
     /// end (`https://data.example.org`). Needed for links in mails.
     pub public_url: Option<String>,
+    /// Where `GET /metrics` (Prometheus) is served; never the address of
+    /// the pages. None: nowhere.
+    pub metrics_listen: Option<SocketAddr>,
 }
 
 /// Whether the session cookie gets the `Secure` attribute.
@@ -317,6 +320,7 @@ struct RawServer {
     trusted_proxies: Option<Vec<String>>,
     data_dir: Option<String>,
     public_url: Option<String>,
+    metrics_listen: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -532,6 +536,20 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             "server.listen (NO50KYEAR_LISTEN): \"{listen_text}\" is not an address like 127.0.0.1:8080 or [::]:8080"
         ));
     });
+
+    let metrics_listen = match l.plain("NO50KYEAR_METRICS_LISTEN", raw.server.metrics_listen) {
+        None => None,
+        Some(text) if text.trim().is_empty() => None,
+        Some(text) => match text.parse::<SocketAddr>() {
+            Ok(address) => Some(address),
+            Err(_) => {
+                l.problems.push(format!(
+                    "server.metrics_listen (NO50KYEAR_METRICS_LISTEN): \"{text}\" is not an address like 127.0.0.1:9187"
+                ));
+                None
+            }
+        },
+    };
 
     let level_text = l
         .plain("NO50KYEAR_LOG_LEVEL", raw.log.level)
@@ -1016,6 +1034,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 trusted_proxies,
                 data_dir,
                 public_url,
+                metrics_listen,
             },
             database,
             log: Log { level, format },

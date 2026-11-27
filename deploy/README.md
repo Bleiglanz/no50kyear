@@ -52,6 +52,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_S3_ACCESS_KEY`, `NO50KYEAR_S3_SECRET_KEY` | its credentials, both required with a bucket |
 | `NO50KYEAR_LISTEN` | address to listen on (default `127.0.0.1:8080`) |
 | `NO50KYEAR_TRUSTED_PROXIES` | addresses of reverse proxies whose `X-Forwarded-For` is believed |
+| `NO50KYEAR_METRICS_LISTEN` | address for `GET /metrics` (Prometheus), for example `127.0.0.1:9187`; without it there are none |
 
 Every secret can be given as `NAME_FILE` with a path instead. The same
 settings can be written into a TOML file (`--config`, `NO50KYEAR_CONFIG`, or

@@ -336,3 +336,12 @@ input[type="search"] {
 .nx-help { margin: 0 0 1rem; padding: .5rem .75rem; border: 1px solid var(--nx-line, #ccc); border-radius: 4px; max-width: 60rem; }
 .nx-help summary { cursor: pointer; font-weight: 600; }
 .nx-help ul { margin: .5rem 0 0; padding-left: 1.25rem; }
+
+/* The account page: the code of the authenticator app, recovery codes, sessions. */
+.nx-qr { display: block; margin: 0.6rem 0; image-rendering: pixelated; border: 1px solid var(--nx-border, #ddd); }
+.nx-secret { word-break: break-all; }
+.nx-recovery-codes { border-left: 4px solid var(--nx-accent, #2563eb); padding: 0.4rem 0.8rem; margin: 0.6rem 0; }
+.nx-recovery-codes ol { columns: 2; font-size: 1.05rem; }
+.nx-sessions { border-collapse: collapse; margin: 0.6rem 0; }
+.nx-sessions th, .nx-sessions td { text-align: left; padding: 0.3rem 0.6rem 0.3rem 0; border-bottom: 1px solid var(--nx-border, #ddd); vertical-align: middle; }
+.nx-sessions form { margin: 0; }

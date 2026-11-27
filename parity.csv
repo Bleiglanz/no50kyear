@@ -53,5 +53,5 @@ Integration,Outbound mail from logic,V1,not started,,Mail exists for invitations
 Integration,"Email inbox, linking mails to records",V2,dropped,,Decision log of step 0 (F7),
 AI,"Structure proposals, natural-language filter, script drafting, MCP server",OPT,not started,,Planned for step 5,
 Operations,"Installer, doctor, migrations, backup/restore CLI",MVP,partial,1.11 / 2.12,"Container bootstrap, doctor, migrations, backup, restore as a new workspace or in the place of one (restore --replace), nightly backup. No interactive installer or packages yet (Q84)",docs/guide/operator.md
-Operations,"TOTP, session management UI, metrics endpoint",V1,not started,,,
+Operations,"TOTP, session management UI, metrics endpoint",V1,done,5.8,"Second step by an authenticator app (TOTP) with ten recovery codes; own sessions listed and ended; Prometheus metrics on an address of their own (Q121)",docs/guide/user.en.md#signing-in-safely
 Operations,"OIDC SSO, backup UI",V2,not started,,,

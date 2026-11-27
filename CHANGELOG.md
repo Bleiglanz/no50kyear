@@ -4,6 +4,22 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## 0.4 — not released yet
+
+(The number 0.3 is kept for the importer, which comes last.)
+
+- **A second step when signing in:** on "Your account", an authenticator
+  app is set up with a QR code; signing in then asks for its code after
+  the password. Ten recovery codes, each good once, for a lost phone; a
+  code is never taken twice. `no50kyear admin reset-second-factor` turns
+  it off for someone who lost phone and codes. Database migration 15.
+- **Where you are signed in:** the account page lists every browser
+  signed in with the account (browser, address, last use); one or all
+  others can be signed out.
+- **Metrics for Prometheus** on an address of their own
+  (`NO50KYEAR_METRICS_LISTEN`): requests by route with their duration,
+  database pools, jobs, live-update streams.
+
 ## 0.2.0 — 2026-11-26
 
 - **Live updates:** a page that shows a table follows what others change.

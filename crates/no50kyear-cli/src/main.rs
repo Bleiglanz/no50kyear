@@ -136,6 +136,12 @@ enum AdminTask {
         #[arg(long)]
         password_stdin: bool,
     },
+    /// Turn off the second step of signing in for a user who lost their
+    /// device and their recovery codes, and end their sessions
+    ResetSecondFactor {
+        #[arg(long)]
+        email: String,
+    },
 }
 
 fn init_logging(config: &Config) {
@@ -410,6 +416,22 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         live.close();
     };
 
+    // The metrics on an address of their own, if one is configured.
+    let metrics = match config.server.metrics_listen {
+        Some(address) => {
+            let socket = tokio::net::TcpListener::bind(address)
+                .await
+                .with_context(|| format!("cannot listen for metrics on {address}"))?;
+            tracing::info!(listen = %address, "metrics");
+            let router = no50kyear_web::metrics::router(db.clone());
+            Some(tokio::spawn(async move {
+                if let Err(e) = axum::serve(socket, router).await {
+                    tracing::error!(error = %e, "the metrics listener stopped");
+                }
+            }))
+        }
+        None => None,
+    };
     let socket = tokio::net::TcpListener::bind(config.server.listen)
         .await
         .with_context(|| format!("cannot listen on {}", config.server.listen))?;
@@ -430,6 +452,9 @@ async fn serve(config: &Config) -> Result<(), Failure> {
     }
     listener.abort();
     record_listener.abort();
+    if let Some(metrics) = metrics {
+        metrics.abort();
+    }
     db.close().await;
     tracing::info!("stopped");
     Ok(())
@@ -609,6 +634,15 @@ async fn admin(config: &Config, task: AdminTask) -> Result<(), Failure> {
                     }
                 })
         }
+        AdminTask::ResetSecondFactor { email } => {
+            let auth = no50kyear_auth::Auth::new(db.clone(), no50kyear_auth::Settings::default());
+            auth.reset_second_factor(&email).await.map(|_| {
+                println!(
+                    "the second step of signing in is off for {}; their sessions are ended",
+                    email.trim()
+                );
+            })
+        }
     };
     db.close().await;
     result.map_err(|e| Failure(1, explain(&e)))
@@ -670,6 +704,13 @@ async fn doctor(config: &Config, origin: &str) -> bool {
     println!(
         "  server.public_url        {}",
         config.server.public_url.as_deref().unwrap_or("(not set)")
+    );
+    println!(
+        "  server.metrics_listen    {}",
+        config
+            .server
+            .metrics_listen
+            .map_or_else(|| "(off)".to_string(), |a| format!("{a} (GET /metrics)"))
     );
     match &config.mail {
         // Never the password.

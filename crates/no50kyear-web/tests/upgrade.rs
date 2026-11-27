@@ -120,6 +120,8 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
              DROP FUNCTION meta.linking_count(bigint, bigint); \
              DROP TABLE meta.print_layout; \
              DROP TYPE meta.location; \
+             DROP TABLE meta.second_factor, meta.recovery_code, meta.login_challenge; \
+             ALTER TABLE meta.session DROP COLUMN user_agent, DROP COLUMN address; \
              DELETE FROM meta.schema_migration WHERE version > 6",
         )
         .await;
@@ -141,7 +143,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     let mut conn = site.t.db.owner().acquire().await.unwrap();
     let before = migrate::status(&mut conn, MIGRATIONS).await.unwrap();
     drop(conn);
-    assert_eq!(before.pending, [7, 8, 9, 10, 11, 12, 13, 14]);
+    assert_eq!(before.pending, [7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
     // `migrate` writes a backup first, with this program, of the old database.
     let archive =
@@ -152,7 +154,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
 
     // The upgrade.
     let applied = migrate::run(site.t.db.owner(), MIGRATIONS).await.unwrap();
-    assert_eq!(applied, [7, 8, 9, 10, 11, 12, 13, 14]);
+    assert_eq!(applied, [7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
     // The records are there and are found, also inside a word.
     let mut reader = Browser::of(&site, "olga").await;

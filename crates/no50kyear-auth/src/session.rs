@@ -202,7 +202,9 @@ impl Auth {
     /// gets a new token; the session the browser had before (`previous`) ends.
     ///
     /// An unknown address, a wrong password and a disabled account give the
-    /// same `auth.invalid_credentials`.
+    /// same `auth.invalid_credentials`. An account with a second factor
+    /// gets no session here (`auth.second_factor_required`): the pages go
+    /// through [`Auth::sign_in`], which asks for the code.
     pub async fn login(
         &self,
         email: &str,
@@ -210,6 +212,29 @@ impl Auth {
         client: Option<IpAddr>,
         previous: Option<&str>,
     ) -> Result<Login, Error> {
+        let device = crate::second_factor::Device {
+            address: client,
+            user_agent: None,
+        };
+        match self
+            .sign_in(email, given, client, &device, previous)
+            .await?
+        {
+            crate::second_factor::SignIn::Session(login) => Ok(login),
+            crate::second_factor::SignIn::Code { .. } => Err(Error::new(
+                ErrorKind::Unauthenticated,
+                "auth.second_factor_required",
+            )),
+        }
+    }
+
+    /// The person an address and a password belong to, after the limits.
+    pub(crate) async fn check_password(
+        &self,
+        email: &str,
+        given: &str,
+        client: Option<IpAddr>,
+    ) -> Result<Uuid, Error> {
         let email = email.trim();
         let account = email.to_lowercase();
         self.limit(&account, client)?;
@@ -235,52 +260,16 @@ impl Auth {
             && tokio::task::spawn_blocking(move || password::verify(&stored, &attempt))
                 .await
                 .map_err(Error::internal)?;
-        let user_id = match user_id {
-            Some(id) if matches && active => id,
+        match user_id {
+            Some(id) if matches && active => Ok(id),
             _ => {
                 tracing::warn!(account = %account, client = ?client, "login refused");
-                return Err(Error::new(
+                Err(Error::new(
                     ErrorKind::Unauthenticated,
                     "auth.invalid_credentials",
-                ));
+                ))
             }
-        };
-
-        let new = token::new_token();
-        let mut tx = self.db.auth().begin().await.map_err(internal)?;
-        if let Some(previous) = previous {
-            sqlx::query("DELETE FROM meta.session WHERE token_hash = $1 AND kind = 'browser'")
-                .bind(token::hash(previous))
-                .execute(&mut *tx)
-                .await
-                .map_err(internal)?;
         }
-        sqlx::query(
-            "INSERT INTO meta.session (token_hash, user_id, kind, expires_at, absolute_expires_at, created_by) \
-             VALUES ($1, $2, 'browser', now() + make_interval(secs => least($3, $4)), now() + make_interval(secs => $4), $2)",
-        )
-        .bind(token::hash(&new))
-        .bind(user_id)
-        .bind(seconds(self.settings.idle))
-        .bind(seconds(self.settings.absolute))
-        .execute(&mut *tx)
-        .await
-        .map_err(internal)?;
-        sqlx::query("UPDATE meta.usr SET last_login_at = now() WHERE id = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
-        sqlx::query("INSERT INTO meta.audit_log (actor, action) VALUES ($1, 'auth.login')")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
-        tx.commit().await.map_err(internal)?;
-        Ok(Login {
-            token: new,
-            user_id,
-        })
     }
 
     /// The person behind a browser session token, or None if the token is

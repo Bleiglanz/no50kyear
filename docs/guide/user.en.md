@@ -34,6 +34,27 @@ its storage locations print a “Stock list”.
 Your name, language (English or German), time zone and password are
 under your name at the top right.
 
+### Signing in safely
+
+On the same page ("Your account"):
+
+- **"Second step when signing in"**: "Set up" shows a picture to scan
+  with an authenticator app on your phone (Aegis, FreeOTP, Google
+  Authenticator, a password manager …). Type the six-digit code the app
+  shows and "Turn on". From then on, signing in asks for your password
+  and then for the code of the moment. You get ten recovery codes once:
+  each signs you in one time without the app — keep them somewhere safe.
+  "New recovery codes" (with a code from the app) replaces them; "Turn
+  off" (with your password) ends the second step. Turning it on signs
+  you out in every other browser.
+- **"Where you are signed in"** lists every browser that is signed in
+  with your account, with its address and when it was last used. "Sign
+  out" ends one of them, "Sign out everywhere else" all but this one. If
+  you see one you do not know, sign it out and change your password.
+
+Lost phone and recovery codes? Whoever runs the installation can turn the
+second step off for you (operator guide, "Administrator accounts").
+
 ## Looking at records
 
 Open an app, then a table. You see its first view as a grid.

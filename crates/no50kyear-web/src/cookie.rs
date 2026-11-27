@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The two cookies of No50kyear. Both are `HttpOnly` and `SameSite=Lax`.
+//! The cookies of No50kyear. All are `HttpOnly` and `SameSite=Lax`.
 
 use axum::http::HeaderMap;
 use axum::http::header::COOKIE;
 
 /// The browser session.
 pub const SESSION: &str = "no50kyear_session";
+/// The step between password and code of an account with a second factor:
+/// a token of `meta.login_challenge`, for five minutes.
+pub const CHALLENGE: &str = "no50kyear_challenge";
 /// A random value for visitors who are not logged in; the CSRF token of the
 /// login form is derived from it.
 pub const VISITOR: &str = "no50kyear_visitor";

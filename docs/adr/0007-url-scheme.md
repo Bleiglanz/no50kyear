@@ -57,9 +57,15 @@ The workspace id in the path selects what is asked for. Whether the session may 
 |---|---|---|
 | `/` | GET | home: the user's workspaces |
 | `/login` | GET, POST | login form |
+| `/login/code` | GET, POST | second step of a login: the code of an authenticator app or a recovery code (plan 5.8) |
 | `/logout` | POST | logout |
 | `/invite/{token}` | GET, POST | accept an invitation |
 | `/account` | GET, PATCH | own profile: name, language, time zone, password |
+| `/account/second-factor` | POST, PUT, DELETE | the second step of signing in: set up (a new secret), confirm with a first code, drop a set-up that was not confirmed |
+| `/account/second-factor/off` | POST | turn the second step off, with the password (POST: a password never goes into an address) |
+| `/account/second-factor/recovery-codes` | POST | new recovery codes, for a current code |
+| `/account/sessions` | DELETE | sign out every other browser |
+| `/account/sessions/{id}` | DELETE | sign out one browser (the id is derived from the session, not its token) |
 | `/healthz` | GET | liveness, no session |
 | `/assets/{hash}/{*path}` | GET | embedded assets, content-hashed, cached forever |
 | `/admin` | GET | instance administration |

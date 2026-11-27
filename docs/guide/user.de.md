@@ -38,6 +38,30 @@ haben deutsche Namen.
 Name, Sprache (Deutsch oder Englisch), Zeitzone und Passwort stehen
 unter Ihrem Namen oben rechts.
 
+### Sicher anmelden
+
+Auf derselben Seite („Ihr Konto“):
+
+- **„Zweiter Schritt bei der Anmeldung“**: „Einrichten“ zeigt ein Bild,
+  das Sie mit einer Authenticator-App auf Ihrem Telefon scannen (Aegis,
+  FreeOTP, Google Authenticator, ein Passwortmanager …). Geben Sie den
+  sechsstelligen Code der App ein und „Einschalten“. Von da an fragt die
+  Anmeldung nach Ihrem Passwort und dann nach dem aktuellen Code. Sie
+  bekommen einmalig zehn Wiederherstellungscodes: Jeder meldet Sie einmal
+  ohne die App an – bewahren Sie sie sicher auf. „Neue
+  Wiederherstellungscodes“ (mit einem Code der App) ersetzt sie;
+  „Ausschalten“ (mit Ihrem Passwort) beendet den zweiten Schritt. Das
+  Einschalten meldet Sie in allen anderen Browsern ab.
+- **„Wo Sie angemeldet sind“** listet jeden Browser, der mit Ihrem Konto
+  angemeldet ist, mit Adresse und letzter Nutzung. „Abmelden“ beendet
+  einen davon, „Überall sonst abmelden“ alle außer diesem. Sehen Sie
+  einen, den Sie nicht kennen, melden Sie ihn ab und ändern Sie Ihr
+  Passwort.
+
+Telefon und Wiederherstellungscodes verloren? Wer die Installation
+betreibt, kann den zweiten Schritt für Sie ausschalten
+(Betriebshandbuch, „Administrator accounts“).
+
 ## Datensätze ansehen
 
 Öffnen Sie eine App, dann eine Tabelle. Sie sehen ihre erste Ansicht als

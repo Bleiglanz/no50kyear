@@ -93,6 +93,7 @@ The ones to decide on a real installation:
   large one may be. An import file is an upload too.
 - `NO50KYEAR_BACKUP_DIR`, `NO50KYEAR_BACKUP_KEEP` — see "Backup".
 - `NO50KYEAR_MAP_TILES`, `NO50KYEAR_MAP_ATTRIBUTION` — see "Maps".
+- `NO50KYEAR_METRICS_LISTEN` — see "Metrics".
 
 ## Running it
 
@@ -107,6 +108,20 @@ The ones to decide on a real installation:
   imports and exports, the nightly backup and cleanup) are rows of the
   database. Administrators of a workspace see theirs under "Background jobs" and
   can start a failed one again.
+
+## Metrics
+
+With `NO50KYEAR_METRICS_LISTEN` (for example `127.0.0.1:9187`),
+`no50kyear serve` answers `GET /metrics` there in the text format of
+Prometheus: requests by route pattern, method and status class with how
+long they took (`no50kyear_http_request_duration_seconds`), connections
+of the three database pools (`no50kyear_db_pool_connections`), jobs by
+state (`no50kyear_jobs`), open streams of live updates
+(`no50kyear_sse_connections`), whether the database answered
+(`no50kyear_up`) and the version (`no50kyear_build_info`). It is never on
+the address of the pages and has no login: keep it on an address that only
+the collector reaches. A `no50kyear worker` process has no metrics of its
+own.
 
 ## Upgrade
 
@@ -246,10 +261,15 @@ the pages first and then:
 
     no50kyear admin create-user --email <address> --name <name> [--admin]
     no50kyear admin reset-password --email <address>
+    no50kyear admin reset-second-factor --email <address>
 
-for when nobody can log in any more. Both make a password and print it
-once, or read one from standard input with `--password-stdin`. A new
-password ends the sessions of that person.
+for when nobody can log in any more. The first two make a password and
+print it once, or read one from standard input with `--password-stdin`. A
+new password ends the sessions of that person. The third turns off the
+second step of signing in of someone who lost both their authenticator app
+and their recovery codes, and ends their sessions; they can set it up
+again on their account page. Make sure first that it is really them who
+asks.
 
 ## Not in 0.2
 

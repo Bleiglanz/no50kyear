@@ -17,6 +17,7 @@ mod keys;
 pub mod live;
 mod login;
 mod members;
+pub mod metrics;
 mod page;
 mod search;
 pub mod session;
@@ -47,8 +48,28 @@ pub fn router(state: AppState) -> Router {
     let routes = open_routes()
         .route("/", get(home::show))
         .route("/login", get(login::show).post(login::submit))
+        .route(
+            "/login/code",
+            get(login::show_code).post(login::submit_code),
+        )
         .route("/logout", post(login::logout))
         .route("/account", get(account::show).patch(account::change))
+        .route(
+            "/account/second-factor",
+            post(account::start_second_factor)
+                .put(account::confirm_second_factor)
+                .delete(account::cancel_second_factor),
+        )
+        .route(
+            "/account/second-factor/off",
+            post(account::remove_second_factor),
+        )
+        .route(
+            "/account/second-factor/recovery-codes",
+            post(account::renew_recovery_codes),
+        )
+        .route("/account/sessions", delete(account::end_other_sessions))
+        .route("/account/sessions/{id}", delete(account::end_session))
         .route("/admin", get(admin::show))
         .route("/admin/organizations", post(admin::create_organization))
         .route(
@@ -282,7 +303,12 @@ pub fn router(state: AppState) -> Router {
         state.auth.clone(),
         state.catalog.clone(),
     ));
-    trace::layer(routes.merge(api))
+    // Counted for the metrics by the pattern of the route that answered.
+    trace::layer(
+        routes
+            .merge(api)
+            .route_layer(axum::middleware::from_fn(metrics::record)),
+    )
 }
 
 /// Every address no route has. Answered like any other error, in the

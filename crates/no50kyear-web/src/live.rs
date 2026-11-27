@@ -301,6 +301,8 @@ struct Running {
     /// to one that says where it stood only when to come back.
     greet: Option<bool>,
     ends: tokio::time::Instant,
+    /// Counts the stream for the metrics while it is open.
+    _counted: crate::metrics::Stream,
 }
 
 fn record_event(number: u64, run: u64, change: Change) -> Event {
@@ -402,6 +404,7 @@ pub async fn events(
         workspace: inside.catalog.workspace.id,
         table,
         ends: tokio::time::Instant::now() + LIFETIME,
+        _counted: crate::metrics::Stream::opened(),
     };
     let mut response = Sse::new(futures_util::stream::unfold(run, next))
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(20)))
