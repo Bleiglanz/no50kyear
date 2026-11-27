@@ -116,7 +116,7 @@ fn stored(ty: FieldType, text: Option<&str>) -> Value {
             .filter(|v| !v.is_null()),
         FieldType::User => text.parse().ok().map(Value::User),
         FieldType::LinkOne => text.parse().ok().map(Value::Link),
-        FieldType::File => text.parse().ok().map(Value::File),
+        FieldType::File | FieldType::Signature => text.parse().ok().map(Value::File),
         FieldType::Files => files_of_array(text),
         FieldType::Duration => interval_seconds(text).map(Value::Duration),
         FieldType::Appointment => range_of(text),

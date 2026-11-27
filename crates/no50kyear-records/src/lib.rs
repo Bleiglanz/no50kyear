@@ -337,7 +337,11 @@ impl<'a> Records<'a> {
                         current.map(|r| r.value(field.id)),
                         Some(Value::File(now)) if now == id
                     );
-                    if !kept && !self.may_attach(conn, *id).await? {
+                    if !kept
+                        && !self
+                            .may_attach(conn, *id, field.ty == FieldType::Signature)
+                            .await?
+                    {
                         problems.push(FieldError::new(
                             field.internal_name.clone(),
                             "field.file_missing",
@@ -352,7 +356,7 @@ impl<'a> Records<'a> {
                         _ => &[],
                     };
                     for id in ids.iter().filter(|id| !kept.contains(id)) {
-                        if !self.may_attach(conn, *id).await? {
+                        if !self.may_attach(conn, *id, false).await? {
                             problems.push(FieldError::new(
                                 field.internal_name.clone(),
                                 "field.file_missing",

@@ -459,7 +459,7 @@ impl<'a> Grid<'a> {
             .records
             .readable()
             .iter()
-            .filter(|f| matches!(f.ty, FieldType::File | FieldType::Files))
+            .filter(|f| f.ty.holds_documents())
             .flat_map(|f| records.iter().map(move |r| r.value(f.id)))
             .flat_map(|value| match value {
                 Value::File(id) => vec![*id],
@@ -756,6 +756,16 @@ impl<'a> Grid<'a> {
                     None => html! { (label) },
                 }
             }
+            // The picture itself; one that is gone is its number.
+            (FieldType::Signature, Value::File(id)) => {
+                match self.files.iter().find(|f| f.id == *id) {
+                    Some(file) => html! {
+                        img.nx-signature-img src=(crate::files::address(self.inside().ws(), file.id, &file.name))
+                          alt=(field.name) loading="lazy";
+                    },
+                    None => html! { (self.text(field, value)) },
+                }
+            }
             // To the file itself, by its name; one that is gone is its number.
             (_, Value::File(id)) => match self.files.iter().find(|f| f.id == *id) {
                 Some(file) => html! {
@@ -868,7 +878,7 @@ fn row(grid: &Grid, record: &Record, marks: &Marks) -> Markup {
                 };
                 // A file is put into a record in its form, not in a cell.
                 td data-f=(field.internal_name) data-kind=(kind(field.ty))
-                  data-ro[!grid.may_edit(field) || matches!(field.ty, FieldType::File | FieldType::Files | FieldType::RichText | FieldType::Location)] data-raw=[raw]
+                  data-ro[!grid.may_edit(field) || (field.ty.holds_documents() || matches!(field.ty, FieldType::RichText | FieldType::Location))] data-raw=[raw]
                   class=[mark.map(|m| m.0)] title=[mark.map(|m| m.2.as_str())] { (shown) }
             }
         }
@@ -1986,7 +1996,7 @@ fn bulk_fields<'g>(grid: &'g Grid) -> Vec<&'g Field> {
     grid.columns
         .iter()
         .copied()
-        .filter(|f| grid.may_edit(f) && !matches!(f.ty, FieldType::File | FieldType::Files))
+        .filter(|f| grid.may_edit(f) && !f.ty.holds_documents())
         .collect()
 }
 
@@ -2898,6 +2908,26 @@ fn record_panel(
                               aria-invalid=[problems.field(&name).map(|_| "true")];
                             // What a new file gets beside it, for the script to copy.
                             template { button type="button" data-file-drop aria-label=(i18n::t(l, "file.remove")) { "×" } }
+                            span.nx-file-message.nx-field-error role="alert" {}
+                            @if let Some(problem) = problems.field(&name) {
+                                span.nx-field-error role="alert" { (problem) }
+                            }
+                        }
+                    }
+                    // A pad to draw on (assets/js/signature.js): what is drawn is
+                    // uploaded as a PNG, and its number goes into the hidden control.
+                    FieldType::Signature => {
+                        @let held = value.parse::<i64>().ok().map(Value::File);
+                        fieldset.nx-field.nx-signature data-upload={ "/w/" (inside.ws()) "/files" }
+                          data-msg-failed=(i18n::t(l, "file.upload_failed"))
+                          aria-invalid=[problems.field(&name).map(|_| "true")] {
+                            legend.nx-field-label { (field.name) }
+                            input type="hidden" name=(name) value=(value);
+                            @if let Some(held) = &held {
+                                span.nx-signature-held { (grid.display(field, held)) }
+                            }
+                            canvas.nx-signature-pad role="img" aria-label=(i18n::t_with(l, "signature.pad", &[("field", field.name.clone())])) {}
+                            button type="button" data-signature-clear { (i18n::t(l, "signature.clear")) }
                             span.nx-file-message.nx-field-error role="alert" {}
                             @if let Some(problem) = problems.field(&name) {
                                 span.nx-field-error role="alert" { (problem) }

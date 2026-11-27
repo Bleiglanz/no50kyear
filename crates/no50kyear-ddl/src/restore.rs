@@ -1067,7 +1067,7 @@ pub async fn load<R: Read + Seek>(
                                 "uuid",
                                 format!("(SELECT m.new FROM nx_usr m WHERE m.old = s.{name})"),
                             ),
-                            FieldType::File => (
+                            FieldType::File | FieldType::Signature => (
                                 "bigint",
                                 format!("(SELECT m.new FROM nx_doc m WHERE m.old = s.{name})"),
                             ),
@@ -1250,6 +1250,7 @@ pub async fn load<R: Read + Seek>(
              WHEN 'choice' THEN (SELECT m.new::text FROM nx_opt m WHERE m.old::text = {v}) \
              WHEN 'user' THEN (SELECT m.new::text FROM nx_usr m WHERE m.old::text = {v}) \
              WHEN 'file' THEN (SELECT m.new::text FROM nx_doc m WHERE m.old::text = {v}) \
+             WHEN 'signature' THEN (SELECT m.new::text FROM nx_doc m WHERE m.old::text = {v}) \
              WHEN 'multi_choice' THEN (SELECT jsonb_agg(m.new ORDER BY m.new)::text \
                   FROM jsonb_array_elements_text(({v})::jsonb) x(v) JOIN nx_opt m ON m.old::text = x.v) \
              WHEN 'files' THEN (SELECT jsonb_agg(m.new ORDER BY x.n)::text \

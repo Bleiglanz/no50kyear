@@ -7,7 +7,7 @@
 //! lets them download it.
 
 use crate::{Records, internal};
-use no50kyear_core::catalog::{FieldState, FieldType, TableState, WorkspaceCatalog};
+use no50kyear_core::catalog::{FieldState, TableState, WorkspaceCatalog};
 use no50kyear_core::error::Error;
 use no50kyear_query::Target;
 use sqlx::PgConnection;
@@ -65,14 +65,18 @@ impl Records<'_> {
         &self,
         conn: &mut PgConnection,
         document: i64,
+        picture: bool,
     ) -> Result<bool, Error> {
+        // A signature is a PNG, as the pad draws it.
         let found = sqlx::query(
             "UPDATE meta.document SET state = 'attached' \
              WHERE workspace_id = $1 AND id = $2 AND state <> 'deleted' \
-               AND (created_by = meta.ctx_user() OR workspace_id = ANY (meta.ctx_admin_workspaces()))",
+               AND (created_by = meta.ctx_user() OR workspace_id = ANY (meta.ctx_admin_workspaces())) \
+               AND (NOT $3 OR content_type = 'image/png')",
         )
         .bind(self.catalog.workspace.id)
         .bind(document)
+        .bind(picture)
         .execute(conn)
         .await
         .map_err(internal)?;
@@ -112,7 +116,7 @@ pub async fn held(
             continue;
         }
         for field in table.fields.iter().filter(|f| {
-            matches!(f.ty, FieldType::File | FieldType::Files)
+            f.ty.holds_documents()
                 && f.state == FieldState::Active
                 && f.physical_column.is_some()
                 && (admin

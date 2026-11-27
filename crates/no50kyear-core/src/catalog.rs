@@ -194,6 +194,20 @@ impl FieldType {
         )
     }
 
+    /// The value is the id of one document (`meta.document`): a file, or a
+    /// signature, which is a picture drawn in the form (plan 5.1).
+    pub fn holds_document(self) -> bool {
+        matches!(self, FieldType::File | FieldType::Signature)
+    }
+
+    /// The value is one document or several.
+    pub fn holds_documents(self) -> bool {
+        matches!(
+            self,
+            FieldType::File | FieldType::Files | FieldType::Signature
+        )
+    }
+
     /// The value is one or several of the field's own options.
     pub fn has_options(self) -> bool {
         matches!(self, FieldType::Choice | FieldType::MultiChoice)

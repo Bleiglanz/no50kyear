@@ -170,7 +170,7 @@ impl<'a> Records<'a> {
             .fields
             .iter()
             .filter(|f| f.state == FieldState::Active && f.physical_column.is_some())
-            .filter(|f| !f.unique_values && !matches!(f.ty, FieldType::File | FieldType::Files))
+            .filter(|f| !f.unique_values && !f.ty.holds_documents())
             .filter(|f| self.may_write(f))
             .filter_map(|f| {
                 let value = match instead {

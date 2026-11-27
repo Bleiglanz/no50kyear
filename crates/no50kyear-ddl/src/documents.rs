@@ -53,7 +53,7 @@ pub async fn mark_unheld(db: &Db, hours: i32) -> Result<u64, Error> {
         // the names are the catalog's, checked by its constraints.
         let columns = sqlx::query(
             "SELECT t.physical_name, f.physical_column, f.type FROM meta.field f JOIN meta.tbl t ON t.id = f.tbl_id \
-             WHERE f.workspace_id = $1 AND f.type IN ('file', 'files') AND f.physical_column IS NOT NULL \
+             WHERE f.workspace_id = $1 AND f.type IN ('file', 'files', 'signature') AND f.physical_column IS NOT NULL \
              ORDER BY f.id",
         )
         .bind(workspace)

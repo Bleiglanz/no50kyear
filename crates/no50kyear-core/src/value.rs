@@ -692,7 +692,7 @@ impl Value {
             }
             (FieldType::User, Value::User(_)) => Ok(()),
             (FieldType::LinkOne, Value::Link(id)) if *id > 0 => Ok(()),
-            (FieldType::File, Value::File(id)) if *id > 0 => Ok(()),
+            (FieldType::File | FieldType::Signature, Value::File(id)) if *id > 0 => Ok(()),
             (FieldType::Files, Value::Files(ids))
                 if !ids.is_empty()
                     && ids.len() <= FILES_MAX
@@ -820,7 +820,7 @@ impl Value {
                 .map(Value::Link)
                 .ok_or(refusal("field.link_missing")),
             // The number of an uploaded document, as the upload control sends it.
-            FieldType::File => text
+            FieldType::File | FieldType::Signature => text
                 .trim()
                 .trim_start_matches('#')
                 .parse::<i64>()
@@ -1006,12 +1006,12 @@ impl Value {
                 .map(Value::Link)
                 .ok_or(refusal("field.link_missing")),
             (FieldType::LinkOne, _) => Err(refusal("field.link_missing")),
-            (FieldType::File, Json::Number(n)) => n
+            (FieldType::File | FieldType::Signature, Json::Number(n)) => n
                 .as_i64()
                 .filter(|id| *id > 0)
                 .map(Value::File)
                 .ok_or(refusal("field.file_missing")),
-            (FieldType::File, _) => Err(refusal("field.file_missing")),
+            (FieldType::File | FieldType::Signature, _) => Err(refusal("field.file_missing")),
             (FieldType::Files, Json::Array(items)) => files(
                 items
                     .iter()

@@ -194,7 +194,7 @@ impl<'a> Records<'a> {
                         named.links.push((field.id, labels));
                     }
                 }
-                FieldType::File | FieldType::Files => {
+                FieldType::File | FieldType::Files | FieldType::Signature => {
                     for value in values {
                         match value {
                             Value::File(id) => documents.push(*id),

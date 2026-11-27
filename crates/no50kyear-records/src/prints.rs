@@ -157,7 +157,7 @@ impl<'a> Records<'a> {
                 }
                 PrintBlock::Image { field, width, .. } => {
                     let f = self.active(field).ok_or_else(|| unknown(field))?;
-                    if !matches!(f.ty, FieldType::File | FieldType::Files) {
+                    if !f.ty.holds_documents() {
                         return Err(unfit(field));
                     }
                     if !(5..=300).contains(width) {
@@ -769,7 +769,7 @@ impl<'a> Records<'a> {
                         links.insert(field.id, target.names(conn, &ids, locale, zone).await?);
                     }
                 }
-                FieldType::File | FieldType::Files => {
+                FieldType::File | FieldType::Files | FieldType::Signature => {
                     for r in records {
                         match r.value(field.id) {
                             Value::File(id) => documents.push(*id),

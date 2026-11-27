@@ -120,7 +120,7 @@ pub(crate) async fn printed(
         for field in records
             .readable()
             .into_iter()
-            .filter(|f| matches!(f.ty, FieldType::File | FieldType::Files))
+            .filter(|f| f.ty.holds_documents())
         {
             let ids: Vec<i64> = match record.value(field.id) {
                 Value::File(id) => vec![*id],
@@ -604,6 +604,7 @@ pub(super) fn links(grid: &Grid, record: i64) -> maud::Markup {
         .records
         .readable()
         .into_iter()
+        // A PDF is kept in a file field; a signature is a picture drawn in the form.
         .filter(|f| matches!(f.ty, FieldType::File | FieldType::Files) && grid.records.may_write(f))
         .collect();
     let editable = grid.records.may(no50kyear_core::catalog::Action::Edit);

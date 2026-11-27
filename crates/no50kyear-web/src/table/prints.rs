@@ -243,7 +243,7 @@ fn new_block(kind: &str, place: &Place) -> Option<PrintBlock> {
         },
         "image" => PrintBlock::Image {
             field: active()
-                .find(|f| matches!(f.ty, FieldType::File | FieldType::Files))?
+                .find(|f| f.ty.holds_documents())?
                 .internal_name
                 .clone(),
             width: 40,
@@ -564,7 +564,7 @@ fn block_controls(
                     input type="hidden" name={ (at) ".kind" } value="image";
                     div.nx-row {
                         select name={ (at) ".field" } aria-label=(i18n::t(l, "print_layout.field")) {
-                            @for f in fields.iter().filter(|f| matches!(f.ty, FieldType::File | FieldType::Files)) {
+                            @for f in fields.iter().filter(|f| f.ty.holds_documents()) {
                                 option value=(f.internal_name) selected[f.internal_name == *field] { (f.name) }
                             }
                         }

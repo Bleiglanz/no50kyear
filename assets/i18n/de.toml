@@ -1076,3 +1076,7 @@ square = "Quadrat"
 [appointment]
 start = "Beginn"
 end = "Ende"
+
+[signature]
+pad = "Hier unterschreiben: {field}"
+clear = "Leeren"

@@ -213,3 +213,11 @@ fieldset.nx-appointment > legend { padding: 0; width: 100%; }
 .nx-prints ul { margin: 0; padding-left: 1.25rem; }
 .nx-print-all { display: inline-block; }
 .nx-print-all form { margin: .25rem 0; }
+
+/* A signature (plan 5.1): the pad in the form, the picture in a cell. */
+fieldset.nx-signature { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.nx-signature > legend { padding: 0; }
+.nx-signature-pad { display: block; width: 100%; max-width: 28rem; height: 9rem; border: 1px solid var(--nx-line); border-radius: var(--nx-radius); background: #fff; touch-action: none; cursor: crosshair; }
+.nx-signature-held { display: block; margin-bottom: .3rem; }
+.nx-signature-img { max-height: 2.2em; max-width: 10rem; vertical-align: middle; background: #fff; }
+.nx-signature-held .nx-signature-img { max-height: 6rem; max-width: 100%; }

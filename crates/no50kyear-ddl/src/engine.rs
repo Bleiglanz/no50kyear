@@ -311,7 +311,7 @@ pub fn column_type(ty: FieldType) -> Option<&'static str> {
         // The id of the record it links to. A `link_many` field has no column.
         FieldType::LinkOne => Some("bigint"),
         // The id of its document (`meta.document`); several files have no column.
-        FieldType::File => Some("bigint"),
+        FieldType::File | FieldType::Signature => Some("bigint"),
         // The ids of its documents in their order (ADR 11).
         FieldType::Files => Some("bigint[]"),
         FieldType::Number => Some("numeric"),
@@ -1572,7 +1572,8 @@ async fn update_table(work: &mut Work, name: &str, input: &TableInput) -> Result
         // A field with a value of its own: links and lists of links are shown by theirs.
         let field: Option<i64> = sqlx::query_scalar(
             "SELECT id FROM meta.field WHERE tbl_id = $1 AND internal_name = $2 AND state = 'active' \
-             AND type NOT IN ('link_one', 'link_many', 'multiline', 'file', 'files', 'rich_text', 'location')",
+             AND type NOT IN ('link_one', 'link_many', 'multiline', 'file', 'files', 'rich_text', 'location', \
+             'color', 'icon', 'appointment', 'signature', 'dynamic_choice', 'dynamic_multi_choice')",
         )
         .bind(table.id)
         .bind(display.trim())
@@ -2197,7 +2198,7 @@ async fn add_field(work: &mut Work, table: &str, input: &FieldInput) -> Result<T
     let before = work.snapshot(table.id).await?;
     // Every download asks which record holds the document: that needs the index.
     let input = &FieldInput {
-        indexed: input.indexed || matches!(input.ty, FieldType::File | FieldType::Files),
+        indexed: input.indexed || input.ty.holds_documents(),
         ..input.clone()
     };
     let (name, internal_name, column_type, default) = checked_field(input)?;
@@ -2326,7 +2327,7 @@ async fn update_field(
     let indexed = input.indexed
         || matches!(
             old.ty,
-            FieldType::LinkOne | FieldType::File | FieldType::Files
+            FieldType::LinkOne | FieldType::File | FieldType::Files | FieldType::Signature
         );
     let input = &FieldInput {
         indexed,

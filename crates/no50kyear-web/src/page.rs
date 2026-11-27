@@ -49,6 +49,7 @@ fn head(title: &str) -> Markup {
             script type="module" src=(assets::url("js/calendar.js")) {}
             script type="module" src=(assets::url("js/rich.js")) {}
             script type="module" src=(assets::url("js/location.js")) {}
+            script type="module" src=(assets::url("js/signature.js")) {}
         }
     }
 }

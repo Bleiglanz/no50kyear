@@ -456,7 +456,9 @@ fn bound(ty: FieldType, value: &Value) -> SimpleExpr {
             FieldType::MultiChoice => Expr::val(Option::<String>::None).cast_as("integer[]"),
             FieldType::Files => Expr::val(Option::<String>::None).cast_as("bigint[]"),
             FieldType::User => Expr::val(Option::<Uuid>::None),
-            FieldType::LinkOne | FieldType::File => Expr::val(Option::<i64>::None),
+            FieldType::LinkOne | FieldType::File | FieldType::Signature => {
+                Expr::val(Option::<i64>::None)
+            }
             FieldType::Location => Expr::cust("NULL::meta.location"),
             FieldType::Duration => Expr::cust("NULL::interval"),
             FieldType::Appointment => Expr::cust("NULL::tstzrange"),
@@ -1254,7 +1256,9 @@ pub fn read_value(row: &PgRow, col: &str, ty: FieldType) -> Result<Value, sqlx::
                 .and_then(|text| serde_json::from_str(&text).ok())
                 .and_then(|json| Value::from_json(FieldType::Appointment, &json).ok())
                 .filter(|v| !v.is_null()),
-            FieldType::File => row.try_get::<Option<i64>, _>(col)?.map(Value::File),
+            FieldType::File | FieldType::Signature => {
+                row.try_get::<Option<i64>, _>(col)?.map(Value::File)
+            }
             FieldType::Files => row
                 .try_get::<Option<Vec<i64>>, _>(col)?
                 .filter(|ids| !ids.is_empty())

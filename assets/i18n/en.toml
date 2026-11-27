@@ -1076,3 +1076,7 @@ square = "Square"
 [appointment]
 start = "Start"
 end = "End"
+
+[signature]
+pad = "Sign here: {field}"
+clear = "Clear"

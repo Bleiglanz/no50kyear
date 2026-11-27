@@ -600,3 +600,148 @@ async fn appointments_have_an_end_after_their_start_and_need_not_overlap_within_
         1
     );
 }
+
+/// A small picture, as the pad of the form sends it: a PNG.
+fn png() -> Vec<u8> {
+    let picture = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+        40,
+        12,
+        image::Rgba([17, 17, 17, 255]),
+    ));
+    let mut out = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// Uploads bytes as the page's scripts do; the number of the document.
+async fn uploaded(site: &Site, who: &Browser, name: &str, body: Vec<u8>) -> i64 {
+    let made = who
+        .clone()
+        .with("content-type", "application/octet-stream")
+        .send_body(
+            site,
+            Method::POST,
+            &format!("/w/4/files?name={name}"),
+            Some(body),
+            false,
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+    let at = made.body.find("data-doc=\"").unwrap() + 10;
+    made.body[at..at + made.body[at..].find('"').unwrap()]
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_signature_is_a_picture_drawn_in_the_form_and_kept_like_a_file() {
+    let site = site().await;
+    let mut olga = lab(&site, &["name=Signed&type=signature"]).await;
+    // The form has the pad, and the page its script.
+    let mut page = Browser::of(&site, "olga").await;
+    let empty = page.get(&site, &format!("{TABLE}/v/all")).await;
+    assert!(empty.body.contains("js/signature."), "{}", empty.body);
+
+    let drawn = uploaded(&site, &olga, "signature.png", png()).await;
+    let text = uploaded(&site, &olga, "note.txt", b"not a picture".to_vec()).await;
+    // Only a PNG is a signature.
+    let refused = save(&site, &mut olga, &format!("f.name=Bad&f.signed={text}")).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    // Nor, for an editor, one somebody else drew (an administrator may).
+    site.t
+        .owner_sql("INSERT INTO meta.membership SELECT 4, id, 'editor' FROM meta.usr WHERE email = 'alice@example.org' ON CONFLICT DO NOTHING")
+        .await;
+    let mut alice = Browser::of(&site, "alice").await;
+    let mut alice = alice.htmx(&site, None).await;
+    let refused = save(&site, &mut alice, &format!("f.name=Other&f.signed={drawn}")).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+
+    let made = save(
+        &site,
+        &mut olga,
+        &format!("f.name=Delivery&f.signed={drawn}"),
+    )
+    .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    // Shown as the picture, in the grid and in the form, beside the pad.
+    let grid = page.get(&site, &format!("{TABLE}/v/all")).await;
+    let picture = format!(
+        "<img class=\"nx-signature-img\" src=\"/w/4/files/{drawn}/signature.png\" alt=\"Signed\""
+    );
+    assert!(grid.body.contains(&picture), "{}", grid.body);
+    let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(
+        form.body.contains(&picture)
+            && form.body.contains("class=\"nx-signature-pad\"")
+            && form
+                .body
+                .contains(&format!("name=\"f.signed\" value=\"{drawn}\"")),
+        "{}",
+        form.body
+    );
+    let served = page
+        .get(&site, &format!("/w/4/files/{drawn}/signature.png"))
+        .await;
+    assert_eq!(served.status, StatusCode::OK);
+
+    // The REST API: the number of the document.
+    let mut writer = writer(&site, &mut olga).await;
+    let one = writer
+        .json(&site, Method::GET, &format!("{RECORDS}/1"), "")
+        .await;
+    let one: Value = serde_json::from_str(&one.body).unwrap();
+    assert_eq!(one["fields"]["signed"], json!(drawn));
+
+    // The nightly cleanup keeps what a signature holds.
+    site.t
+        .owner_sql("UPDATE meta.document SET created_at = now() - interval '3 days'")
+        .await;
+    no50kyear_ddl::documents::mark_unheld(&site.t.db, 24)
+        .await
+        .unwrap();
+    assert_eq!(
+        site.t
+            .count(&format!(
+                "SELECT count(*) FROM meta.document WHERE id = {drawn} AND state <> 'deleted'"
+            ))
+            .await,
+        1
+    );
+    assert_eq!(
+        site.t
+            .count(&format!(
+                "SELECT count(*) FROM meta.document WHERE id = {text} AND state = 'deleted'"
+            ))
+            .await,
+        1,
+        "what nothing holds goes"
+    );
+
+    // A backup brings the picture back.
+    let copy = restored(&site).await;
+    let grid = page
+        .get(&site, &format!("/w/{copy}/a/lab/t/tasks/v/all"))
+        .await;
+    let at = grid
+        .body
+        .find("class=\"nx-signature-img\" src=\"")
+        .expect(&grid.body)
+        + 30;
+    let address = &grid.body[at..at + grid.body[at..].find('"').unwrap()];
+    assert!(
+        address.starts_with(&format!("/w/{copy}/files/")),
+        "{address}"
+    );
+    let served = page.get(&site, address).await;
+    assert_eq!(served.status, StatusCode::OK, "{address}");
+}

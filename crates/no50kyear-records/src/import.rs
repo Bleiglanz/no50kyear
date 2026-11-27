@@ -294,7 +294,7 @@ impl<'a> Records<'a> {
             .fields
             .iter()
             .filter(|f| f.state == FieldState::Active && f.physical_column.is_some())
-            .filter(|f| !matches!(f.ty, FieldType::File | FieldType::Files))
+            .filter(|f| !f.ty.holds_documents())
             .filter(|f| self.may_write(f))
             .collect()
     }
