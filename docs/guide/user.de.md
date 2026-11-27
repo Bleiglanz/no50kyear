@@ -189,9 +189,10 @@ Tabelle ab.
 ## Feldtypen
 
 Text, Langer Text, Formatierter Text, Zahl (exakte Dezimalzahlen),
-Ja / Nein, Datum, Uhrzeit, Datum und Uhrzeit, Auswahl, Mehrfachauswahl, E-Mail, Telefon,
+Ja / Nein, Datum, Uhrzeit, Datum und Uhrzeit, Termin, Dauer, Auswahl, Mehrfachauswahl,
+Auswahl aus einer Tabelle, Mehrfachauswahl aus einer Tabelle, E-Mail, Telefon,
 Webadresse, Benutzer, Verknüpfung mit einem Datensatz, Liste verknüpfter
-Datensätze, Datei, Mehrere Dateien, Ort.
+Datensätze, Datei, Mehrere Dateien, Unterschrift, Ort, Farbe, Symbol.
 
 - Eine **Auswahl** hat Optionen, die Sie benennen, ordnen, einfärben und
   archivieren. Eine archivierte Option bleibt in den Datensätzen, die
@@ -224,6 +225,54 @@ Datensätze, Datei, Mehrere Dateien, Ort.
   ist; nach einem Ort lässt sich nicht sortieren oder gruppieren, und er
   hat keinen Vorgabewert. Ein Feld wird zum Ort, oder hört auf, einer zu
   sein, nur solange seine Tabelle keine Datensätze hat.
+- Ein **Termin** (seit 0.4) läuft von einem Beginn bis zu einem späteren
+  Ende; das Ende selbst gehört nicht dazu, ein Termin kann also um 10:00
+  enden und der nächste dann beginnen. Das Formular hat zwei Eingaben; in
+  einer Zelle wird er in einer Zeile geschrieben, `15.7.2026 14:00 –
+  15:30` (ein Ende nur mit Uhrzeit liegt am Tag des Beginns, oder am
+  nächsten, wenn es nicht später ist: `22:00 – 02:00`), und so wird er in
+  Ihrer Zeitzone gezeigt. Ein Export schreibt ihn als zwei Zeitpunkte in
+  UTC mit `/` dazwischen, was ein Import zurückliest. In den
+  Feldeinstellungen lässt sich verlangen, dass **keine zwei Termine sich
+  überschneiden**, unter allen Datensätzen oder unter denen mit gleichem
+  Wert eines anderen Feldes (derselbe Raum, dieselbe Person); ein
+  Datensatz, dessen Termin einen anderen überschneiden würde, wird
+  abgelehnt. Die Regel wird nach dem Speichern an den vorhandenen
+  Datensätzen geprüft: Überschneiden sich schon zwei, sagt es das
+  Strukturprotokoll, und die Regel gilt nicht. Das Feld, nach dem gezählt
+  wird, behält Namen und Typ und kann nicht in den Papierkorb, solange
+  die Regel es nennt. Nach einem Termin lässt sich sortieren (nach dem
+  Beginn), in dieser Version nicht gruppieren oder filtern; er hat keinen
+  Vorgabewert.
+- Eine **Dauer** (seit 0.4) sind Stunden, Minuten und Sekunden, gezeigt
+  als `1:30` (`0:00:45` mit Sekunden, `-0:10` rückwärts). Geschrieben wird
+  sie als `1:30` oder `1:30:15` oder als Zahl mit Einheit: `90 min`,
+  `1,5 h`, `2 h 15 min`, `1 Std. 30 Min.`, `2 Tage`; eine Zahl allein sind
+  Stunden. Die REST-API schickt ganze Sekunden.
+- Eine **Farbe** (seit 0.4) wird im Formular aus sechzehn gewählt oder als
+  `#rrggbb` geschrieben (`#37d` ist kurz für `#3377dd`). Ein **Symbol**
+  wird aus einer Reihe gezeichneter Symbole gewählt oder mit seinem
+  deutschen oder englischen Namen geschrieben. Nach beiden lässt sich
+  filtern („ist“, „ist leer“).
+- Eine **Unterschrift** (seit 0.4) wird im Formular mit Maus, Stift oder
+  Finger auf die Fläche gezeichnet; wenn der Strich endet, wird sie als
+  Bild abgelegt, und Speichern legt sie in den Datensatz. „Leeren“
+  beginnt neu. Sie wird wie eine Datei gehalten (nur ein PNG, das der
+  Schreibende selbst gezeichnet hat) und als Bild gezeigt.
+- Eine **Auswahl aus einer Tabelle** (seit 0.4) bietet Datensätze einer
+  anderen Tabelle an: alle, oder die, die eine Ansicht davon zeigt (ihr
+  Filter), und davon nur die **passenden** — deren Feld denselben Wert hat
+  wie ein Feld dieses Datensatzes, etwa die Räume seines Gebäudes. Beides
+  wird in den Feldeinstellungen festgelegt; die Felder müssen dieselbe
+  Art eines einzelnen Werts halten (zwei Verknüpfungen: zur selben
+  Tabelle). Angeboten wird nur, was Sie sehen dürfen, und ein Wert, der
+  nicht angeboten wird, wird abgelehnt, auch über die REST-API; was ein
+  Datensatz schon hält, bleibt, auch wenn es nicht mehr angeboten würde.
+  Eine **Mehrfachauswahl aus einer Tabelle** ist dasselbe mit mehreren
+  Datensätzen. Ein Wert wird mit der Bezeichnung des Datensatzes gezeigt
+  und führt zu ihm; ein später gelöschter Datensatz bleibt als seine
+  Nummer stehen. Sortieren, gruppieren und filtern lässt sich danach in
+  dieser Version nicht.
 - Ein **Benutzer**-Feld nennt ein Mitglied des Arbeitsbereichs.
 - **Dateien** werden im Formular hochgeladen; Bilder bekommen ein
   Vorschaubild. Eine Datei sieht, wer einen Datensatz lesen kann, der

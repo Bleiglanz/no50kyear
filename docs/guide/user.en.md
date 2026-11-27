@@ -166,8 +166,10 @@ rules.
 ## Field types
 
 Text, Long text, Rich text, Number (exact decimals), Yes / No, Date,
-Time, Date and time, Choice, Multiple choice, E-mail, Phone, Web address, User, Link to
-a record, List of linked records, File, Several files, Location.
+Time, Date and time, Appointment, Duration, Choice, Multiple choice, Choice from a
+table, Several choices from a table, E-mail, Phone, Web address, User, Link to
+a record, List of linked records, File, Several files, Signature, Location, Colour,
+Icon.
 
 - A **choice** has options you name, order, colour and archive. An
   archived option stays in the records that have it and is not offered
@@ -197,6 +199,50 @@ a record, List of linked records, File, Several files, Location.
   A view can ask whether a location “is set” or “is empty”; it cannot be
   sorted or grouped by, and it has no default value. A field becomes a
   location, or stops being one, only while its table has no records.
+- An **appointment** (since 0.4) runs from a start to an end, which is
+  later; the end itself is not part of it, so one appointment can end at
+  10:00 and the next begin then. The record form has two inputs; in a
+  cell it is typed on one line, `15.7.2026 14:00 – 15:30` (the end as a
+  time only is on the day of the start, or the day after if it is not
+  later: `22:00 – 02:00`), and that is how it is shown, in your time
+  zone. An export writes it as two instants in UTC with `/` between them,
+  which an import reads back. In the field settings, **no two
+  appointments overlap** can be asked for, among all records or among
+  those with the same value of another field (the same room, the same
+  person); a record whose appointment would overlap another is refused.
+  The rule is checked against the records there are once it is saved: if
+  two of them overlap already, the structure log says so and the rule is
+  not in force. The field it is counted by keeps its name and type and
+  cannot go to the trash while the rule names it. An appointment can be
+  sorted by (by its start), not grouped or filtered by in this release,
+  and has no default.
+- A **duration** (since 0.4) is a number of hours, minutes and seconds,
+  shown as `1:30` (`0:00:45` with seconds, `-0:10` back in time). It is
+  typed as `1:30` or `1:30:15`, or as a number with a unit: `90 min`,
+  `1,5 h`, `2 h 15 min`, `1 Std. 30 Min.`, `2 days`; a number alone is
+  hours. The REST API sends whole seconds.
+- A **colour** (since 0.4) is picked from sixteen in the record form, or
+  typed as `#rrggbb` (`#37d` is short for `#3377dd`). An **icon** is
+  picked from a set of drawn icons, or typed by its name in English or
+  German. Both can be filtered by (“is”, “is empty”).
+- A **signature** (since 0.4) is drawn on the pad of the record form with
+  a mouse, a pen or a finger; when the line ends it is stored as a
+  picture, and saving the form puts it into the record. “Clear” starts
+  again. It is kept like a file (only a PNG the writer drew can be put
+  there) and shown as the picture.
+- A **choice from a table** (since 0.4) offers records of another table:
+  all of them, or those a view of it shows (its filter), and of those
+  only the ones that **match** the record — whose field has the same value
+  as a field of this record, for example the rooms of the record's
+  building. Both are set in the field settings; the fields of a match
+  must hold the same kind of single value (two links: to the same table).
+  You are offered only records you may see, and a value that is not on
+  offer is refused, also through the REST API; what a record holds
+  already stays even if it would not be offered any more. **Several
+  choices from a table** is the same with several records. A value is
+  shown by the record's label and leads to it; a record that is deleted
+  later stays as its number. They cannot be sorted, grouped or filtered
+  by in this release.
 - A **user** field names a member of the workspace.
 - **Files** are uploaded in the form; pictures get a thumbnail. A file
   is seen by whoever can read a record that holds it.

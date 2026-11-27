@@ -16,6 +16,12 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **Where you are signed in:** the account page lists every browser
   signed in with the account (browser, address, last use); one or all
   others can be signed out.
+- **New field types:** appointment (a start and an end, optionally "no
+  two overlap", also per room or person), duration (`1:30`, `90 min`),
+  colour, icon, signature (drawn on a pad in the form), and choice and
+  multiple choice from another table (the records a view of it shows,
+  matched to the record). The history of a record names linked records
+  by their labels. Database migration 16.
 - **Metrics for Prometheus** on an address of their own
   (`NO50KYEAR_METRICS_LISTEN`): requests by route with their duration,
   database pools, jobs, live-update streams.
