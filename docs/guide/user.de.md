@@ -469,6 +469,46 @@ oder nur einige Rollen. Administratoren dürfen immer.
   gehören zum Formular; eine Zelle des Rasters oder die REST-API halten
   sich an die Berechtigungen der Tabelle, nicht an sie.
 
+### Seiten (seit 0.4)
+
+Eine **Seite** stellt mehreres einer App nebeneinander: ein Dashboard mit
+Zahlen, einem Diagramm und einer Liste, ein paar Knöpfe, eine Erklärung.
+Seiten stehen auf der Startseite der App; Administratoren legen sie dort
+an („Neue Seite“).
+
+- **Bausteine:** ein **Text** (Absatz, Überschrift oder Hinweis), eine
+  **Ansicht** — jede gespeicherte Ansicht, so gezeigt, wie sie ist: Zeilen
+  (die ersten, mit einem Verweis auf die ganze Ansicht), eine Tafel, ein
+  Kalender, eine Galerie, ein Diagramm oder eine Pivot-Tabelle —, eine
+  **Kennzahl** (die Zahl der Datensätze oder Summe, Durchschnitt,
+  kleinster oder größter Wert eines Zahlenfelds, einer ganzen Tabelle oder
+  einer Ansicht), ein **Knopf**, der ein Knopfskript ausführt, eine
+  **Eingabe** und drei, die andere Bausteine enthalten: ein **Behälter**,
+  **Reiter** und eine **Aufklappliste**.
+- **Bearbeiten:** „Seite bearbeiten“ zeigt die Arbeitsfläche. Fügen Sie
+  Bausteine aus der Palette hinzu, ziehen Sie einen an seinem Griff (⠿) an
+  eine andere Stelle — auch in einen Behälter, einen Reiter oder einen
+  Abschnitt — und ziehen Sie seinen rechten Rand, um ihn breiter oder
+  schmaler zu machen; eine Seite ist zwölf Spalten breit. Jede Änderung
+  wird sofort gespeichert. „Einstellungen“ eines Bausteins öffnet seine
+  Einstellungen an der Seite.
+- **Eingaben und Filter:** Eine Eingabe setzt einen **Seitenparameter** —
+  getippt oder gewählt unter den Optionen eines Auswahlfelds, Ja und Nein,
+  den Mitgliedern oder den Datensätzen, zu denen ein Verknüpfungsfeld
+  führen kann. Eine Ansicht oder Kennzahl kann nach Parametern gefiltert
+  werden: „Datensätze, deren Kategorie der Parameter category ist“. Die
+  Parameter stehen in der Adresse der Seite; ein gefiltertes Dashboard
+  kann also als Lesezeichen gespeichert oder verschickt werden.
+- **Was jede Person sieht:** Jede Ansicht und Kennzahl liest als die
+  Person, die die Seite ansieht, mit den Regeln ihrer Tabelle und den
+  Feldern, die sie lesen darf — eine Seite zeigt niemandem mehr als die
+  Ansichten. Eine Seite kann **verborgen** sein (nicht aufgeführt, über
+  ihre Adresse zu öffnen) und auf Rollen beschränkt werden.
+- **Live:** Ändern sich Datensätze einer Tabelle, werden die Bausteine,
+  die sie zeigen, neu gelesen.
+- **Noch nicht:** Seiten werden nicht in die andere Sprache übersetzt, und
+  die Reihenfolge der Seiten ist die, in der sie angelegt wurden.
+
 ### Skripte (seit 0.4)
 
 Administratoren schreiben **Skripte** in JavaScript für eine App:

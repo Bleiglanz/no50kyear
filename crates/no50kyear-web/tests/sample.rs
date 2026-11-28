@@ -365,6 +365,76 @@ async fn build(site: &Site) -> Browser {
         )
         .await;
     }
+    // A chart of the stock by category.
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/t/items/views"),
+        "from=all&name=Stock+by+category",
+    )
+    .await;
+    put(
+        site,
+        &mut olga,
+        &format!("{APP}/t/items/v/stock_by_category"),
+        "name=Stock+by+category&internal_name=stock_by_category&rev=1&c.name.on=1&c.stock.on=1&no_filter=1\
+         &chart_by=category&chart_kind=bar&chart_measure=sum%3Astock",
+    )
+    .await;
+    // The dashboard (plan 5.4): numbers of three tables, the chart, and the
+    // items of the category chosen above them.
+    post(site, &mut olga, &format!("{APP}/pages"), "name=Dashboard").await;
+    let dashboard = format!("{APP}/pages/dashboard");
+    let components: [(&str, &str); 7] = [
+        ("text", "width=12&text=Stock+at+a+glance&style=heading"),
+        ("metric", "width=4&title=Items&source=items/"),
+        (
+            "metric",
+            "width=4&title=Items+in+stock&source=items/&measure=sum%3Astock",
+        ),
+        (
+            "metric",
+            "width=4&title=Purchase+orders&source=purchase_orders/",
+        ),
+        (
+            "view",
+            "width=6&title=Stock+by+category&source=items/stock_by_category&rows=10",
+        ),
+        (
+            "input",
+            "width=12&label=Category&param=category&offer=items/category",
+        ),
+        (
+            "view",
+            "width=6&title=Items+of+the+category&source=items/all&rows=10\
+             &filter_field_0=category&filter_test_0=eq&filter_param_0=category",
+        ),
+    ];
+    for (at, (kind, settings)) in components.iter().enumerate() {
+        post(
+            site,
+            &mut olga,
+            &format!("{dashboard}/components"),
+            &format!("kind={kind}"),
+        )
+        .await;
+        put(
+            site,
+            &mut olga,
+            &format!("{dashboard}/c/{}", at + 1),
+            &format!("rev=1&{settings}"),
+        )
+        .await;
+    }
+    // The input above the chart and the list it filters.
+    patch(
+        site,
+        &mut olga,
+        &format!("{dashboard}/c/6/place"),
+        "parent=&slot=0&index=4",
+    )
+    .await;
+
     // Two print layouts: an order with its lines, and what a place holds.
     for (table, name, internal, layout) in [
         (
@@ -620,6 +690,44 @@ async fn the_sample_is_installed_from_the_binary_and_belongs_to_whoever_installs
         "{}",
         calendar.body
     );
+    // The dashboard: three numbers, the chart, and the items of a category.
+    let dashboard = plain.get(&site, "/w/4/a/inventory/pages/dashboard").await;
+    assert_eq!(dashboard.status, StatusCode::OK, "{}", dashboard.body);
+    assert!(
+        dashboard.body.contains("Stock at a glance"),
+        "{}",
+        dashboard.body
+    );
+    let items = plain
+        .get(&site, "/w/4/a/inventory/pages/dashboard/c/2")
+        .await;
+    assert!(items.body.contains("nx-metric-value"), "{}", items.body);
+    let chart = plain
+        .get(&site, "/w/4/a/inventory/pages/dashboard/c/5")
+        .await;
+    assert!(chart.body.contains("id=\"nx-chart\""), "{}", chart.body);
+    let offered = plain
+        .get(&site, "/w/4/a/inventory/pages/dashboard/c/6")
+        .await;
+    let first = offered
+        .body
+        .split("<option value=\"#")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("a category on offer")
+        .to_string();
+    let all = plain
+        .get(&site, "/w/4/a/inventory/pages/dashboard/c/7")
+        .await;
+    let some = plain
+        .get(
+            &site,
+            &format!("/w/4/a/inventory/pages/dashboard/c/7?category=%23{first}"),
+        )
+        .await;
+    let rows = |body: &str| body.matches("<tr data-id=").count();
+    assert!(rows(&some.body) >= 1, "{}", some.body);
+    assert!(rows(&some.body) < rows(&all.body), "{}", some.body);
     // And their print layouts: an order, and the stock list of a place.
     let order = plain
         .get(

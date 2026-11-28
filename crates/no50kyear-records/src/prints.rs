@@ -67,6 +67,40 @@ pub fn printable_picture(content_type: &str) -> bool {
     )
 }
 
+/// A role list of a definition (a print layout, a page): tokens of the
+/// base roles or of custom roles of the workspace's organization, sorted.
+pub(crate) async fn checked_roles(
+    conn: &mut PgConnection,
+    workspace: i64,
+    roles: Option<&[String]>,
+) -> Result<Option<Vec<String>>, Error> {
+    let Some(roles) = roles else { return Ok(None) };
+    let not_valid = || bad(FieldError::new("roles", "rule.role_not_valid"));
+    if roles.iter().any(|r| !is_role_token(r)) {
+        return Err(not_valid());
+    }
+    let mut roles = roles.to_vec();
+    roles.sort();
+    roles.dedup();
+    let custom: Vec<i64> = roles
+        .iter()
+        .filter_map(|r| r.strip_prefix('r')?.parse().ok())
+        .collect();
+    let known: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM meta.role r JOIN meta.workspace w ON w.organization_id = r.organization_id \
+         WHERE w.id = $1 AND r.id = ANY ($2)",
+    )
+    .bind(workspace)
+    .bind(&custom)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(internal)?;
+    if known != custom.len() as i64 {
+        return Err(not_valid());
+    }
+    Ok(Some(roles))
+}
+
 impl<'a> Records<'a> {
     fn active(&self, name: &str) -> Option<&'a Field> {
         self.table
@@ -248,31 +282,7 @@ impl<'a> Records<'a> {
         conn: &mut PgConnection,
         roles: Option<&[String]>,
     ) -> Result<Option<Vec<String>>, Error> {
-        let Some(roles) = roles else { return Ok(None) };
-        let not_valid = || bad(FieldError::new("roles", "rule.role_not_valid"));
-        if roles.iter().any(|r| !is_role_token(r)) {
-            return Err(not_valid());
-        }
-        let mut roles = roles.to_vec();
-        roles.sort();
-        roles.dedup();
-        let custom: Vec<i64> = roles
-            .iter()
-            .filter_map(|r| r.strip_prefix('r')?.parse().ok())
-            .collect();
-        let known: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM meta.role r JOIN meta.workspace w ON w.organization_id = r.organization_id \
-             WHERE w.id = $1 AND r.id = ANY ($2)",
-        )
-        .bind(self.catalog.workspace.id)
-        .bind(&custom)
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(internal)?;
-        if known != custom.len() as i64 {
-            return Err(not_valid());
-        }
-        Ok(Some(roles))
+        checked_roles(conn, self.catalog.workspace.id, roles).await
     }
 
     async fn print_name_taken(&self, conn: &mut PgConnection, name: &str) -> Result<bool, Error> {

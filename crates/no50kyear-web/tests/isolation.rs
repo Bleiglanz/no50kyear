@@ -525,6 +525,97 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/pages",
+        "POST",
+        "/w/4/a/lab/pages",
+        "name=Mine",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}",
+        "GET",
+        "/w/4/a/lab/pages/dash",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}",
+        "PUT",
+        "/w/4/a/lab/pages/dash",
+        "rev=1&name=Dash&internal_name=dash",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}",
+        "DELETE",
+        "/w/4/a/lab/pages/dash",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/edit",
+        "GET",
+        "/w/4/a/lab/pages/dash/edit",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/settings",
+        "GET",
+        "/w/4/a/lab/pages/dash/settings",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/components",
+        "POST",
+        "/w/4/a/lab/pages/dash/components",
+        "kind=text",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/c/{component}",
+        "GET",
+        "/w/4/a/lab/pages/dash/c/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/c/{component}",
+        "PUT",
+        "/w/4/a/lab/pages/dash/c/1",
+        "rev=2&width=12&source=items/all&rows=5",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/c/{component}",
+        "DELETE",
+        "/w/4/a/lab/pages/dash/c/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/c/{component}/settings",
+        "GET",
+        "/w/4/a/lab/pages/dash/c/1/settings",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/c/{component}/place",
+        "PATCH",
+        "/w/4/a/lab/pages/dash/c/1/place",
+        "parent=&slot=0&index=0",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/pages/{page}/c/{component}/width",
+        "PATCH",
+        "/w/4/a/lab/pages/dash/c/1/width",
+        "width=6",
+        For::Workspace,
+    ),
+    (
         "/_nx/w/{ws}/a/{app}/scripts/{file}",
         "GET",
         "/_nx/w/4/a/lab/scripts/check.js",
@@ -1036,6 +1127,22 @@ async fn world(site: &Site) -> Browser {
         "{}",
         published.body
     );
+    // A page with a view of the items, for the addresses of pages (plan 5.4).
+    for (path, form) in [
+        ("/w/4/a/lab/pages", "name=Dash"),
+        ("/w/4/a/lab/pages/dash/components", "kind=view"),
+    ] {
+        let made = olga.post(site, path, form).await;
+        assert!(made.status.is_success(), "{path}: {}", made.body);
+    }
+    let shown = olga
+        .put(
+            site,
+            "/w/4/a/lab/pages/dash/c/1",
+            "rev=1&width=12&source=items/all&rows=5",
+        )
+        .await;
+    assert_eq!(shown.status, StatusCode::NO_CONTENT, "{}", shown.body);
     // A print layout, for the addresses of printing.
     let sheet = olga
         .post(site, "/w/4/a/lab/t/items/prints", "name=Sheet")
@@ -1362,6 +1469,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")
             || route.0.ends_with("/print/{print}")
+            || route.0.ends_with("/c/{component}")
         {
             continue;
         }
@@ -1395,6 +1503,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")
             || route.0.ends_with("/print/{print}")
+            || route.0.ends_with("/c/{component}")
         {
             continue;
         }

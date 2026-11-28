@@ -151,7 +151,7 @@ async fn a_backup_has_the_catalog_the_rows_the_history_and_the_files_of_one_work
 
     let manifest: serde_json::Value = serde_json::from_str(&text(&path, "manifest.json")).unwrap();
     assert_eq!(manifest["format"], 1);
-    assert_eq!(manifest["migration"], 18);
+    assert_eq!(manifest["migration"], 19);
     assert_eq!(manifest["workspace"]["internal_name"], "lab");
     assert_eq!(manifest["workspace"]["settings"]["main_locale"], "en");
     assert_eq!(manifest["documents"], 2);
@@ -360,6 +360,47 @@ async fn a_backup_is_restored_as_a_new_workspace_that_works_like_the_old_one() {
         .await
         .unwrap();
 
+    // A page with a container that holds a view (plan 5.4), for editors only.
+    for (path, form) in [
+        ("/w/4/a/lab/pages", "name=Dashboard"),
+        ("/w/4/a/lab/pages/dashboard/components", "kind=container"),
+        ("/w/4/a/lab/pages/dashboard/components", "kind=view"),
+    ] {
+        let made = olga.post(&site, path, form).await;
+        assert!(made.status.is_success(), "{path}: {}", made.body);
+    }
+    let (container, view) = (
+        site.t.count("SELECT min(id) FROM meta.component").await,
+        site.t.count("SELECT max(id) FROM meta.component").await,
+    );
+    for (path, form) in [
+        (
+            format!("/w/4/a/lab/pages/dashboard/c/{view}"),
+            "rev=1&width=6&title=Stock&source=items/by_stock&rows=3".to_string(),
+        ),
+        (
+            "/w/4/a/lab/pages/dashboard".to_string(),
+            "rev=1&name=Dashboard&internal_name=dashboard&hidden=1&roles_limit=1&roles.editor=1"
+                .to_string(),
+        ),
+    ] {
+        let saved = olga.put(&site, &path, &form).await;
+        assert_eq!(
+            saved.status,
+            StatusCode::NO_CONTENT,
+            "{path}: {}",
+            saved.body
+        );
+    }
+    let placed = olga
+        .patch(
+            &site,
+            &format!("/w/4/a/lab/pages/dashboard/c/{view}/place"),
+            &format!("parent={container}&slot=0&index=0"),
+        )
+        .await;
+    assert_eq!(placed.status, StatusCode::OK, "{}", placed.body);
+
     // A record that was moved on a board has a place of its own.
     site.t
         .owner_sql(
@@ -473,6 +514,26 @@ async fn a_backup_is_restored_as_a_new_workspace_that_works_like_the_old_one() {
     let link = format!("/w/5/files/{}", &link[..link.find('"').unwrap()]);
     assert_eq!(plain.get(&site, &link).await.body, "the plan");
     // The saved view, in its order; the form in its layout; the record's own history.
+    // The page, hidden and for editors, with the view in its container.
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT format('%s %s %s', name, hidden, roles) FROM meta.page WHERE workspace_id = 5"
+        )
+        .await,
+        "Dashboard t {editor}"
+    );
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT format('%s %s %s %s', c.width, c.def ->> 'view', c.def ->> 'title', p.kind) \
+             FROM meta.component c JOIN meta.component p ON p.id = c.parent_id WHERE c.workspace_id = 5"
+        )
+        .await,
+        "6 by_stock Stock container"
+    );
+    let dashboard = plain.get(&site, "/w/5/a/lab/pages/dashboard").await;
+    assert_eq!(dashboard.status, StatusCode::OK, "{}", dashboard.body);
     let by_stock = plain.get(&site, "/w/5/a/lab/t/items/v/by_stock").await;
     assert_eq!(by_stock.status, StatusCode::OK);
     assert!(names_in(&by_stock.body).starts_with("Hex bolt"));

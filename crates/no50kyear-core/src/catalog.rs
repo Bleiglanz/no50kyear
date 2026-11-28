@@ -992,6 +992,33 @@ pub struct Script {
     pub published: i32,
 }
 
+/// A page of an app (`meta.page`, plan 5.4), as the navigation and the
+/// access check need it. Its components are read when it is shown.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    pub id: i64,
+    pub app_id: i64,
+    pub name: String,
+    pub internal_name: String,
+    pub position: i32,
+    /// Not listed in the navigation; it opens by its address.
+    pub hidden: bool,
+    /// Who may open it: none, everyone of the app; empty, administrators.
+    pub roles: Option<Vec<String>>,
+    pub rev: i64,
+}
+
+impl Page {
+    /// Whether a member with these role tokens may open the page.
+    /// Administrators open every page.
+    pub fn visible_to(&self, tokens: &[String]) -> bool {
+        match &self.roles {
+            None => true,
+            Some(allowed) => tokens.iter().any(|t| t == "admin" || allowed.contains(t)),
+        }
+    }
+}
+
 /// A saved print layout of a table (`meta.print_layout`, plan 3.7).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrintLayout {
@@ -1047,6 +1074,7 @@ pub struct Parts {
     pub forms: Vec<FormLayout>,
     pub prints: Vec<PrintLayout>,
     pub scripts: Vec<Script>,
+    pub pages: Vec<Page>,
     pub translations: Vec<Translation>,
 }
 
@@ -1094,6 +1122,7 @@ pub struct WorkspaceCatalog {
     forms: Vec<FormLayout>,
     prints: Vec<PrintLayout>,
     scripts: Vec<Script>,
+    pages: Vec<Page>,
     translations: HashMap<(Labelled, i64, Locale), String>,
     app_by_name: HashMap<String, usize>,
     table_by_name: HashMap<String, usize>,
@@ -1340,6 +1369,7 @@ impl WorkspaceCatalog {
             forms: parts.forms,
             prints: parts.prints,
             scripts: parts.scripts,
+            pages: parts.pages,
             translations,
             app_by_name,
             table_by_name,
@@ -1469,6 +1499,21 @@ impl WorkspaceCatalog {
     /// The scripts of an app.
     pub fn scripts(&self, app_id: i64) -> impl Iterator<Item = &Script> {
         self.scripts.iter().filter(move |s| s.app_id == app_id)
+    }
+
+    /// Every page of the workspace.
+    pub fn pages_all(&self) -> impl Iterator<Item = &Page> {
+        self.pages.iter()
+    }
+
+    /// The pages of an app, in their order.
+    pub fn pages(&self, app_id: i64) -> impl Iterator<Item = &Page> {
+        self.pages.iter().filter(move |p| p.app_id == app_id)
+    }
+
+    pub fn page(&self, app_id: i64, internal_name: &str) -> Option<&Page> {
+        self.pages(app_id)
+            .find(|p| p.internal_name == internal_name)
     }
 
     pub fn script(&self, app_id: i64, internal_name: &str) -> Option<&Script> {
@@ -1750,6 +1795,7 @@ mod tests {
             forms: Vec::new(),
             prints: Vec::new(),
             scripts: Vec::new(),
+            pages: Vec::new(),
             translations: vec![Translation {
                 object: Labelled::Table,
                 object_id: 1,

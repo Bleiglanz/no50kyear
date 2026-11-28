@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
+
+/* Pages of an app (plan 5.4): a grid of twelve columns, in which every
+   component takes `nx-w-1` … `nx-w-12` of them; containers, tabs and
+   sections have a grid of their own. On a narrow screen every component
+   takes the whole width. The canvas adds handles and outlines. */
+
+.nx-page-head { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
+.nx-page-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.nx-cell { grid-column: span 12; min-width: 0; position: relative; }
+.nx-w-1 { grid-column: span 1; }
+.nx-w-2 { grid-column: span 2; }
+.nx-w-3 { grid-column: span 3; }
+.nx-w-4 { grid-column: span 4; }
+.nx-w-5 { grid-column: span 5; }
+.nx-w-6 { grid-column: span 6; }
+.nx-w-7 { grid-column: span 7; }
+.nx-w-8 { grid-column: span 8; }
+.nx-w-9 { grid-column: span 9; }
+.nx-w-10 { grid-column: span 10; }
+.nx-w-11 { grid-column: span 11; }
+.nx-w-12 { grid-column: span 12; }
+@media (max-width: 720px) {
+  .nx-page-grid > .nx-cell { grid-column: span 12; }
+}
+
+.nx-cell-title { margin: 0 0 0.5rem; font-size: 1rem; }
+.nx-page-heading { margin: 0.5rem 0; }
+.nx-page-text { margin: 0.25rem 0; }
+.nx-cell[data-kind="container"] { border: 1px solid var(--nx-line); border-radius: var(--nx-radius); padding: 0.75rem; }
+
+.nx-metric {
+  display: flex; flex-direction: column; gap: 0.25rem;
+  padding: 1rem; border: 1px solid var(--nx-line); border-radius: var(--nx-radius); background: var(--nx-surface);
+}
+.nx-metric-value { font-size: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nx-metric-label { color: var(--nx-muted); }
+
+.nx-page-table { border-collapse: collapse; width: 100%; }
+.nx-page-table th, .nx-page-table td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--nx-line); }
+.nx-page-table th { color: var(--nx-muted); font-weight: 500; }
+.nx-page-more { margin: 0.25rem 0 0; font-size: 0.9rem; }
+
+.nx-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--nx-line); margin-bottom: 0.75rem; flex-wrap: wrap; }
+.nx-tab { padding: 0.4rem 0.8rem; text-decoration: none; border: 1px solid transparent; border-bottom: none; border-radius: var(--nx-radius) var(--nx-radius) 0 0; }
+.nx-tab[aria-selected="true"] { border-color: var(--nx-line); background: var(--nx-bg); color: var(--nx-fg); margin-bottom: -1px; }
+.nx-section { border: 1px solid var(--nx-line); border-radius: var(--nx-radius); padding: 0.5rem 0.75rem; margin-bottom: 0.5rem; }
+.nx-section > summary { cursor: pointer; font-weight: 500; }
+.nx-section > .nx-page-grid { margin-top: 0.75rem; }
+.nx-page-input { margin: 0; }
+
+/* The canvas. */
+.nx-palette { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 1rem; }
+#nx-canvas .nx-page-grid { min-height: 3rem; padding: 0.5rem; border: 1px dashed var(--nx-line); border-radius: var(--nx-radius); }
+#nx-canvas .nx-cell { outline: 1px solid var(--nx-line); border-radius: var(--nx-radius); padding: 0.5rem 0.75rem 0.75rem; background: var(--nx-bg); }
+.nx-cell-tools { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; color: var(--nx-muted); margin-bottom: 0.5rem; }
+.nx-cell-kind { flex: 1; }
+.nx-drag { cursor: grab; user-select: none; font-size: 1.1rem; }
+.nx-resize {
+  position: absolute; top: 0; right: -4px; width: 8px; height: 100%;
+  cursor: ew-resize; touch-action: none;
+}
+.nx-resize:hover { background: var(--nx-accent); opacity: 0.4; }
+.sortable-ghost { opacity: 0.4; }

@@ -20,6 +20,7 @@ mod login;
 mod members;
 pub mod metrics;
 mod page;
+mod pages;
 mod scripts;
 mod search;
 pub mod session;
@@ -158,6 +159,35 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/w/{ws}/a/{app}/scripts/{script}/versions/{version}",
             get(scripts::version).post(scripts::back_to),
+        )
+        .route("/w/{ws}/a/{app}/pages", post(pages::create))
+        .route(
+            "/w/{ws}/a/{app}/pages/{page}",
+            get(pages::show).put(pages::save).delete(pages::delete),
+        )
+        .route("/w/{ws}/a/{app}/pages/{page}/edit", get(pages::edit))
+        .route(
+            "/w/{ws}/a/{app}/pages/{page}/settings",
+            get(pages::settings),
+        )
+        .route("/w/{ws}/a/{app}/pages/{page}/components", post(pages::add))
+        .route(
+            "/w/{ws}/a/{app}/pages/{page}/c/{component}",
+            get(pages::component)
+                .put(pages::configure)
+                .delete(pages::remove),
+        )
+        .route(
+            "/w/{ws}/a/{app}/pages/{page}/c/{component}/settings",
+            get(pages::component_settings),
+        )
+        .route(
+            "/w/{ws}/a/{app}/pages/{page}/c/{component}/place",
+            patch(pages::place),
+        )
+        .route(
+            "/w/{ws}/a/{app}/pages/{page}/c/{component}/width",
+            patch(pages::width),
         )
         .route("/_nx/w/{ws}/a/{app}/scripts/{file}", get(scripts::module))
         .route("/_nx/w/{ws}/a/{app}/nx.d.ts", get(scripts::declarations))

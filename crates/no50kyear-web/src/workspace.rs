@@ -596,6 +596,7 @@ fn app_content(inside: &Inside, app: &App) -> Markup {
                 a href={ "/w/" (ws) "/a/" (app.internal_name) "/scripts" } { (i18n::t(l, "script.list")) }
             }
         }
+        (crate::pages::pages_of(inside, app))
         (crate::table::tables_of(inside, app))
     }
 }

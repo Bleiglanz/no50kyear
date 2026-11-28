@@ -1518,6 +1518,83 @@ pub async fn load<R: Read + Seek>(
             .map_err(internal)?;
         }
     }
+    // The pages of the apps (plan 5.4), by the internal name of their app,
+    // and their components, each after the one that holds it. Their
+    // settings name tables, views and fields by internal name and are
+    // taken as they are.
+    for page in list(catalog, "pages") {
+        let Some(app) = list(catalog, "apps")
+            .iter()
+            .find(|a| number(a, "id") == number(page, "app_id"))
+        else {
+            continue;
+        };
+        let roles: Option<Vec<String>> = page.get("roles").and_then(Value::as_array).map(|r| {
+            r.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        });
+        let id: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO meta.page (workspace_id, app_id, name, internal_name, position, hidden, roles, updated_by) \
+             SELECT $1, a.id, $3, $4, $5, $6, $7::meta.role_token[], $8 FROM meta.app a \
+             WHERE a.workspace_id = $1 AND a.internal_name = $2 RETURNING id",
+        )
+        .bind(prepared.workspace)
+        .bind(text(app, "internal_name"))
+        .bind(text(page, "name"))
+        .bind(text(page, "internal_name"))
+        .bind(number(page, "position") as i32)
+        .bind(flag(page, "hidden"))
+        .bind(roles)
+        .bind(user(page, "updated_by"))
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(internal)?;
+        let Some(id) = id else {
+            continue;
+        };
+        let old = number(page, "id");
+        let mut left: Vec<&Value> = list(catalog, "components")
+            .iter()
+            .filter(|c| number(c, "page_id") == old)
+            .collect();
+        // Old id → new id; a component whose holder is not there is left out.
+        let mut made: Vec<(i64, i64)> = Vec::new();
+        loop {
+            let (ready, rest): (Vec<&Value>, Vec<&Value>) = left.into_iter().partition(|c| {
+                let parent = c.get("parent_id").and_then(Value::as_i64);
+                parent.is_none_or(|p| made.iter().any(|(from, _)| *from == p))
+            });
+            if ready.is_empty() {
+                break;
+            }
+            for component in ready {
+                let parent = component
+                    .get("parent_id")
+                    .and_then(Value::as_i64)
+                    .and_then(|p| made.iter().find(|(from, _)| *from == p).map(|(_, to)| *to));
+                let new: i64 = sqlx::query_scalar(
+                    "INSERT INTO meta.component (workspace_id, page_id, parent_id, slot, position, width, kind, def, updated_by) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+                )
+                .bind(prepared.workspace)
+                .bind(id)
+                .bind(parent)
+                .bind(number(component, "slot") as i32)
+                .bind(number(component, "position") as i32)
+                .bind((number(component, "width") as i32).clamp(1, 12))
+                .bind(text(component, "kind"))
+                .bind(component.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+                .bind(user(component, "updated_by"))
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(internal)?;
+                made.push((number(component, "id"), new));
+            }
+            left = rest;
+        }
+    }
     // Every cache reads the workspace anew.
     sqlx::query("UPDATE meta.workspace SET structure_rev = structure_rev + 1 WHERE id = $1")
         .bind(prepared.workspace)

@@ -299,6 +299,26 @@ pub async fn load(
         });
     }
 
+    for r in sqlx::query(
+        "SELECT id, app_id, name, internal_name::text, position, hidden, roles::text[] AS roles, rev \
+         FROM meta.page WHERE workspace_id = $1 ORDER BY app_id, position, id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        parts.pages.push(Page {
+            id: r.get("id"),
+            app_id: r.get("app_id"),
+            name: r.get("name"),
+            internal_name: r.get("internal_name"),
+            position: r.get("position"),
+            hidden: r.get("hidden"),
+            roles: r.get("roles"),
+            rev: r.get("rev"),
+        });
+    }
+
     for r in sqlx::query("SELECT object_kind, object_id, locale, label FROM meta.translation WHERE workspace_id = $1")
         .bind(workspace_id)
         .fetch_all(&mut *conn)

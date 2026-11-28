@@ -3188,3 +3188,279 @@ async fn print_layouts_are_made_by_administrators_and_print_what_the_caller_read
         "sheet:2"
     );
 }
+
+#[tokio::test]
+async fn pages_are_arranged_by_administrators_and_their_settings_are_checked() {
+    use no50kyear_core::catalog::{Aggregate, Measure};
+    use no50kyear_core::page::{ComponentDef, Kind, ParamFilter};
+    use no50kyear_records::pages::{self, PageInput, Place};
+    let lab = lab().await;
+    let app = |catalog: &WorkspaceCatalog| catalog.app("lab").unwrap().id;
+    let top = |index: usize| Place {
+        parent: None,
+        slot: 0,
+        index,
+    };
+
+    // A member who does not administer the workspace makes no page.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let input = PageInput {
+        name: "Stock overview".into(),
+        ..PageInput::default()
+    };
+    refused(
+        pages::create_page(&mut tx, &catalog, app(&catalog), &input).await,
+        ErrorKind::Forbidden,
+        "record.forbidden",
+    );
+    drop(tx);
+
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let name = pages::create_page(&mut tx, &catalog, app(&catalog), &input)
+        .await
+        .unwrap();
+    assert_eq!(name, "stock_overview");
+    let second = pages::create_page(&mut tx, &catalog, app(&catalog), &input)
+        .await
+        .unwrap();
+    assert_eq!(second, "stock_overview_2");
+    let roles = PageInput {
+        roles: Some(vec!["r999".into()]),
+        ..input.clone()
+    };
+    assert_eq!(
+        problems(pages::create_page(&mut tx, &catalog, app(&catalog), &roles).await),
+        one("roles", "rule.role_not_valid")
+    );
+    tx.commit().await.unwrap();
+
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let page = catalog
+        .page(app(&catalog), "stock_overview")
+        .unwrap()
+        .clone();
+    assert!(
+        catalog
+            .page(app(&catalog), "stock_overview_2")
+            .unwrap()
+            .position
+            > page.position
+    );
+    let view = pages::add_component(&mut tx, &catalog, page.id, Kind::View, &top(0))
+        .await
+        .unwrap();
+    let text = pages::add_component(&mut tx, &catalog, page.id, Kind::Text, &top(0))
+        .await
+        .unwrap();
+    let tabs = pages::add_component(&mut tx, &catalog, page.id, Kind::Tabs, &top(9))
+        .await
+        .unwrap();
+    let order = |all: &[pages::Component]| -> Vec<i64> {
+        all.iter()
+            .filter(|c| c.parent.is_none())
+            .map(|c| c.id)
+            .collect()
+    };
+    let all = pages::components(&mut tx, page.id).await.unwrap();
+    assert_eq!(order(&all), vec![text, view, tabs]);
+
+    // Settings are checked against the table and its views.
+    let mut def = ComponentDef {
+        table: "items".into(),
+        view: "nothing".into(),
+        rows: Some(5),
+        ..ComponentDef::default()
+    };
+    let rev = all.iter().find(|c| c.id == view).unwrap().rev;
+    assert_eq!(
+        problems(
+            pages::configure_component(&mut tx, &catalog, app(&catalog), page.id, view, rev, &def)
+                .await
+        ),
+        one("view", "component.view_not_valid")
+    );
+    let all_view = catalog
+        .views(catalog.table("items").unwrap().id)
+        .next()
+        .unwrap()
+        .internal_name
+        .clone();
+    def.view = all_view.clone();
+    def.filters = vec![ParamFilter {
+        field: "nothing".into(),
+        test: "eq".into(),
+        param: "code".into(),
+    }];
+    assert_eq!(
+        problems(
+            pages::configure_component(&mut tx, &catalog, app(&catalog), page.id, view, rev, &def)
+                .await
+        ),
+        one("filters", "component.filter_not_valid")
+    );
+    def.filters[0].field = "code".into();
+    pages::configure_component(&mut tx, &catalog, app(&catalog), page.id, view, rev, &def)
+        .await
+        .unwrap();
+    // An old revision is a conflict.
+    refused(
+        pages::configure_component(&mut tx, &catalog, app(&catalog), page.id, view, rev, &def)
+            .await,
+        ErrorKind::Conflict,
+        "component.conflict",
+    );
+    let metric = pages::add_component(&mut tx, &catalog, page.id, Kind::Metric, &top(1))
+        .await
+        .unwrap();
+    let sum_of = |field: &str| ComponentDef {
+        table: "items".into(),
+        measure: Some(Measure {
+            field: field.into(),
+            aggregate: Aggregate::Sum,
+        }),
+        ..ComponentDef::default()
+    };
+    assert_eq!(
+        problems(
+            pages::configure_component(
+                &mut tx,
+                &catalog,
+                app(&catalog),
+                page.id,
+                metric,
+                1,
+                &sum_of("name")
+            )
+            .await
+        ),
+        one("measure", "component.measure_not_valid")
+    );
+    pages::configure_component(
+        &mut tx,
+        &catalog,
+        app(&catalog),
+        page.id,
+        metric,
+        1,
+        &sum_of("stock"),
+    )
+    .await
+    .unwrap();
+    // A button needs a button script of the app.
+    let button = pages::add_component(&mut tx, &catalog, page.id, Kind::Button, &top(9))
+        .await
+        .unwrap();
+    let press = ComponentDef {
+        label: "Go".into(),
+        script: "nothing".into(),
+        ..ComponentDef::default()
+    };
+    assert_eq!(
+        problems(
+            pages::configure_component(
+                &mut tx,
+                &catalog,
+                app(&catalog),
+                page.id,
+                button,
+                1,
+                &press
+            )
+            .await
+        ),
+        one("script", "component.script_not_valid")
+    );
+
+    // Into the second tab: only once the tabs have two.
+    let into = |slot: i32| Place {
+        parent: Some(tabs),
+        slot,
+        index: 0,
+    };
+    refused(
+        pages::place_component(&mut tx, &catalog, page.id, text, &into(1)).await,
+        ErrorKind::BadRequest,
+        "component.place_not_valid",
+    );
+    let two = ComponentDef {
+        sections: vec!["Items".into(), "Orders".into()],
+        ..ComponentDef::default()
+    };
+    pages::configure_component(&mut tx, &catalog, app(&catalog), page.id, tabs, 1, &two)
+        .await
+        .unwrap();
+    pages::place_component(&mut tx, &catalog, page.id, text, &into(1))
+        .await
+        .unwrap();
+    // Nothing goes into itself, nor into what is not a holder.
+    refused(
+        pages::place_component(&mut tx, &catalog, page.id, tabs, &into(0)).await,
+        ErrorKind::BadRequest,
+        "component.place_not_valid",
+    );
+    let into_view = Place {
+        parent: Some(view),
+        slot: 0,
+        index: 0,
+    };
+    refused(
+        pages::place_component(&mut tx, &catalog, page.id, text, &into_view).await,
+        ErrorKind::BadRequest,
+        "component.place_not_valid",
+    );
+    pages::resize_component(&mut tx, &catalog, page.id, metric, 4)
+        .await
+        .unwrap();
+    refused(
+        pages::resize_component(&mut tx, &catalog, page.id, metric, 13).await,
+        ErrorKind::BadRequest,
+        "component.width_not_valid",
+    );
+    let all = pages::components(&mut tx, page.id).await.unwrap();
+    assert_eq!(order(&all), vec![metric, view, tabs, button]);
+    let moved = all.iter().find(|c| c.id == text).unwrap();
+    assert_eq!((moved.parent, moved.slot), (Some(tabs), 1));
+    assert_eq!(all.iter().find(|c| c.id == metric).unwrap().width, 4);
+    // Holders come before what they hold.
+    let at = |id: i64| all.iter().position(|c| c.id == id).unwrap();
+    assert!(at(tabs) < at(text));
+
+    // One tab less takes what it held along.
+    let one_tab = ComponentDef {
+        sections: vec!["Items".into()],
+        ..ComponentDef::default()
+    };
+    pages::configure_component(&mut tx, &catalog, app(&catalog), page.id, tabs, 2, &one_tab)
+        .await
+        .unwrap();
+    let all = pages::components(&mut tx, page.id).await.unwrap();
+    assert!(all.iter().all(|c| c.id != text));
+    tx.commit().await.unwrap();
+
+    // A viewer reads the components, and changes none of them.
+    let (mut tx, catalog) = lab.session(&lab.bob, lab.ws).await;
+    assert_eq!(pages::components(&mut tx, page.id).await.unwrap().len(), 4);
+    refused(
+        pages::remove_component(&mut tx, &catalog, page.id, view).await,
+        ErrorKind::Forbidden,
+        "record.forbidden",
+    );
+    drop(tx);
+    // Someone of another workspace sees nothing of it.
+    let mut tx = lab.carol.begin(&lab.t.db).await.unwrap();
+    assert!(
+        pages::components(&mut tx, page.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    drop(tx);
+
+    // Removing the page removes its components.
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    pages::delete_page(&mut tx, &catalog, page.id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(lab.t.count("SELECT count(*) FROM meta.component").await, 0);
+}

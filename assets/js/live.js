@@ -12,6 +12,8 @@ let address = null;  // what it was opened for
 let last = null;     // the id of the last event, to come back with
 
 const grid = () => document.getElementById('nx-grid');
+// A page of components (plan 5.4): its stream watches every table they read.
+const page = () => document.getElementById('nx-page');
 // A board or a calendar: shown again as a whole when records change.
 const board = () => document.getElementById('nx-board') ?? document.getElementById('nx-calendar');
 
@@ -48,9 +50,29 @@ async function fetchRow(tr) {
   document.dispatchEvent(new CustomEvent('nx:row-replaced'));
 }
 
+// The components of a page that read a table (all of them: every table)
+// fetch themselves again, once for changes that come together.
+let staleSoon = null;
+const staleTables = new Set();
+function pageChanged(table) {
+  staleTables.add(table ?? '*');
+  if (staleSoon) return;
+  staleSoon = setTimeout(() => {
+    staleSoon = null;
+    const p = page();
+    if (p) {
+      for (const c of p.querySelectorAll('.nx-component[data-tables]')) {
+        if (staleTables.has('*') || staleTables.has(c.dataset.tables)) window.htmx?.trigger(c, 'nx:stale');
+      }
+    }
+    staleTables.clear();
+  }, 300);
+}
+
 function changed(data) {
-  const [id, op, rev] = data.split(':');
+  const [id, op, rev, table] = data.split(':');
   if (!/^\d+$/.test(id)) return;
+  if (page()) { pageChanged(table); return; }
   // The form of this record in the panel is older than the record now.
   const note = document.getElementById('nx-live-record');
   if (note && note.dataset.record === id) {
@@ -77,7 +99,7 @@ function changed(data) {
 }
 
 function open() {
-  const g = grid() ?? board();
+  const g = page() ?? grid() ?? board();
   const want = g && g.dataset.live && !document.hidden ? g.dataset.live : null;
   if (want === address && (source || !want)) return;
   if (source) { source.close(); source = null; }
@@ -91,7 +113,7 @@ function open() {
     const seen = (e) => { if (e.lastEventId) last = e.lastEventId; };
     source.addEventListener('open', seen);
     source.addEventListener('record', (e) => { seen(e); changed(e.data); });
-    source.addEventListener('refresh', (e) => { seen(e); if (board()) boardChanged(); else show('nx-live-stale'); });
+    source.addEventListener('refresh', (e) => { seen(e); if (page()) pageChanged(null); else if (board()) boardChanged(); else show('nx-live-stale'); });
   } else if (!g) {
     address = null;
   }

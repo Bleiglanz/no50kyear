@@ -413,6 +413,40 @@ Administrators always may.
   conditions belong to the form; a cell of the grid or the REST API is
   held to the permissions of the table, not to them.
 
+### Pages (since 0.4)
+
+A **page** puts several things of an app side by side: a dashboard with
+numbers, a chart and a list, a few buttons, an explanation. Pages are
+listed on the start page of the app; administrators make them there
+(“New page”).
+
+- **Components:** a **text** (paragraph, heading or note), a **view** —
+  any saved view, shown as it is: rows (the first few, with a link to the
+  whole view), a board, a calendar, a gallery, a chart or a pivot table —
+  a **metric** (the number of records, or the sum, average, smallest or
+  largest value of a number field, of a whole table or of a view), a
+  **button** that runs a button script, an **input**, and three that hold
+  other components: a **container**, **tabs** and an **accordion**.
+- **Editing:** “Edit page” shows the canvas. Add components from the
+  palette, drag one by its handle (⠿) to another place — also into a
+  container, a tab or a section — and drag its right edge to make it
+  wider or narrower; a page is twelve columns wide. Every change is saved
+  at once. “Settings” of a component opens its settings at the side.
+- **Inputs and filters:** an input sets a **page parameter** — typed, or
+  chosen among the options of a choice field, yes and no, the members or
+  the records a link field can lead to. A view or a metric can be
+  filtered by parameters: “records whose Category is the parameter
+  category”. The parameters are in the address of the page, so a
+  filtered dashboard can be bookmarked or sent.
+- **What each person sees:** every view and metric reads as the person
+  who looks at the page, with the rules of its table and the fields they
+  may read — a page shows nobody more than the views would. A page can be
+  **hidden** (not listed, opened by its address) and limited to roles.
+- **Live:** when records of a table change, the components that show it
+  are read again.
+- **Not yet:** pages are not translated into the other language, and the
+  order of the pages is the order they were made in.
+
 ### Scripts (since 0.4)
 
 Administrators write **scripts** in JavaScript for an app: **Scripts**

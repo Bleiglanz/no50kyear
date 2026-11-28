@@ -44,6 +44,7 @@ fn head(title: &str) -> Markup {
             link rel="stylesheet" href=(assets::url("css/shell.css"));
             link rel="stylesheet" href=(assets::url("css/auth.css"));
             link rel="stylesheet" href=(assets::url("css/grid.css"));
+            link rel="stylesheet" href=(assets::url("css/pages.css"));
             script nonce=(nonce) src=(assets::url("vendor/htmx.min.js")) defer {}
             script nonce=(nonce) type="module" src=(assets::url("js/grid.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/files.js")) {}
@@ -57,6 +58,7 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/conditions.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/nx.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/editor.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/pages.js")) {}
         }
     }
 }

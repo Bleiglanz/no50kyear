@@ -11,6 +11,7 @@ pub mod expr;
 pub mod format;
 pub mod i18n;
 pub mod icon;
+pub mod page;
 pub mod print;
 pub mod rich;
 pub mod value;

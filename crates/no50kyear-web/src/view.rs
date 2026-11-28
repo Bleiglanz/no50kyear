@@ -1068,6 +1068,14 @@ fn rows(grid: &Grid, query: &ViewQuery, records: &[Record], next: Option<&str>) 
     }
 }
 
+/// The label of a test by its name in the forms.
+pub(crate) fn test_name_label(l: Locale, name: &str) -> String {
+    TESTS
+        .iter()
+        .find(|(_, n)| *n == name)
+        .map_or_else(|| name.to_string(), |(test, _)| test_label(l, *test))
+}
+
 fn test_label(l: Locale, test: Test) -> String {
     match test {
         Test::Eq => i18n::t(l, "filter.test.eq"),
@@ -1403,7 +1411,7 @@ fn aggregate_names(wanted: &[(&Field, Aggregate)]) -> Vec<(String, Aggregate)> {
         .collect()
 }
 
-fn aggregate_label(l: Locale, aggregate: Aggregate) -> String {
+pub(crate) fn aggregate_label(l: Locale, aggregate: Aggregate) -> String {
     match aggregate {
         Aggregate::Count => i18n::t(l, "view.aggregate.count"),
         Aggregate::Sum => i18n::t(l, "view.aggregate.sum"),
@@ -1551,6 +1559,189 @@ async fn made(
     } else {
         Ok(None)
     }
+}
+
+// ---------------------------------------------------------------- on pages (plan 5.4)
+
+/// What a component of a page asks of a view: which one, with which of
+/// its filters by page parameters that have a value.
+pub(crate) struct OnPage<'q> {
+    pub(crate) app: &'q str,
+    pub(crate) table: &'q str,
+    /// Empty: the default view of the table, without its filter.
+    pub(crate) view: &'q str,
+    /// (field, test, value as typed) of every filter with a value.
+    pub(crate) filters: Vec<(String, String, String)>,
+    pub(crate) rows: u32,
+}
+
+/// The view of a component, with its filter and the page's filters as
+/// the condition of the address, as if they had been typed in the view.
+async fn open_on_page<'a>(
+    inside: &'a Inside,
+    tx: &mut Transaction<'static, Postgres>,
+    on: &OnPage<'_>,
+) -> Result<(Grid<'a>, ViewQuery), Error> {
+    let not_there = || Error::new(ErrorKind::NotFound, "view.not_found");
+    let own_filter = !on.view.is_empty();
+    let view = if own_filter {
+        on.view.to_string()
+    } else {
+        let table = inside
+            .catalog
+            .tables()
+            .iter()
+            .find(|t| t.internal_name == on.table)
+            .ok_or_else(not_there)?;
+        let views: Vec<&View> = inside.catalog.views(table.id).collect();
+        views
+            .iter()
+            .find(|v| v.is_default)
+            .or(views.first())
+            .map(|v| v.internal_name.clone())
+            .ok_or_else(not_there)?
+    };
+    let grid = Grid::open(inside, tx, on.app, on.table, &view)
+        .await
+        .map_err(|_| not_there())?;
+    let mut args = Vec::new();
+    if let Some(filter) = grid.def.filter.clone().filter(|_| own_filter) {
+        args.push(filter);
+    }
+    for (field, test, typed) in &on.filters {
+        if let Some(expr) = leaf(&grid, tx, field, test, typed).await? {
+            args.push(expr);
+        }
+    }
+    let expr = match args.len() {
+        0 => None,
+        1 => args.pop(),
+        _ => Some(serde_json::json!({ "op": "and", "args": args })),
+    };
+    let query = ViewQuery {
+        // Empty says "no filter", in place of the one the view has saved.
+        filter: Some(
+            expr.map(|e| URL_SAFE_NO_PAD.encode(e.to_string()))
+                .unwrap_or_default(),
+        ),
+        ..ViewQuery::default()
+    };
+    Ok((grid, query))
+}
+
+/// A view as a component of a page: a board, calendar, gallery, chart or
+/// pivot table as its own page shows it, rows as a short table that leads
+/// to the view.
+pub(crate) async fn on_page(
+    inside: &Inside,
+    tx: &mut Transaction<'static, Postgres>,
+    on: &OnPage<'_>,
+) -> Result<Markup, Error> {
+    let (mut grid, query) = open_on_page(inside, tx, on).await?;
+    if let Some(made) = made(&mut grid, tx, &query).await? {
+        return Ok(made);
+    }
+    let l = grid.l();
+    let mut request = query.request(&grid.def)?;
+    request.limit = on.rows.clamp(1, no50kyear_core::page::ROWS_MAX);
+    let page = grid.records.page(tx, &request).await?;
+    let shown: Vec<&Record> = page.records.iter().collect();
+    grid.name_links(tx, &shown).await?;
+    let all = format!(
+        "{}{}",
+        grid.address(),
+        query.to(None, query.filter.as_deref(), None)
+    );
+    let table = grid.place.table;
+    Ok(html! {
+        @if page.records.is_empty() {
+            p.nx-empty { (i18n::t(l, "view.no_records")) }
+        } @else {
+            table.nx-page-table {
+                thead { tr { @for f in &grid.columns { th scope="col" { (f.name) } } } }
+                tbody {
+                    @for r in &page.records {
+                        tr data-id=(r.id) data-rev=(r.rev) {
+                            @for (at, f) in grid.columns.iter().enumerate() {
+                                td {
+                                    @if at == 0 {
+                                        @if let Some(to) = grid.record_address(table, r.id) {
+                                            a href=(to) { (grid.display(f, r.value(f.id))) }
+                                        } @else { (grid.display(f, r.value(f.id))) }
+                                    } @else {
+                                        (grid.display(f, r.value(f.id)))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        p.nx-page-more { a href=(all) { (i18n::t_with(l, "component.open_view", &[("view", grid.view.name.clone())])) } }
+    })
+}
+
+/// A metric of a page: the number of records of the view with the page's
+/// filters, or an aggregate of a field of them, as text, and what it is.
+pub(crate) async fn metric_on_page(
+    inside: &Inside,
+    tx: &mut Transaction<'static, Postgres>,
+    on: &OnPage<'_>,
+    measure: Option<&no50kyear_core::catalog::Measure>,
+) -> Result<(String, String), Error> {
+    let (grid, query) = open_on_page(inside, tx, on).await?;
+    let filter = query.condition(&grid.def)?;
+    let groups = grid
+        .records
+        .groups(tx, filter.as_ref(), &[], &chart::wanted(measure))
+        .await?;
+    let value = match groups.iter().find(|g| g.total) {
+        Some(total) => chart::shown(&grid, measure, &chart::group_value(measure, total)).0,
+        None if measure.is_none() => no50kyear_core::format::decimal(grid.l(), "0"),
+        None => String::new(),
+    };
+    Ok((value, chart::measure_name(&grid, measure)))
+}
+
+/// What an input of a page offers for a field: (value as the filter reads
+/// it, label) — the options of a choice, yes and no, the members, or the
+/// records a link can lead to, as the visitor may read them.
+pub(crate) async fn offered_on_page(
+    inside: &Inside,
+    tx: &mut Transaction<'static, Postgres>,
+    on: &OnPage<'_>,
+    field: &str,
+) -> Result<Vec<(String, String)>, Error> {
+    let (grid, _) = open_on_page(inside, tx, on).await?;
+    let field = grid
+        .records
+        .readable()
+        .into_iter()
+        .find(|f| f.internal_name == field)
+        .ok_or_else(|| Error::new(ErrorKind::NotFound, "view.not_found"))?;
+    Ok(match field.ty {
+        FieldType::Choice | FieldType::MultiChoice => grid
+            .options(field)
+            .iter()
+            .filter(|o| !o.archived)
+            .map(|o| (o.label.clone(), o.label.clone()))
+            .collect(),
+        FieldType::Bool => [true, false]
+            .into_iter()
+            .map(|b| {
+                let text = grid.text(field, &Value::Bool(b));
+                (text.clone(), text)
+            })
+            .collect(),
+        FieldType::User => grid
+            .people
+            .iter()
+            .map(|p| (p.id.to_string(), p.name.clone()))
+            .collect(),
+        FieldType::LinkOne => grid.link_choices(tx, field, &[], "").await?,
+        _ => Vec::new(),
+    })
 }
 
 // Declared here, behind the macro they use.

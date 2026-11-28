@@ -278,3 +278,43 @@ async fn the_grid_and_the_form_of_a_record_say_where_their_changes_are_told() {
         form.body
     );
 }
+
+/// A page of components watches several tables in one stream; each event
+/// names its table, and every table must be one the visitor may open.
+#[tokio::test]
+async fn a_page_watches_the_tables_of_its_components_in_one_stream() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let _listener = no50kyear_web::live::listen(site.live.clone(), &site.t.db.app)
+        .await
+        .unwrap();
+    let bob = Browser::of(&site, "bob").await;
+    assert_eq!(
+        Stream::open(&site, &bob, "/w/4/events?app=lab&tables=items,nothing")
+            .await
+            .err(),
+        Some(StatusCode::NOT_FOUND)
+    );
+    assert_eq!(
+        Stream::open(&site, &bob, "/w/4/events?app=lab").await.err(),
+        Some(StatusCode::BAD_REQUEST)
+    );
+    let mut stream = Stream::open(&site, &bob, "/w/4/events?app=lab&tables=items,parts")
+        .await
+        .unwrap();
+    assert_eq!(line(&stream.next().await.unwrap(), "event"), "open");
+    for table in ["parts", "items"] {
+        olga.post(
+            &site,
+            &format!("/w/4/a/lab/t/{table}/records?view=all"),
+            "_form=1&back=&f.name=Pin",
+        )
+        .await;
+        let event = stream.next().await.unwrap();
+        assert_eq!(
+            line(&event, "data"),
+            format!("1:insert:1:{table}"),
+            "{event}"
+        );
+    }
+}

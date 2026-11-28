@@ -165,6 +165,15 @@ pub async fn dump<W: Write + Seek>(
             "script_versions",
             "SELECT to_jsonb(t) FROM meta.js_version t WHERE workspace_id = $1 ORDER BY module_id, version",
         ),
+        // The pages of the apps and their components (plan 5.4).
+        (
+            "pages",
+            "SELECT to_jsonb(t) FROM meta.page t WHERE workspace_id = $1 ORDER BY id",
+        ),
+        (
+            "components",
+            "SELECT to_jsonb(t) FROM meta.component t WHERE workspace_id = $1 ORDER BY id",
+        ),
         // The custom roles of the organization: rules and fields name them as `r<id>`.
         (
             "roles",
@@ -178,8 +187,10 @@ pub async fn dump<W: Write + Seek>(
         ),
     ] {
         // Print layouts: migration 14.
-        // Scripts: migration 18.
-        if name.starts_with("script") && migration < 18 {
+        // Scripts: migration 18; pages: 19.
+        if (name.starts_with("script") && migration < 18)
+            || (matches!(name, "pages" | "components") && migration < 19)
+        {
             catalog.insert(name.to_string(), Value::Array(Vec::new()));
             continue;
         }

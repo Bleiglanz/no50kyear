@@ -284,7 +284,13 @@ pub async fn listen(
 #[derive(Deserialize)]
 pub struct Watched {
     app: String,
-    table: String,
+    /// One table: its events say record, change and revision.
+    #[serde(default)]
+    table: Option<String>,
+    /// Several tables, with commas between them (a page of components,
+    /// plan 5.4): each event names its table as well.
+    #[serde(default)]
+    tables: Option<String>,
     /// Where the page's last stream stood (a stream the browser reopens by
     /// itself says so in the header `Last-Event-ID`).
     last: Option<String>,
@@ -295,7 +301,10 @@ struct Running {
     hub: Arc<Hub>,
     closed: watch::Receiver<bool>,
     workspace: i64,
-    table: i64,
+    /// The tables watched, by id and internal name.
+    tables: Vec<(i64, String)>,
+    /// Whether events name their table.
+    named: bool,
     /// Something is sent at once, so that the answer leaves the server and
     /// the browser knows the stream is open: to a new stream its position,
     /// to one that says where it stood only when to come back.
@@ -305,16 +314,28 @@ struct Running {
     _counted: crate::metrics::Stream,
 }
 
-fn record_event(number: u64, run: u64, change: Change) -> Event {
+fn record_event(number: u64, run: u64, change: Change, table: Option<&str>) -> Event {
+    let mut data = format!("{}:{}:{}", change.record, change.op.name(), change.rev);
+    if let Some(table) = table {
+        data.push(':');
+        data.push_str(table);
+    }
     Event::default()
         .event("record")
         .id(Position { run, number }.text())
-        .data(format!(
-            "{}:{}:{}",
-            change.record,
-            change.op.name(),
-            change.rev
-        ))
+        .data(data)
+}
+
+impl Running {
+    /// The event for a change, if it is of a watched table.
+    fn event(&self, number: u64, change: Change) -> Option<Event> {
+        if change.workspace != self.workspace {
+            return None;
+        }
+        let (_, name) = self.tables.iter().find(|(id, _)| *id == change.table)?;
+        let name = self.named.then_some(name.as_str());
+        Some(record_event(number, self.subscription.at.run, change, name))
+    }
 }
 
 fn stale_event(at: Position) -> Event {
@@ -339,8 +360,7 @@ async fn next(mut run: Running) -> Option<(Result<Event, Infallible>, Running)> 
     }
     loop {
         if let Some((number, change)) = run.subscription.missed.pop_front() {
-            if change.workspace == run.workspace && change.table == run.table {
-                let event = record_event(number, run.subscription.at.run, change);
+            if let Some(event) = run.event(number, change) {
                 return Some((Ok(event), run));
             }
             continue;
@@ -351,8 +371,7 @@ async fn next(mut run: Running) -> Option<(Result<Event, Infallible>, Running)> 
         tokio::select! {
             told = run.subscription.receiver.recv() => match told {
                 Ok(Told::Change(number, change)) => {
-                    if change.workspace == run.workspace && change.table == run.table {
-                        let event = record_event(number, run.subscription.at.run, change);
+                    if let Some(event) = run.event(number, change) {
                         return Some((Ok(event), run));
                     }
                 }
@@ -387,10 +406,28 @@ pub async fn events(
     if let Err(e) = tx.rollback().await {
         return respond(&no50kyear_core::Error::internal(e), &inside.visitor);
     }
-    let table = match place(&inside, &watched.app, &watched.table, false) {
-        Ok(place) => place.table.id,
-        Err(answer) => return *answer,
+    // Every table named must be one the visitor may open, or nothing is streamed.
+    let named = watched.tables.is_some();
+    let names: Vec<&str> = match (&watched.table, &watched.tables) {
+        (_, Some(list)) => list
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .take(50)
+            .collect(),
+        (Some(one), None) => vec![one.as_str()],
+        (None, None) => Vec::new(),
     };
+    let mut tables = Vec::new();
+    for name in names {
+        match place(&inside, &watched.app, name, false) {
+            Ok(place) => tables.push((place.table.id, place.table.internal_name.clone())),
+            Err(answer) => return *answer,
+        }
+    }
+    if tables.is_empty() {
+        return respond(&crate::view::bad_request(), &inside.visitor);
+    }
     let last = headers
         .get("last-event-id")
         .and_then(|v| v.to_str().ok())
@@ -402,7 +439,8 @@ pub async fn events(
         closed: state.live.closed.subscribe(),
         hub: state.live.clone(),
         workspace: inside.catalog.workspace.id,
-        table,
+        tables,
+        named,
         ends: tokio::time::Instant::now() + LIFETIME,
         _counted: crate::metrics::Stream::opened(),
     };

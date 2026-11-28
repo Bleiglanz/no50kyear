@@ -20,6 +20,7 @@ pub mod forms;
 pub mod history;
 pub mod import;
 pub mod links;
+pub mod pages;
 pub mod prints;
 pub mod views;
 

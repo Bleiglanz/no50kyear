@@ -8,6 +8,13 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 (The number 0.3 is kept for the importer, which comes last.)
 
+- **Pages:** an app can have pages of components on a grid of twelve
+  columns — texts, saved views (as rows, board, calendar, gallery, chart
+  or pivot table), metrics, buttons, inputs, containers, tabs and
+  accordions — arranged on a canvas by dragging, every move saved. Inputs
+  set parameters in the address that filter the views and metrics; each
+  component reads as the visitor and follows live updates. Pages can be
+  hidden and limited to roles; they are in backups (migration 19).
 - **Who runs the instance** can be said under the login:
   `server.imprint` / `NO50KYEAR_IMPRINT`, shown as written.
 
