@@ -14,6 +14,7 @@ use axum::response::{IntoResponse, Response};
 #[include = "js/*"]
 #[include = "vendor/*.js"]
 #[include = "vendor/*.css"]
+#[include = "vendor/*.txt"]
 struct Files;
 
 /// First 16 hex digits of the file's SHA-256.

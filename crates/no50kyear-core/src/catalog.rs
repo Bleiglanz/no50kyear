@@ -674,6 +674,22 @@ pub struct ViewDef {
     /// first rule that holds first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formats: Vec<Highlight>,
+    /// Buttons on every row of the grid that run a button script of the
+    /// app with that record (plan 5.5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<RowAction>,
+}
+
+/// Most buttons a row of a view has.
+pub const ROW_ACTIONS_MAX: usize = 3;
+
+/// A button on the rows of a view (plan 5.5): its label and the internal
+/// name of the button script it runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RowAction {
+    pub label: String,
+    pub script: String,
 }
 
 /// A view as a calendar: every record on the days from its start to its
@@ -897,6 +913,9 @@ pub enum FormItem {
     /// The records of a list of links (a `link_many` field), across the
     /// whole section.
     Links { field: String },
+    /// A button that runs a button script of the app, by its internal name
+    /// (plan 5.5), with the record of the form.
+    Button { label: String, script: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -958,6 +977,21 @@ impl FormLayout {
     }
 }
 
+/// A browser script of an app (`meta.js_module`, plan 5.5), as pages need
+/// to know it: what it is and which version of it runs. Its source is read
+/// when the browser asks for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Script {
+    pub id: i64,
+    pub app_id: i64,
+    /// `globals`, `on_open` or `button`.
+    pub kind: String,
+    pub name: String,
+    pub internal_name: String,
+    /// The number of the version that runs; 0: none published.
+    pub published: i32,
+}
+
 /// A saved print layout of a table (`meta.print_layout`, plan 3.7).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrintLayout {
@@ -1012,6 +1046,7 @@ pub struct Parts {
     pub views: Vec<View>,
     pub forms: Vec<FormLayout>,
     pub prints: Vec<PrintLayout>,
+    pub scripts: Vec<Script>,
     pub translations: Vec<Translation>,
 }
 
@@ -1058,6 +1093,7 @@ pub struct WorkspaceCatalog {
     views: Vec<View>,
     forms: Vec<FormLayout>,
     prints: Vec<PrintLayout>,
+    scripts: Vec<Script>,
     translations: HashMap<(Labelled, i64, Locale), String>,
     app_by_name: HashMap<String, usize>,
     table_by_name: HashMap<String, usize>,
@@ -1303,6 +1339,7 @@ impl WorkspaceCatalog {
             views: parts.views,
             forms: parts.forms,
             prints: parts.prints,
+            scripts: parts.scripts,
             translations,
             app_by_name,
             table_by_name,
@@ -1427,6 +1464,16 @@ impl WorkspaceCatalog {
     /// The print layouts of a table, in their order.
     pub fn prints(&self, tbl_id: i64) -> impl Iterator<Item = &PrintLayout> {
         self.prints.iter().filter(move |p| p.tbl_id == tbl_id)
+    }
+
+    /// The scripts of an app.
+    pub fn scripts(&self, app_id: i64) -> impl Iterator<Item = &Script> {
+        self.scripts.iter().filter(move |s| s.app_id == app_id)
+    }
+
+    pub fn script(&self, app_id: i64, internal_name: &str) -> Option<&Script> {
+        self.scripts(app_id)
+            .find(|s| s.internal_name == internal_name)
     }
 
     pub fn print(&self, tbl_id: i64, internal_name: &str) -> Option<&PrintLayout> {
@@ -1702,6 +1749,7 @@ mod tests {
             }],
             forms: Vec::new(),
             prints: Vec::new(),
+            scripts: Vec::new(),
             translations: vec![Translation {
                 object: Labelled::Table,
                 object_id: 1,

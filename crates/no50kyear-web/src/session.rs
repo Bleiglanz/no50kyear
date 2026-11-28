@@ -145,6 +145,28 @@ pub async fn load(State(state): State<AppState>, mut request: Request, next: Nex
     response
 }
 
+/// For the records of page scripts (`no50kyear_api::browser_router`): the
+/// visitor's session as the caller of the API handlers. Without a session
+/// the answer is 401, as JSON.
+pub async fn browser_caller(mut request: Request, next: Next) -> Response {
+    let Some(visitor) = request.extensions().get::<Visitor>().cloned() else {
+        return axum::response::IntoResponse::into_response(
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        );
+    };
+    let Some(principal) = visitor.principal.clone() else {
+        let error = Error::new(ErrorKind::Unauthenticated, "auth.required");
+        return respond(&error, &visitor);
+    };
+    request
+        .extensions_mut()
+        .insert(no50kyear_api::BrowserCaller {
+            principal,
+            locale: visitor.locale,
+        });
+    next.run(request).await
+}
+
 fn csrf_error() -> Error {
     Error::new(ErrorKind::Forbidden, "auth.csrf")
 }

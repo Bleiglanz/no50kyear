@@ -77,6 +77,53 @@ fn values(records: &Records, given: Option<&Json>) -> Result<Vec<(String, Value)
     }
 }
 
+/// The tests of `where`: each field equal to its value, or empty for
+/// `null`, as expressions of the AST — the same the simple filter makes.
+fn equal_to(records: &Records, text: &str) -> Result<Vec<Json>, Error> {
+    use no50kyear_query::{Filter, Test};
+    let bad = || Error::new(ErrorKind::BadRequest, "request.not_valid");
+    let given: Json = serde_json::from_str(text).map_err(|_| bad())?;
+    let object = given
+        .as_object()
+        .filter(|o| !o.is_empty())
+        .ok_or_else(bad)?;
+    let readable = records.readable();
+    let mut tests = Vec::new();
+    let mut problems = Vec::new();
+    for (name, json) in object {
+        let Some(field) = readable.iter().find(|f| &f.internal_name == name) else {
+            problems.push(FieldError::new(name.clone(), "api.field_unknown"));
+            continue;
+        };
+        let test = if json.is_null() {
+            Test::IsEmpty
+        } else {
+            Test::Eq
+        };
+        if !test.fits(field.ty) {
+            problems.push(FieldError::new(name.clone(), "api.where_not_supported"));
+            continue;
+        }
+        match Value::from_json(field.ty, json) {
+            Ok(value) => tests.push(
+                Filter {
+                    field,
+                    test,
+                    value,
+                    ci: false,
+                }
+                .to_ast(),
+            ),
+            Err(code) => problems.push(FieldError::refused(name.clone(), code)),
+        }
+    }
+    if problems.is_empty() {
+        Ok(tests)
+    } else {
+        Err(Error::not_valid(problems))
+    }
+}
+
 async fn open<'c>(
     caller: &mut Caller,
     catalog: &'c no50kyear_core::catalog::WorkspaceCatalog,
@@ -108,6 +155,10 @@ pub struct Listed {
     /// `next` of the page before.
     #[serde(default)]
     after: Option<String>,
+    /// Fields equal to values: a JSON object of internal names and values
+    /// in their JSON form, `null` for empty; all of them must hold.
+    #[serde(default, rename = "where")]
+    equal: Option<String>,
     /// Words to search for.
     #[serde(default)]
     q: Option<String>,
@@ -138,6 +189,21 @@ pub async fn list(
                         .map_err(|_| Error::new(ErrorKind::BadRequest, "request.not_valid"))?
                 };
                 Some(serde_json::from_slice::<Json>(&plain).map_err(|_| Error::new(ErrorKind::BadRequest, "request.not_valid"))?)
+            }
+        };
+        let filter = match listed.equal.as_deref().filter(|w| !w.trim().is_empty()) {
+            None => filter,
+            Some(text) => {
+                let tests = equal_to(&records, text)?;
+                Some(match filter {
+                    None if tests.len() == 1 => tests.into_iter().next().unwrap_or(Json::Null),
+                    None => json!({ "op": "and", "args": tests }),
+                    Some(filter) => {
+                        let mut args = vec![filter];
+                        args.extend(tests);
+                        json!({ "op": "and", "args": args })
+                    }
+                })
             }
         };
         let mut keys = listed

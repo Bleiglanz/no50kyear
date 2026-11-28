@@ -20,6 +20,7 @@ mod login;
 mod members;
 pub mod metrics;
 mod page;
+mod scripts;
 mod search;
 pub mod session;
 mod table;
@@ -140,6 +141,26 @@ pub fn router(state: AppState) -> Router {
                 .delete(workspace::delete_app),
         )
         .route("/w/{ws}/a/{app}/settings", get(workspace::app_settings))
+        .route(
+            "/w/{ws}/a/{app}/scripts",
+            get(scripts::list).post(scripts::create),
+        )
+        .route(
+            "/w/{ws}/a/{app}/scripts/{script}",
+            get(scripts::show)
+                .put(scripts::save)
+                .delete(scripts::delete),
+        )
+        .route(
+            "/w/{ws}/a/{app}/scripts/{script}/publish",
+            post(scripts::publish),
+        )
+        .route(
+            "/w/{ws}/a/{app}/scripts/{script}/versions/{version}",
+            get(scripts::version).post(scripts::back_to),
+        )
+        .route("/_nx/w/{ws}/a/{app}/scripts/{file}", get(scripts::module))
+        .route("/_nx/w/{ws}/a/{app}/nx.d.ts", get(scripts::declarations))
         .route("/w/{ws}/a/{app}/tables", post(table::create))
         .route(
             "/w/{ws}/a/{app}/t/{table}",
@@ -314,11 +335,26 @@ pub fn router(state: AppState) -> Router {
         state.auth.clone(),
         state.catalog.clone(),
     ));
+    // The records for page scripts (`/_nx/w/{ws}/…/t/…`): the handlers of the
+    // API with the browser session as the caller, so inside the session and
+    // CSRF middleware.
+    let browser = no50kyear_api::browser_router(no50kyear_api::ApiState::new(
+        state.db.clone(),
+        state.auth.clone(),
+        state.catalog.clone(),
+    ))
+    .layer(axum::middleware::from_fn(session::browser_caller))
+    .layer(axum::middleware::from_fn(session::csrf))
+    .layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        session::load,
+    ));
     // Counted for the metrics by the pattern of the route that answered.
     // Every answer gets the Content Security Policy, with its own nonce.
     trace::layer(
         routes
             .merge(api)
+            .merge(browser)
             .route_layer(axum::middleware::from_fn(metrics::record))
             .layer(axum::middleware::from_fn_with_state(state, csp::layer)),
     )

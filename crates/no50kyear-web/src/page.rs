@@ -55,6 +55,8 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/location.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/signature.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/conditions.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/nx.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/editor.js")) {}
         }
     }
 }
@@ -96,6 +98,10 @@ pub struct WorkspaceNav {
     pub apps: Vec<AppLink>,
     /// Internal name of the app the screen is in.
     pub current_app: Option<String>,
+    /// The address of the app's published "on open" script (plan 5.5).
+    pub on_open: Option<String>,
+    /// The role tokens of the visitor in the workspace, for `nx.user`.
+    pub roles: Vec<String>,
 }
 
 pub struct Page {
@@ -121,7 +127,14 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
         (DOCTYPE)
         html lang=(l.code()) {
             (head(&page.title))
-            body.nx-shell hx-headers=[csrf_headers(Some(&csrf))] {
+            body.nx-shell hx-headers=[csrf_headers(Some(&csrf))]
+              data-nx-ws=[page.workspace.as_ref().map(|w| w.id)]
+              data-nx-app=[page.workspace.as_ref().and_then(|w| w.current_app.as_deref())]
+              data-nx-on-open=[page.workspace.as_ref().and_then(|w| w.on_open.as_deref())]
+              data-nx-user=[page.workspace.as_ref().map(|w| user_json(principal, &w.roles))]
+              data-nx-ok=(i18n::t(l, "script.ok"))
+              data-nx-cancel=(i18n::t(l, "script.cancel"))
+              data-nx-failed=(i18n::t(l, "script.failed")) {
                 header.nx-top {
                     nav.nx-main aria-label=(i18n::t(l, "shell.main_navigation")) {
                         a.nx-brand href="/" { "No50kyear" }
@@ -186,6 +199,17 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
             }
         }
     }
+}
+
+/// Who `nx.user` is, for the scripts of the page.
+fn user_json(principal: &Principal, roles: &[String]) -> String {
+    serde_json::json!({
+        "id": principal.user_id.to_string(),
+        "name": principal.display_name,
+        "email": principal.email,
+        "roles": roles,
+    })
+    .to_string()
 }
 
 fn finish(mut response: Response) -> Response {

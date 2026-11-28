@@ -1,6 +1,6 @@
 [package]
 name = "no50kyear-script"
-description = "QuickJS host and nx bindings (optional; wired in as a cargo feature in step 6)."
+description = "Browser scripts of an app: their store, versions and the generated nx.d.ts (plan 5.5); later the QuickJS host (step 6)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,3 +9,15 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+no50kyear-core = { version = "0.2.0", path = "../no50kyear-core" }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
+uuid = "1.29.3"
+
+[dev-dependencies]
+no50kyear-auth = { path = "../no50kyear-auth" }
+no50kyear-catalog = { path = "../no50kyear-catalog", features = ["testing"] }
+no50kyear-ddl = { path = "../no50kyear-ddl" }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

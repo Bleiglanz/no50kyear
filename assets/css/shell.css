@@ -398,3 +398,22 @@ body.nx-stretching, body.nx-stretching * { cursor: ew-resize !important; user-se
 .nx-formula-if { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 .nx-formula-if > span { color: var(--nx-muted); min-width: 3rem; }
 .nx-formula-inline { display: inline-flex; gap: .25rem; align-items: center; }
+
+/* Scripts (plan 5.5): the editor, its checker's tooltips, buttons and dialogs. */
+.nx-script-editor { max-width: 72rem; }
+.nx-code textarea, .nx-script-source { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; }
+.nx-code textarea { width: 100%; }
+.nx-editor { border: 1px solid var(--nx-line); border-radius: var(--nx-radius); min-height: 24rem; }
+.nx-editor .cm-editor { min-height: 24rem; max-height: 70vh; }
+.nx-editor .cm-scroller { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; }
+.nx-editor-status[data-count]:not([data-count="0"]) { color: var(--nx-danger); }
+.nx-editor-info { max-width: 36rem; padding: .3rem .5rem; font-size: .85rem; }
+.nx-editor-info code { white-space: pre-wrap; }
+.nx-editor-info p { margin: .3rem 0 0; color: var(--nx-muted); }
+.nx-script-source { border: 1px solid var(--nx-line); border-radius: var(--nx-radius); padding: .5rem .75rem; overflow: auto; max-height: 70vh; }
+.nx-scripts { border-collapse: collapse; margin: .5rem 0 1rem; }
+.nx-scripts th, .nx-scripts td { text-align: left; padding: .25rem .75rem .25rem 0; border-bottom: 1px solid var(--nx-line); }
+.nx-row-tools .nx-script-button { font-size: .8rem; padding: .05rem .4rem; margin-left: .25rem; }
+.nx-script-button[aria-busy="true"] { cursor: progress; opacity: .7; }
+.nx-dialog { border: 1px solid var(--nx-line); border-radius: var(--nx-radius); background: var(--nx-bg); color: inherit; max-width: 30rem; }
+.nx-dialog::backdrop { background: rgba(0, 0, 0, .3); }

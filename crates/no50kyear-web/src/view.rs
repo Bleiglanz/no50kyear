@@ -1013,6 +1013,11 @@ fn row(grid: &Grid, record: &Record, marks: &Marks) -> Markup {
                       hx-confirm=(i18n::t(l, "view.delete_confirm"))
                       aria-label=(i18n::t(l, "view.delete_record")) title=(i18n::t(l, "view.delete_record")) { "×" }
                 }
+                // Buttons of the view that run a script with this record (plan 5.5).
+                @for action in &grid.def.actions {
+                    (crate::scripts::button(inside, grid.place.app, &grid.place.table.internal_name,
+                        &action.label, &action.script, Some(record.id), Some(&grid.view.internal_name)))
+                }
             }
             @for field in &grid.columns {
                 @let value = record.value(field.id);
@@ -2566,6 +2571,7 @@ fn arrange(
     layout: Option<&FormDef>,
     controls: &[(String, Markup)],
     lists: &[(String, Markup)],
+    button: &dyn Fn(&str, &str) -> Markup,
 ) -> Markup {
     let Some(def) = layout else {
         return html! {
@@ -2602,6 +2608,9 @@ fn arrange(
                                         h3.nx-form-heading data-span=(section.columns) { (text) }
                                     }
                                     FormItem::Separator => hr.nx-form-separator data-span=(section.columns);,
+                                    FormItem::Button { label, script } => {
+                                        div.nx-form-item data-span="1" { (button(label, script)) }
+                                    }
                                 }
                             }
                         }
@@ -3378,7 +3387,19 @@ fn record_panel(
         .zip(linked_controls)
         .map(|((name, chosen), (_, shown))| (name, html! { (chosen) (shown) }))
         .collect();
-    let inputs = arrange(layout.as_ref(), &controls, &list_controls);
+    // A button of the layout runs a script with this record (plan 5.5).
+    let button = |label: &str, script: &str| {
+        crate::scripts::button(
+            grid.inside(),
+            grid.place.app,
+            &grid.place.table.internal_name,
+            label,
+            script,
+            record.map(|r| r.id),
+            None,
+        )
+    };
+    let inputs = arrange(layout.as_ref(), &controls, &list_controls, &button);
     html! {
         section.nx-panel-body #nx-record {
             header.nx-panel-head {

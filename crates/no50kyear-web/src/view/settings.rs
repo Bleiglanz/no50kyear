@@ -311,6 +311,37 @@ pub(super) fn panel(
                     p.nx-note { (i18n::t(l, "highlight.hint")) }
                 }
 
+                // Buttons on the rows (plan 5.5): a button script of the app each.
+                @let scripts: Vec<&no50kyear_core::catalog::Script> = grid.inside().catalog
+                    .scripts(grid.place.app.id).filter(|s| s.kind == "button").collect();
+                @if !scripts.is_empty() || !grid.def.actions.is_empty() {
+                    fieldset.nx-view-part {
+                        legend { (i18n::t(l, "view.actions")) }
+                        @if let Some(problem) = problems.field("actions") {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                        @for at in 0..no50kyear_core::catalog::ROW_ACTIONS_MAX {
+                            @let saved = grid.def.actions.get(at);
+                            @let chosen_script = value(&format!("a.{at}.script"), saved.map_or("", |a| a.script.as_str()));
+                            @let chosen_label = value(&format!("a.{at}.label"), saved.map_or("", |a| a.label.as_str()));
+                            div.nx-view-key {
+                                select name={ "a." (at) ".script" } aria-label=(i18n::t_with(l, "view.action", &[("n", (at + 1).to_string())])) {
+                                    option value="" { "—" }
+                                    @if !chosen_script.is_empty() && !scripts.iter().any(|s| s.internal_name == chosen_script) {
+                                        option value=(chosen_script) selected { (chosen_script) }
+                                    }
+                                    @for s in &scripts {
+                                        option value=(s.internal_name) selected[s.internal_name == chosen_script] { (s.name) }
+                                    }
+                                }
+                                input type="text" name={ "a." (at) ".label" } value=(chosen_label)
+                                  aria-label=(i18n::t(l, "view.action_label")) placeholder=(i18n::t(l, "view.action_label"));
+                            }
+                        }
+                        p.nx-note { (i18n::t(l, "view.actions_hint")) }
+                    }
+                }
+
                 // A gallery, a chart, a pivot (plan 5.2).
                 @let readable = grid.records.readable();
                 @let measures: Vec<(String, String)> = std::iter::once((String::new(), i18n::t(l, "chart.count")))
@@ -682,6 +713,24 @@ pub async fn save_view(
                 field: typed(&sent, &format!("h.{at}.cell"))
                     .is_some()
                     .then(|| part("f").to_string()),
+            });
+        }
+        for at in 0..no50kyear_core::catalog::ROW_ACTIONS_MAX {
+            let part = |name: &str| typed(&sent, &format!("a.{at}.{name}")).unwrap_or("");
+            if part("script").is_empty() {
+                continue;
+            }
+            let label = match part("label").trim() {
+                "" => grid
+                    .inside()
+                    .catalog
+                    .script(grid.place.app.id, part("script"))
+                    .map_or_else(|| part("script").to_string(), |s| s.name.clone()),
+                label => label.to_string(),
+            };
+            def.actions.push(no50kyear_core::catalog::RowAction {
+                label,
+                script: part("script").to_string(),
             });
         }
         let input = ViewInput {

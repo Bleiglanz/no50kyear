@@ -209,6 +209,18 @@ impl Records<'_> {
         {
             problems.push(FieldError::new("formats", "view.format_not_valid"));
         }
+        // Buttons on the rows (plan 5.5): a label and the name of a script,
+        // which need not be there yet.
+        if def.actions.len() > no50kyear_core::catalog::ROW_ACTIONS_MAX
+            || def.actions.iter().any(|a| {
+                a.label.trim().is_empty()
+                    || a.label.chars().count() > 100
+                    || a.label.chars().any(char::is_control)
+                    || !no50kyear_core::catalog::is_internal_name(&a.script)
+            })
+        {
+            problems.push(FieldError::new("actions", "view.action_not_valid"));
+        }
         if def.freeze.is_some_and(|n| n > VIEW_FREEZE_MAX) {
             problems.push(FieldError::new("freeze", "view.freeze_not_valid"));
         }

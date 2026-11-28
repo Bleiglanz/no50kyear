@@ -98,6 +98,36 @@ pub fn router(state: ApiState) -> Router {
         .with_state(state)
 }
 
+/// The records of the tables of a workspace for the scripts of a page
+/// (plan 5.5, ADR 7: `/_nx/w/{ws}/…`): the same handlers as the API, with
+/// the visitor's browser session as the caller instead of a key. The web
+/// server mounts them inside its session and CSRF middleware, which puts a
+/// [`BrowserCaller`] into each request; without one nothing here answers.
+pub fn browser_router(state: ApiState) -> Router {
+    let table = "/_nx/w/{ws}/a/{app}/t/{table}";
+    Router::new()
+        .route(table, get(schema))
+        .route(
+            &format!("{table}/records"),
+            get(records::list).post(records::create),
+        )
+        .route(
+            &format!("{table}/records/{{record}}"),
+            get(records::one)
+                .patch(records::change)
+                .delete(records::delete),
+        )
+        .with_state(state)
+}
+
+/// Who a request of a page script comes from: the principal of the browser
+/// session, which the session middleware of the web server found.
+#[derive(Clone)]
+pub struct BrowserCaller {
+    pub principal: Principal,
+    pub locale: Locale,
+}
+
 /// An error as an answer: the status of its kind, its message in the
 /// language of the key, and what a program needs to tell errors apart.
 pub(crate) struct ApiError(pub Error, pub Locale, pub String);
@@ -202,6 +232,19 @@ impl FromRequestParts<ApiState> for Caller {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string();
+        // A page script: the session is the caller, the workspace is the one
+        // of the address, and membership is what decides (below).
+        if let Some(browser) = parts.extensions.get::<BrowserCaller>().cloned() {
+            let fail = |error: Error| ApiError(error, browser.locale, request_id.clone());
+            if state.limiter.check_key(&browser.principal.user_id).is_err() {
+                return Err(fail(Error::new(
+                    ErrorKind::TooManyRequests,
+                    "api.too_many_requests",
+                )));
+            }
+            let asked = workspace_of(parts.uri.path(), "/_nx/w/");
+            return Caller::of(state, browser.principal, asked, browser.locale, request_id).await;
+        }
         let fail = |error: Error| ApiError(error, Locale::En, request_id.clone());
         let unknown = || fail(Error::new(ErrorKind::Unauthenticated, "api.key_needed"));
         let key = parts
@@ -226,28 +269,47 @@ impl FromRequestParts<ApiState> for Caller {
             )));
         }
         // The workspace of the address is the one of the key, or it is not there.
-        let asked = parts
-            .uri
-            .path()
-            .strip_prefix("/api/v1/workspace/")
-            .and_then(|rest| rest.split('/').next())
-            .and_then(|ws| ws.parse::<i64>().ok());
-        let missing = || {
-            Error::new(ErrorKind::NotFound, "workspace.not_found").param(
-                "workspace",
-                asked.map(|n| n.to_string()).unwrap_or_default(),
-            )
-        };
+        let asked = workspace_of(parts.uri.path(), "/api/v1/workspace/");
         if asked != Some(workspace) {
-            return Err(fail(missing()));
+            return Err(fail(missing(asked)));
         }
+        Caller::of(state, principal, asked, locale, request_id).await
+    }
+}
+
+/// The number of the workspace in an address that begins with `prefix`.
+fn workspace_of(path: &str, prefix: &str) -> Option<i64> {
+    path.strip_prefix(prefix)
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|ws| ws.parse::<i64>().ok())
+}
+
+fn missing(asked: Option<i64>) -> Error {
+    Error::new(ErrorKind::NotFound, "workspace.not_found").param(
+        "workspace",
+        asked.map(|n| n.to_string()).unwrap_or_default(),
+    )
+}
+
+impl Caller {
+    /// A transaction as the principal in the workspace asked for, if they
+    /// are a member of it.
+    async fn of(
+        state: &ApiState,
+        principal: Principal,
+        asked: Option<i64>,
+        locale: Locale,
+        request_id: String,
+    ) -> Result<Caller, ApiError> {
+        let fail = |error: Error| ApiError(error, locale, request_id.clone());
+        let workspace = asked.ok_or_else(|| fail(missing(asked)))?;
         let mut tx = principal.begin(&state.db).await.map_err(&fail)?;
         let tokens: Option<Vec<String>> = sqlx::query_scalar("SELECT meta.ctx_roles($1)")
             .bind(workspace)
             .fetch_one(&mut *tx)
             .await
             .map_err(|e| fail(Error::internal(e)))?;
-        let tokens = tokens.ok_or_else(|| fail(missing()))?;
+        let tokens = tokens.ok_or_else(|| fail(missing(asked)))?;
         let catalog = state.catalog.get(&mut tx, workspace).await.map_err(&fail)?;
         Ok(Caller {
             principal,

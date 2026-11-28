@@ -204,6 +204,10 @@ fn read(pairs: &[(String, String)]) -> Option<FormDef> {
                     },
                     "separator" => FormItem::Separator,
                     "links" => FormItem::Links { field },
+                    "button" => FormItem::Button {
+                        label: text(format!("{item}label")),
+                        script: text(format!("{item}script")),
+                    },
                     _ => FormItem::Field {
                         field,
                         label: Some(text(format!("{item}label"))).filter(|l| !l.is_empty()),
@@ -318,6 +322,10 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
                     text: String::new(),
                 }),
                 _ if what == "separator" => Some(FormItem::Separator),
+                Some(("button", script)) => Some(FormItem::Button {
+                    label: String::new(),
+                    script: script.to_string(),
+                }),
                 _ => None,
             };
             if let (Some(item), Some(section)) = (
@@ -396,6 +404,12 @@ fn editor(
             .map_or(internal.to_string(), |f| f.name.clone())
     };
     let used = placed(def);
+    // The button scripts of the app, for buttons of the form (plan 5.5).
+    let scripts: Vec<&no50kyear_core::catalog::Script> = inside
+        .catalog
+        .scripts(place.app.id)
+        .filter(|s| s.kind == "button")
+        .collect();
     let left: Vec<&&Field> = fields
         .iter()
         .filter(|f| !used.contains(&f.internal_name.as_str()))
@@ -502,6 +516,20 @@ fn editor(
                                             input type="hidden" name={ (it) ".kind" } value="separator";
                                             span.nx-note { (i18n::t(l, "form_layout.separator")) }
                                         }
+                                        FormItem::Button { label, script } => {
+                                            input type="hidden" name={ (it) ".kind" } value="button";
+                                            span.nx-note { (i18n::t(l, "form_layout.button")) }
+                                            input type="text" name={ (it) ".label" } value=(label)
+                                              placeholder=(i18n::t(l, "form_layout.button_label")) aria-label=(i18n::t(l, "form_layout.button_label"));
+                                            select name={ (it) ".script" } aria-label=(i18n::t(l, "form_layout.button_script")) {
+                                                @if !scripts.iter().any(|s| &s.internal_name == script) {
+                                                    option value=(script) selected { (script) }
+                                                }
+                                                @for s in &scripts {
+                                                    option value=(s.internal_name) selected[&s.internal_name == script] { (s.name) }
+                                                }
+                                            }
+                                        }
                                     }
                                     (moves(format!("{i}.{j}.{k}")))
                                 }
@@ -516,6 +544,11 @@ fn editor(
                                     }
                                     option value="heading" { (i18n::t(l, "form_layout.heading")) }
                                     option value="separator" { (i18n::t(l, "form_layout.separator")) }
+                                    @for s in &scripts {
+                                        option value={ "button:" (s.internal_name) } {
+                                            (i18n::t_with(l, "form_layout.add_button", &[("script", s.name.clone())]))
+                                        }
+                                    }
                                 }
                                 button type="submit" name="do" value={ "add:" (i) "." (j) } { (i18n::t(l, "form_layout.add")) }
                             }

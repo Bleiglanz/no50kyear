@@ -469,6 +469,76 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/scripts",
+        "GET",
+        "/w/4/a/lab/scripts",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts",
+        "POST",
+        "/w/4/a/lab/scripts",
+        "name=Mine&kind=button",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts/{script}",
+        "GET",
+        "/w/4/a/lab/scripts/check",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts/{script}",
+        "PUT",
+        "/w/4/a/lab/scripts/check",
+        "name=Check&internal_name=check&rev=2&source=export default () => 0;",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts/{script}",
+        "DELETE",
+        "/w/4/a/lab/scripts/check",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts/{script}/publish",
+        "POST",
+        "/w/4/a/lab/scripts/check/publish",
+        "name=Check&internal_name=check&rev=2&source=export default () => 0;",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts/{script}/versions/{version}",
+        "GET",
+        "/w/4/a/lab/scripts/check/versions/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/scripts/{script}/versions/{version}",
+        "POST",
+        "/w/4/a/lab/scripts/check/versions/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/_nx/w/{ws}/a/{app}/scripts/{file}",
+        "GET",
+        "/_nx/w/4/a/lab/scripts/check.js",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/_nx/w/{ws}/a/{app}/nx.d.ts",
+        "GET",
+        "/_nx/w/4/a/lab/nx.d.ts",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/prints",
         "GET",
         "/w/4/a/lab/t/items/prints",
@@ -948,6 +1018,24 @@ async fn world(site: &Site) -> Browser {
         )
         .await;
     assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.body);
+    // A published button script, for the addresses of scripts (plan 5.5).
+    let check = olga
+        .post(site, "/w/4/a/lab/scripts", "name=Check&kind=button")
+        .await;
+    assert_eq!(check.status, StatusCode::NO_CONTENT, "{}", check.body);
+    let published = olga
+        .post(
+            site,
+            "/w/4/a/lab/scripts/check/publish",
+            "name=Check&internal_name=check&rev=1&source=export default () => 'Secret bolt';",
+        )
+        .await;
+    assert_eq!(
+        published.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        published.body
+    );
     // A print layout, for the addresses of printing.
     let sheet = olga
         .post(site, "/w/4/a/lab/t/items/prints", "name=Sheet")
@@ -1071,6 +1159,20 @@ async fn nobody_reaches_a_route_that_is_not_for_them() {
     let mut nobody = Browser::default();
     let mut nobody_htmx = Browser::default().with("hx-request", "true");
     for route in ROUTES.iter().filter(|r| r.4 != For::Everyone) {
+        // What page scripts load answers JSON: 401, no way to the login.
+        if route.0.starts_with("/_nx/") {
+            for browser in [&mut nobody, &mut nobody_htmx] {
+                let answer = browser.get(&site, route.2).await;
+                assert_eq!(
+                    answer.status,
+                    StatusCode::UNAUTHORIZED,
+                    "nobody GET {}",
+                    route.2
+                );
+                assert!(!answer.body.contains("Secret"));
+            }
+            continue;
+        }
         if route.1 == "GET" {
             let page = nobody.get(&site, route.2).await;
             assert_eq!(page.status, StatusCode::SEE_OTHER, "nobody GET {}", route.2);
@@ -1258,6 +1360,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/export")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
+            || route.0.starts_with("/_nx/")
             || route.0.ends_with("/print/{print}")
         {
             continue;
@@ -1290,6 +1393,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/export")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
+            || route.0.starts_with("/_nx/")
             || route.0.ends_with("/print/{print}")
         {
             continue;

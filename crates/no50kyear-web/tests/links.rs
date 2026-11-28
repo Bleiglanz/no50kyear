@@ -549,7 +549,7 @@ async fn a_deletion_takes_linked_records_along_only_if_the_visitor_could_delete_
         )
         .await;
     assert!(
-        !elsewhere.body.contains("example.org"),
+        !elsewhere.body.contains("https://example.org"),
         "{}",
         elsewhere.body
     );

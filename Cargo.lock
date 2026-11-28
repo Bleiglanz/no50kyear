@@ -2721,6 +2721,7 @@ dependencies = [
  "no50kyear-catalog",
  "no50kyear-core",
  "no50kyear-ddl",
+ "no50kyear-query",
  "no50kyear-records",
  "serde",
  "serde_json",
@@ -2923,6 +2924,16 @@ dependencies = [
 [[package]]
 name = "no50kyear-script"
 version = "0.2.0"
+dependencies = [
+ "chrono",
+ "no50kyear-auth",
+ "no50kyear-catalog",
+ "no50kyear-core",
+ "no50kyear-ddl",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "no50kyear-web"
@@ -2948,6 +2959,7 @@ dependencies = [
  "no50kyear-pdf",
  "no50kyear-query",
  "no50kyear-records",
+ "no50kyear-script",
  "rust-embed",
  "serde",
  "serde_json",

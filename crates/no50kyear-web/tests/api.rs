@@ -337,6 +337,39 @@ async fn a_key_reads_and_writes_records_with_the_rights_of_its_role() {
     )
     .await;
     assert_eq!(names(&list), ["Bolt"]);
+    // Equal values (plan 5.5), alone and with a filter.
+    let (status, list) = call(
+        &site,
+        &reader,
+        Method::GET,
+        &format!("{RECORDS}?where=%7B%22name%22%3A%22Washer%22%7D"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(names(&list), ["Washer"]);
+    let (_, list) = call(
+        &site,
+        &reader,
+        Method::GET,
+        &format!("{RECORDS}?where=%7B%22name%22%3A%22Washer%22%7D&filter={filter}"),
+        None,
+    )
+    .await;
+    assert!(names(&list).is_empty(), "both must hold");
+    assert_eq!(
+        call(
+            &site,
+            &reader,
+            Method::GET,
+            &format!("{RECORDS}?where=%7B%22secret%22%3Anull%7D"),
+            None
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "not by a field the key may not read"
+    );
     let (_, list) = call(
         &site,
         &reader,

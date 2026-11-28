@@ -1447,6 +1447,77 @@ pub async fn load<R: Read + Seek>(
             }
         }
     }
+    // The browser scripts of the apps (plan 5.5), by the internal name of
+    // their app, with their drafts and every published version. Who wrote
+    // them is who they are here, if the backup names them.
+    let user = |row: &Value, key: &str| -> Option<Uuid> {
+        let old: Uuid = row.get(key)?.as_str()?.parse().ok()?;
+        prepared
+            .users
+            .iter()
+            .find(|(from, _)| *from == old)
+            .map(|(_, to)| *to)
+    };
+    for module in list(catalog, "scripts") {
+        let Some(app) = list(catalog, "apps")
+            .iter()
+            .find(|a| number(a, "id") == number(module, "app_id"))
+        else {
+            continue;
+        };
+        let id: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO meta.js_module (workspace_id, app_id, kind, name, internal_name, published) \
+             SELECT $1, a.id, $3, $4, $5, $6 FROM meta.app a WHERE a.workspace_id = $1 AND a.internal_name = $2 \
+             RETURNING id",
+        )
+        .bind(prepared.workspace)
+        .bind(text(app, "internal_name"))
+        .bind(text(module, "kind"))
+        .bind(text(module, "name"))
+        .bind(text(module, "internal_name"))
+        .bind(number(module, "published") as i32)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(internal)?;
+        let Some(id) = id else {
+            continue;
+        };
+        let old = number(module, "id");
+        for draft in list(catalog, "script_drafts")
+            .iter()
+            .filter(|d| number(d, "module_id") == old)
+        {
+            sqlx::query(
+                "INSERT INTO meta.js_draft (module_id, workspace_id, source, rev, updated_by) VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(id)
+            .bind(prepared.workspace)
+            .bind(text(draft, "source"))
+            .bind(number(draft, "rev").max(1))
+            .bind(user(draft, "updated_by"))
+            .execute(&mut *tx)
+            .await
+            .map_err(internal)?;
+        }
+        for version in list(catalog, "script_versions")
+            .iter()
+            .filter(|v| number(v, "module_id") == old)
+        {
+            sqlx::query(
+                "INSERT INTO meta.js_version (module_id, workspace_id, version, source, published_by, published_at) \
+                 VALUES ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()))",
+            )
+            .bind(id)
+            .bind(prepared.workspace)
+            .bind(number(version, "version") as i32)
+            .bind(text(version, "source"))
+            .bind(user(version, "published_by"))
+            .bind(version.get("published_at").and_then(Value::as_str))
+            .execute(&mut *tx)
+            .await
+            .map_err(internal)?;
+        }
+    }
     // Every cache reads the workspace anew.
     sqlx::query("UPDATE meta.workspace SET structure_rev = structure_rev + 1 WHERE id = $1")
         .bind(prepared.workspace)

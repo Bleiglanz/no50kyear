@@ -151,6 +151,20 @@ pub async fn dump<W: Write + Seek>(
             "translations",
             "SELECT to_jsonb(t) FROM meta.translation t WHERE workspace_id = $1 ORDER BY object_kind, object_id, locale",
         ),
+        // The browser scripts of the apps (plan 5.5): what they are, their
+        // drafts, every published version.
+        (
+            "scripts",
+            "SELECT to_jsonb(t) FROM meta.js_module t WHERE workspace_id = $1 ORDER BY id",
+        ),
+        (
+            "script_drafts",
+            "SELECT to_jsonb(t) FROM meta.js_draft t WHERE workspace_id = $1 ORDER BY module_id",
+        ),
+        (
+            "script_versions",
+            "SELECT to_jsonb(t) FROM meta.js_version t WHERE workspace_id = $1 ORDER BY module_id, version",
+        ),
         // The custom roles of the organization: rules and fields name them as `r<id>`.
         (
             "roles",
@@ -164,6 +178,11 @@ pub async fn dump<W: Write + Seek>(
         ),
     ] {
         // Print layouts: migration 14.
+        // Scripts: migration 18.
+        if name.starts_with("script") && migration < 18 {
+            catalog.insert(name.to_string(), Value::Array(Vec::new()));
+            continue;
+        }
         if name == "prints" && migration < 14 {
             catalog.insert(name.to_string(), Value::Array(Vec::new()));
             continue;

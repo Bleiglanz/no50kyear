@@ -144,6 +144,22 @@ impl Inside {
                 })
                 .collect(),
             current_app: current_app.map(str::to_string),
+            on_open: current_app
+                .and_then(|name| self.catalog.app(name))
+                .and_then(|app| {
+                    self.catalog
+                        .scripts(app.id)
+                        .find(|s| s.kind == "on_open" && s.published > 0)
+                        .map(|s| {
+                            crate::scripts::module_url(
+                                w.id,
+                                &app.internal_name,
+                                &s.internal_name,
+                                s.published,
+                            )
+                        })
+                }),
+            roles: self.membership.role_tokens.clone(),
         }
     }
 
@@ -576,6 +592,8 @@ fn app_content(inside: &Inside, app: &App) -> Markup {
                 a href=(settings) hx-get=(settings) hx-target="#nx-panel" hx-push-url="true" {
                     (i18n::t(l, "app.settings"))
                 }
+                " · "
+                a href={ "/w/" (ws) "/a/" (app.internal_name) "/scripts" } { (i18n::t(l, "script.list")) }
             }
         }
         (crate::table::tables_of(inside, app))

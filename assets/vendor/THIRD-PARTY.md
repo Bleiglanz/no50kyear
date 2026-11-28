@@ -7,6 +7,9 @@ Rules: `docs/adr/0010-licensing.md` §3. One line per file; the licence text sit
 | `htmx.min.js` | htmx 2.0.11 | 0BSD (`htmx.LICENSE`) | https://unpkg.com/htmx.org@2.0.11/dist/htmx.min.js | `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` |
 | `sortable.min.js` | SortableJS 1.15.6 | MIT (`sortable.LICENSE`) | https://unpkg.com/sortablejs@1.15.6/Sortable.min.js | `6d0a831fc19b4bae851797ad3393157e861afb7862459c11226359b27e2c4337` |
 | `leaflet.js` | Leaflet 1.9.4 | BSD-2-Clause (`leaflet.LICENSE`) | https://unpkg.com/leaflet@1.9.4/dist/leaflet.js | `db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a` |
+| `codemirror.js` | CodeMirror 6 (codemirror 6.0.2, @codemirror/view 6.44.2, state 6.7.6, language 6.13.1, commands 6.11.2, search 6.7.3, autocomplete 6.20.4, lint 6.9.8, lang-javascript 6.2.5, with the @lezer parsers, style-mod, w3c-keyname and crelt they bring), bundled into one ES module by `scripts/vendor-editor.sh` | MIT (`codemirror.LICENSE`; the packages it brings are MIT too) | npm, the versions named | `3b7e52eb7d9b0d774e5ccd9c5366d74bfd0e13a45cfe9222c7d753915cca6311` |
+| `typescript.js` | TypeScript 6.0.3, `lib/typescript.js` minified by `scripts/vendor-editor.sh` | Apache-2.0 (`typescript.LICENSE`, notices in `typescript.NOTICE`) | npm `typescript@6.0.3` | `74a3c5a90b03e76676227b9452e41e9f61aaf5aabe8ef27220c7ff219aeaee57` |
+| `typescript-lib.txt` | TypeScript 6.0.3, the declarations of ES2023, the DOM and DOM iterables (`lib/lib.*.d.ts`) in one file, made by `scripts/vendor-editor.sh` | Apache-2.0 (`typescript.LICENSE`) | npm `typescript@6.0.3` | `bc83cf455b73879153bd18d4055b1e8fb31177016958d495be207430354dc8e6` |
 | `leaflet.css` | Leaflet 1.9.4 | BSD-2-Clause (`leaflet.LICENSE`) | https://unpkg.com/leaflet@1.9.4/dist/leaflet.css | `a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6` |
 
 ## Fonts (`assets/fonts`), embedded by `no50kyear-pdf` for print layouts (plan 3.7)

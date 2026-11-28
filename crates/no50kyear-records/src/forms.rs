@@ -57,6 +57,20 @@ impl Records<'_> {
                             continue;
                         }
                         FormItem::Separator => continue,
+                        // A script that is gone is said so when the button is
+                        // pressed; its name must be one a script can have.
+                        FormItem::Button { label, script } => {
+                            if label.trim().is_empty()
+                                || !text_ok(label)
+                                || !no50kyear_core::catalog::is_internal_name(script)
+                            {
+                                return Err(problem(FieldError::new(
+                                    "layout",
+                                    "form.button_not_valid",
+                                )));
+                            }
+                            continue;
+                        }
                         FormItem::Field {
                             field,
                             label,

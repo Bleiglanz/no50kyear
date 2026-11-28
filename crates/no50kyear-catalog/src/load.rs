@@ -281,6 +281,24 @@ pub async fn load(
         });
     }
 
+    for r in sqlx::query(
+        "SELECT id, app_id, kind, name, internal_name::text, published \
+         FROM meta.js_module WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        parts.scripts.push(Script {
+            id: r.get("id"),
+            app_id: r.get("app_id"),
+            kind: r.get("kind"),
+            name: r.get("name"),
+            internal_name: r.get("internal_name"),
+            published: r.get("published"),
+        });
+    }
+
     for r in sqlx::query("SELECT object_kind, object_id, locale, label FROM meta.translation WHERE workspace_id = $1")
         .bind(workspace_id)
         .fetch_all(&mut *conn)

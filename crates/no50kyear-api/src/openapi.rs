@@ -140,6 +140,7 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
                         "parameters": [
                             { "name": "fields", "in": "query", "schema": { "type": "string" }, "description": "Internal names, comma-separated." },
                             { "name": "filter", "in": "query", "schema": { "type": "string" }, "description": "An expression (AST v1) as JSON or base64url." },
+                            { "name": "where", "in": "query", "schema": { "type": "string" }, "description": "Fields equal to values: a JSON object of internal names and values in their JSON form, null for empty; with 'filter', both must hold." },
                             { "name": "sort", "in": "query", "schema": { "type": "string" }, "description": "Internal names, comma-separated; '-' in front for descending." },
                             { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Words to search for." },
                             { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 500, "default": 50 } },
