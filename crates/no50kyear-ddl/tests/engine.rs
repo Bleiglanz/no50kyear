@@ -634,7 +634,7 @@ async fn a_table_is_renamed_trashed_restored_and_purged() {
         .count(&format!(
             "SELECT (SELECT count(*) FROM meta.tbl WHERE workspace_id = {0}) + (SELECT count(*) FROM meta.field WHERE workspace_id = {0}) \
              + (SELECT count(*) FROM meta.view WHERE workspace_id = {0}) + (SELECT count(*) FROM meta.permission_rule WHERE workspace_id = {0}) \
-             + (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{1}' AND c.relname LIKE '%t\\_%') \
+             + (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{1}' AND c.relname LIKE '%t\\_%' AND c.relname NOT LIKE 'comment%') \
              + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '{1}')",
             lab.ws, lab.schema
         ))

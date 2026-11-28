@@ -151,7 +151,7 @@ async fn a_backup_has_the_catalog_the_rows_the_history_and_the_files_of_one_work
 
     let manifest: serde_json::Value = serde_json::from_str(&text(&path, "manifest.json")).unwrap();
     assert_eq!(manifest["format"], 1);
-    assert_eq!(manifest["migration"], 19);
+    assert_eq!(manifest["migration"], 20);
     assert_eq!(manifest["workspace"]["internal_name"], "lab");
     assert_eq!(manifest["workspace"]["settings"]["main_locale"], "en");
     assert_eq!(manifest["documents"], 2);
@@ -360,6 +360,15 @@ async fn a_backup_is_restored_as_a_new_workspace_that_works_like_the_old_one() {
         .await
         .unwrap();
 
+    // A comment on a record (plan 5.6).
+    let said = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/r/1/comments",
+            "body=Counted+twice",
+        )
+        .await;
+    assert_eq!(said.status, StatusCode::OK, "{}", said.body);
     // A page with a container that holds a view (plan 5.4), for editors only.
     for (path, form) in [
         ("/w/4/a/lab/pages", "name=Dashboard"),
@@ -514,6 +523,13 @@ async fn a_backup_is_restored_as_a_new_workspace_that_works_like_the_old_one() {
     let link = format!("/w/5/files/{}", &link[..link.find('"').unwrap()]);
     assert_eq!(plain.get(&site, &link).await.body, "the plan");
     // The saved view, in its order; the form in its layout; the record's own history.
+    // The comment, on the same record, by the same author.
+    let comments = plain.get(&site, "/w/5/a/lab/t/items/r/1/comments").await;
+    assert!(
+        comments.body.contains("Counted twice") && comments.body.contains("olga"),
+        "{}",
+        comments.body
+    );
     // The page, hidden and for editors, with the view in its container.
     assert_eq!(
         scalar_text(

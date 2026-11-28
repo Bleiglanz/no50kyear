@@ -744,6 +744,44 @@ fn history_policy(schema: &str, table: &str, table_id: i64, workspace: i64) -> S
     )
 }
 
+/// Who reads, writes and removes the comments of a table's records
+/// (plan 5.6; migration 20 writes the same for the tables there were):
+/// whoever can read the record reads them and writes one as themselves,
+/// its author or an administrator removes one. The subquery runs under the
+/// table's own policies.
+fn comment_policies(schema: &str, table: &str, table_id: i64, workspace: i64) -> Vec<String> {
+    let bare = bare(table);
+    let visible = format!("EXISTS (SELECT FROM {schema}.{table} r WHERE r.id = rec_id)");
+    let admin = format!(
+        "((SELECT meta.ctx_roles({workspace})) && {})",
+        role_list(&["admin"])
+    );
+    let mut all = drop_comment_policies(schema, table);
+    all.extend([
+        format!(
+            "CREATE POLICY nx_comment_read_{bare} ON {schema}.comment FOR SELECT TO no50kyear_app \
+             USING (tbl = {table_id} AND {visible})"
+        ),
+        format!(
+            "CREATE POLICY nx_comment_add_{bare} ON {schema}.comment FOR INSERT TO no50kyear_app \
+             WITH CHECK (tbl = {table_id} AND author = (SELECT meta.ctx_user()) AND {visible})"
+        ),
+        format!(
+            "CREATE POLICY nx_comment_del_{bare} ON {schema}.comment FOR DELETE TO no50kyear_app \
+             USING (tbl = {table_id} AND {visible} AND (author = (SELECT meta.ctx_user()) OR {admin}))"
+        ),
+    ]);
+    all
+}
+
+fn drop_comment_policies(schema: &str, table: &str) -> Vec<String> {
+    let bare = bare(table);
+    ["read", "add", "del"]
+        .iter()
+        .map(|what| format!("DROP POLICY IF EXISTS nx_comment_{what}_{bare} ON {schema}.comment"))
+        .collect()
+}
+
 fn drop_history_policy(schema: &str, table: &str) -> String {
     format!(
         "DROP POLICY IF EXISTS nx_history_{} ON {schema}.history",
@@ -1533,6 +1571,9 @@ async fn create_table(work: &mut Work, app: &str, input: &TableInput) -> Result<
         history_policy(&schema, &physical, id, workspace),
     )
     .await?;
+    for sql in comment_policies(&schema, &physical, id, workspace) {
+        work.run(Class::Instant, sql).await?;
+    }
     let table = TableRow {
         id,
         name,
@@ -1647,6 +1688,9 @@ async fn trash_table(work: &mut Work, name: &str) -> Result<Touched, Error> {
     // The policy reads the table, which is about to be closed to requests.
     work.run(Class::Destructive, drop_history_policy(&schema, physical))
         .await?;
+    for sql in drop_comment_policies(&schema, physical) {
+        work.run(Class::Destructive, sql).await?;
+    }
     work.run(
         Class::Destructive,
         format!("REVOKE ALL ON {schema}.{physical} FROM no50kyear_app"),
@@ -1707,6 +1751,9 @@ async fn restore_table(work: &mut Work, name: &str) -> Result<Touched, Error> {
         history_policy(&schema, &physical, table.id, workspace),
     )
     .await?;
+    for sql in comment_policies(&schema, &physical, table.id, workspace) {
+        work.run(Class::Instant, sql).await?;
+    }
     for column in work.columns(table.id).await? {
         work.run(
             Class::Instant,
@@ -1736,6 +1783,9 @@ async fn purge_table(work: &mut Work, name: &str) -> Result<Touched, Error> {
         drop_history_policy(&schema, &table.physical_name),
     )
     .await?;
+    for sql in drop_comment_policies(&schema, &table.physical_name) {
+        work.run(Class::Destructive, sql).await?;
+    }
     work.run(
         Class::Destructive,
         format!("DROP TABLE {schema}.{}", table.physical_name),

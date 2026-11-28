@@ -417,3 +417,23 @@ body.nx-stretching, body.nx-stretching * { cursor: ew-resize !important; user-se
 .nx-script-button[aria-busy="true"] { cursor: progress; opacity: .7; }
 .nx-dialog { border: 1px solid var(--nx-line); border-radius: var(--nx-radius); background: var(--nx-bg); color: inherit; max-width: 30rem; }
 .nx-dialog::backdrop { background: rgba(0, 0, 0, .3); }
+
+/* Collaboration (plan 5.6): comments under a record, notifications, bookmarks. */
+.nx-badge {
+  display: inline-block; min-width: 1.2rem; padding: 0 0.35rem; border-radius: 0.6rem;
+  background: var(--nx-accent); color: #fff; font-size: 0.8rem; text-align: center;
+}
+.nx-comments { margin-top: 1.5rem; border-top: 1px solid var(--nx-line); padding-top: 0.75rem; }
+.nx-comment-list { list-style: none; padding: 0; margin: 0 0 0.75rem; }
+.nx-comment { padding: 0.5rem 0; border-bottom: 1px solid var(--nx-line); }
+.nx-comment-head { font-size: 0.85rem; color: var(--nx-muted); }
+.nx-comment-head strong { color: var(--nx-fg); }
+.nx-comment-body { margin: 0.25rem 0 0; white-space: normal; }
+.nx-comment-mentions { margin: 0.25rem 0 0; font-size: 0.85rem; }
+.nx-mention { color: var(--nx-accent); }
+.nx-mentions { margin: 0.25rem 0 0.5rem; }
+.nx-notifications { list-style: none; padding: 0; }
+.nx-notification { padding: 0.6rem 0; border-bottom: 1px solid var(--nx-line); }
+.nx-notification:not([data-read]) strong::before { content: "● "; color: var(--nx-accent); }
+.nx-notification blockquote { margin: 0.25rem 0 0.5rem 1rem; }
+.nx-bookmarks { padding-left: 1.2rem; }

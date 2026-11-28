@@ -241,10 +241,12 @@ pub async fn show(
     session: SessionTx,
     Path(ws): Path<String>,
 ) -> Response {
-    let inside = match Inside::open(&state, session, &ws).await {
-        Ok(inside) => inside,
+    let (inside, mut tx) = match Inside::open_with_tx(&state, session, &ws).await {
+        Ok(opened) => opened,
         Err(answer) => return *answer,
     };
+    let bookmarks = crate::collab::bookmarks_of(&inside, &mut tx).await;
+    drop(tx);
     let l = inside.visitor.locale;
     let w = &inside.membership.workspace;
     let content = html! {
@@ -258,6 +260,7 @@ pub async fn show(
             button type="submit" { (i18n::t(l, "form.search")) }
         }
         p { a.nx-history-link href={ "/w/" (w.id) "/history" } { (i18n::t(l, "history.workspace")) } }
+        (bookmarks)
         h2 { (i18n::t(l, "workspace.apps")) }
         @if inside.apps().next().is_none() {
             p.nx-empty { (i18n::t(l, "workspace.no_apps")) }

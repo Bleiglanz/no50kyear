@@ -664,6 +664,69 @@ impl Auth {
         }
     }
 
+    /// Tells the members a comment mentions by mail, if a mail server is
+    /// configured: who mentioned them, in which workspace and table, and the
+    /// link to the record — nothing of the record or of the comment, which
+    /// they may not be allowed to read. Each in their own language. A mail
+    /// that cannot be sent is written to the log and forgotten.
+    pub async fn mail_mention(
+        &self,
+        who: &Principal,
+        workspace: i64,
+        table: &str,
+        told: &[uuid::Uuid],
+        path: &str,
+    ) {
+        let Some(mailer) = &self.mailer else { return };
+        if told.is_empty() {
+            return;
+        }
+        let found = sqlx::query(
+            "SELECT u.email, u.locale, w.name FROM meta.usr u \
+             JOIN meta.membership m ON m.user_id = u.id AND m.workspace_id = $1 AND m.base_role <> 'none' \
+             JOIN meta.workspace w ON w.id = m.workspace_id \
+             WHERE u.id = ANY ($2) AND u.state = 'active' AND u.kind = 'person'",
+        )
+        .bind(workspace)
+        .bind(told)
+        .fetch_all(self.pool())
+        .await;
+        let rows = match found {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!(workspace, error = %e, "mentions could not be mailed");
+                return;
+            }
+        };
+        for row in rows {
+            let email: String = row.get("email");
+            let l =
+                Locale::from_code(row.get::<String, _>("locale").as_str()).unwrap_or(Locale::En);
+            let name: String = row.get("name");
+            let subject = i18n::t_with(
+                l,
+                "mail.mention.subject",
+                &[
+                    ("who", who.display_name.clone()),
+                    ("workspace", name.clone()),
+                ],
+            );
+            let text = i18n::t_with(
+                l,
+                "mail.mention.text",
+                &[
+                    ("who", who.display_name.clone()),
+                    ("workspace", name),
+                    ("table", table.to_string()),
+                    ("link", mailer.link(path)),
+                ],
+            );
+            if let Err(problem) = mailer.send(&email, &subject, &text).await {
+                tracing::warn!(workspace, %problem, "a mention could not be mailed");
+            }
+        }
+    }
+
     /// The invitations of a workspace that have not been accepted, newest
     /// first. For its administrators.
     pub async fn invitations(

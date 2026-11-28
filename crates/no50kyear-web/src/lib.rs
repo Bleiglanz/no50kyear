@@ -5,6 +5,7 @@
 mod account;
 mod admin;
 pub mod assets;
+mod collab;
 pub mod cookie;
 mod csp;
 pub mod database;
@@ -57,6 +58,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/logout", post(login::logout))
         .route("/account", get(account::show).patch(account::change))
+        .route("/notifications", get(collab::page))
+        .route("/notifications/count", get(collab::count))
+        .route("/notifications/read", post(collab::all_read))
+        .route("/notifications/{id}", post(collab::open))
         .route(
             "/account/second-factor",
             post(account::start_second_factor)
@@ -159,6 +164,16 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/w/{ws}/a/{app}/scripts/{script}/versions/{version}",
             get(scripts::version).post(scripts::back_to),
+        )
+        .route("/w/{ws}/bookmarks", post(collab::add_bookmark))
+        .route("/w/{ws}/bookmarks/{id}", delete(collab::remove_bookmark))
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/comments",
+            get(collab::list).post(collab::add),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/comments/{comment}",
+            delete(collab::remove),
         )
         .route("/w/{ws}/a/{app}/pages", post(pages::create))
         .route(

@@ -84,7 +84,13 @@ async fn a_page_in_a_workspace_has_the_shell_and_an_htmx_request_gets_the_fragme
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Acme · Viewer"));
     assert!(page.body.contains("<a href=\"/w/1/a/inventory\">"));
-    assert!(!page.body.contains("/w/1/settings") && !page.body.contains("hx-post"));
+    assert!(
+        !page.body.contains("/w/1/settings")
+            && !page
+                .body
+                .replace("hx-post=\"/w/1/bookmarks\"", "")
+                .contains("hx-post")
+    );
 }
 
 #[tokio::test]

@@ -1325,6 +1325,37 @@ pub async fn load<R: Read + Seek>(
     .map_err(internal)?
     .rows_affected();
 
+    // The comments (plan 5.6), on their tables as they are numbered here,
+    // by their authors and whom they mention as they are here; an author
+    // nobody here stands for: the restorer. Older archives have none.
+    if let Some(file) = manifest["comments"].as_str() {
+        sqlx::query(
+            "CREATE TEMP TABLE nx_comment (tbl bigint, rec_id bigint, author uuid, body text, mentions uuid[], \
+             created_at timestamptz) ON COMMIT DROP",
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+        stage(
+            &mut *tx,
+            archive,
+            file,
+            "COPY nx_comment FROM STDIN (FORMAT csv)",
+        )
+        .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO {schema}.comment (tbl, rec_id, author, body, mentions, created_at) \
+             SELECT t.new, s.rec_id, coalesce((SELECT m.new FROM nx_usr m WHERE m.old = s.author), $1), s.body, \
+                    coalesce((SELECT array_agg(m.new) FROM unnest(s.mentions) x(u) JOIN nx_usr m ON m.old = x.u \
+                              WHERE m.new IS NOT NULL), '{{}}'), s.created_at \
+             FROM nx_comment s JOIN nx_tbl t ON t.old = s.tbl ORDER BY s.created_at"
+        )))
+        .bind(prepared.restorer)
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    }
+
     // Saved views and form layouts, and the translations of what was made.
     for table in &prepared.tables {
         sqlx::query("UPDATE meta.view SET is_default = false WHERE tbl_id = $1")

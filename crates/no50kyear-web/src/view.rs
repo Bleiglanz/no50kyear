@@ -3649,6 +3649,8 @@ fn record_panel(
                         button.nx-danger type="submit" { (i18n::t(l, "view.delete_record")) }
                     }
                 }
+                // The comments (plan 5.6), fetched by themselves.
+                div #nx-comments hx-get={ (base) "/r/" (r.id) "/comments" } hx-trigger="load" hx-target="this" hx-swap="outerHTML" {}
             }
         }
     }

@@ -119,7 +119,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
              ALTER TABLE meta.job DROP COLUMN result; \
              DROP FUNCTION meta.linking_count(bigint, bigint); \
              DROP TABLE meta.print_layout; \
-             DROP TABLE meta.component, meta.page, meta.js_version, meta.js_draft, meta.js_module; \
+             DROP TABLE meta.notification, meta.bookmark, ws_4.comment, meta.component, meta.page, meta.js_version, meta.js_draft, meta.js_module; \
              DROP TYPE meta.location; \
              DROP TABLE meta.second_factor, meta.recovery_code, meta.login_challenge; \
              ALTER TABLE meta.session DROP COLUMN user_agent, DROP COLUMN address; \
@@ -146,7 +146,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     drop(conn);
     assert_eq!(
         before.pending,
-        [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     );
 
     // `migrate` writes a backup first, with this program, of the old database.
@@ -158,7 +158,10 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
 
     // The upgrade.
     let applied = migrate::run(site.t.db.owner(), MIGRATIONS).await.unwrap();
-    assert_eq!(applied, [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    assert_eq!(
+        applied,
+        [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    );
 
     // The records are there and are found, also inside a word.
     let mut reader = Browser::of(&site, "olga").await;
@@ -214,6 +217,17 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         let page = reader.get(&site, &address).await;
         assert_eq!(page.status, StatusCode::OK, "{address}: {}", page.body);
     }
+    // Comments on the tables that were there (migration 20 made their policies).
+    let said = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/kinds/r/1/comments",
+            "body=Before+it+goes",
+        )
+        .await;
+    assert_eq!(said.status, StatusCode::OK, "{}", said.body);
+    let read = reader.get(&site, "/w/4/a/lab/t/kinds/r/1/comments").await;
+    assert!(read.body.contains("Before it goes"), "{}", read.body);
     let gone = olga.delete(&site, "/w/4/a/lab/t/kinds/r/1?rev=1").await;
     assert!(gone.status.is_success(), "{} {}", gone.status, gone.body);
     assert_eq!(

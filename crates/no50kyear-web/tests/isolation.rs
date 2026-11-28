@@ -62,6 +62,28 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
     ("/logout", "POST", "/logout", "", For::Everyone),
     ("/", "GET", "/", "", For::Self_),
     ("/account", "GET", "/account", "", For::Self_),
+    ("/notifications", "GET", "/notifications", "", For::Self_),
+    (
+        "/notifications/count",
+        "GET",
+        "/notifications/count",
+        "",
+        For::Self_,
+    ),
+    (
+        "/notifications/read",
+        "POST",
+        "/notifications/read",
+        "",
+        For::Self_,
+    ),
+    (
+        "/notifications/{id}",
+        "POST",
+        "/notifications/1",
+        "",
+        For::Self_,
+    ),
     (
         "/account",
         "PATCH",
@@ -521,6 +543,41 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         "/w/{ws}/a/{app}/scripts/{script}/versions/{version}",
         "POST",
         "/w/4/a/lab/scripts/check/versions/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/bookmarks",
+        "POST",
+        "/w/4/bookmarks",
+        "title=Mine",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/bookmarks/{id}",
+        "DELETE",
+        "/w/4/bookmarks/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/comments",
+        "GET",
+        "/w/4/a/lab/t/items/r/1/comments",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/comments",
+        "POST",
+        "/w/4/a/lab/t/items/r/1/comments",
+        "body=Mine",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/comments/{comment}",
+        "DELETE",
+        "/w/4/a/lab/t/items/r/1/comments/1",
         "",
         For::Workspace,
     ),
@@ -1127,6 +1184,15 @@ async fn world(site: &Site) -> Browser {
         "{}",
         published.body
     );
+    // A comment on the record, for the addresses of comments (plan 5.6).
+    let said = olga
+        .post(
+            site,
+            "/w/4/a/lab/t/items/r/1/comments",
+            "body=Secret+bolt+remark",
+        )
+        .await;
+    assert_eq!(said.status, StatusCode::OK, "{}", said.body);
     // A page with a view of the items, for the addresses of pages (plan 5.4).
     for (path, form) in [
         ("/w/4/a/lab/pages", "name=Dash"),
@@ -1470,6 +1536,8 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.starts_with("/_nx/")
             || route.0.ends_with("/print/{print}")
             || route.0.ends_with("/c/{component}")
+            || route.0.ends_with("/comments")
+            || route.0.ends_with("/notifications/count")
         {
             continue;
         }
@@ -1504,6 +1572,8 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.starts_with("/_nx/")
             || route.0.ends_with("/print/{print}")
             || route.0.ends_with("/c/{component}")
+            || route.0.ends_with("/comments")
+            || route.0.ends_with("/notifications/count")
         {
             continue;
         }

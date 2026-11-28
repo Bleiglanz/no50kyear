@@ -604,7 +604,7 @@ const WORKSPACE_NAME_EXISTS: &str =
     "SELECT EXISTS (SELECT FROM meta.workspace WHERE organization_id = $1 AND internal_name = $2)";
 
 /// The statements that make the two schemas of a workspace and its
-/// history table. `schema` must be a checked schema name (`ws_<n>`).
+/// history and comment tables. `schema` must be a checked schema name (`ws_<n>`).
 pub(crate) fn schema_statements(schema: &str) -> Vec<String> {
     vec![
         format!("CREATE SCHEMA {schema}"),
@@ -630,6 +630,22 @@ pub(crate) fn schema_statements(schema: &str) -> Vec<String> {
         // that say which come with each table (package 1.10).
         format!("GRANT SELECT ON {schema}.history TO no50kyear_app"),
         format!("SELECT meta.ensure_history_partition('{schema}', current_date)"),
+        // Comments on records (plan 5.6, migration 20 writes the same):
+        // each table adds the policies for its records.
+        format!(
+            "CREATE TABLE {schema}.comment ( \
+               id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, \
+               tbl bigint NOT NULL, \
+               rec_id bigint NOT NULL, \
+               author uuid NOT NULL, \
+               body text NOT NULL CHECK (length(body) BETWEEN 1 AND 10000), \
+               mentions uuid[] NOT NULL DEFAULT '{{}}', \
+               created_at timestamptz NOT NULL DEFAULT now() \
+             )"
+        ),
+        format!("ALTER TABLE {schema}.comment ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY"),
+        format!("CREATE INDEX comment_record ON {schema}.comment (tbl, rec_id, id)"),
+        format!("GRANT SELECT, INSERT, DELETE ON {schema}.comment TO no50kyear_app"),
     ]
 }
 

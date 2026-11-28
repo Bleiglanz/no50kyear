@@ -174,6 +174,32 @@ Datensatz ändert sich inzwischen, sagt das Formular das und bietet an,
 ihn neu zu laden — ein älteres Formular zu speichern wird ohnehin
 abgelehnt.
 
+
+### Kommentare, Erwähnungen, Lesezeichen (seit 0.4)
+
+- **Kommentare:** Unter dem Formular eines Datensatzes liest jeder, der
+  den Datensatz lesen darf, seine Kommentare und kann einen schreiben —
+  auch wer nur liest. Einen Kommentar entfernt, wer ihn geschrieben hat,
+  oder ein Administrator; geändert werden Kommentare nicht. Ein Kommentar
+  ist genau für die sichtbar, die seinen Datensatz lesen dürfen: Ändern
+  sich die Regeln, ändert sich auch, wer ihn sieht.
+- **Erwähnungen:** „Jemanden erwähnen“ unter dem Kommentar listet die
+  Mitglieder des Arbeitsbereichs; wer angekreuzt ist, wird benachrichtigt.
+  Es gibt kein `@` zu tippen.
+- **Benachrichtigungen:** „Benachrichtigungen“ oben, mit der Zahl der
+  ungelesenen, listet, wer Sie wo erwähnt hat, mit dem Kommentar — oder
+  nur, dass Sie erwähnt wurden, wenn Sie den Datensatz nicht öffnen
+  dürfen. „Öffnen“ führt zum Datensatz und markiert sie als gelesen. Mit
+  einem Mailserver kommt jede Erwähnung auch per Mail: wer, in welchem
+  Arbeitsbereich und welcher Tabelle, und der Link — nichts vom Datensatz
+  oder vom Kommentar.
+- **Lesezeichen:** „☆ Lesezeichen“ oben behält die Seite, auf der Sie
+  sind, so wie sie ist — eine Ansicht mit Filter, Suche und Reihenfolge,
+  einen Datensatz, eine Seite mit ihren Parametern — unter ihrem Titel.
+  Ihre Lesezeichen stehen auf der Startseite des Arbeitsbereichs;
+  niemand sonst sieht sie. Ein Lesezeichen ist nur eine Adresse: was es
+  zeigt, wird beim Öffnen entschieden.
+
 ## Datensätze ändern
 
 Ob Sie das Folgende sehen, hängt von Ihrer Rolle und den Regeln der

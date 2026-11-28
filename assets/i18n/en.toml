@@ -447,6 +447,20 @@ filter_too_large = "This filter has too many conditions."
 freeze_not_valid = "At most three columns stay in place."
 action_not_valid = "A button on the rows needs a label and a script."
 
+[error.comment]
+body_not_valid = "A comment has between 1 and 10 000 characters."
+mentions_not_valid = "Only members of the workspace can be mentioned, at most 20."
+not_found = "This comment is not there any more."
+not_yours = "Only its author or an administrator removes a comment."
+
+[error.notification]
+not_found = "This notification is not there any more."
+
+[error.bookmark]
+not_found = "This bookmark is not there any more."
+path_not_valid = "Only a page of this workspace can be a bookmark."
+too_many = "You have as many bookmarks in this workspace as you can have."
+
 [error.component]
 not_found = "This component is not on the page any more."
 too_many = "This page has as many components as it can have."
@@ -875,6 +889,10 @@ create = "Create"
 edit = "Edit"
 delete = "Delete"
 
+[mail.mention]
+subject = "{who} mentioned you in “{workspace}”"
+text = "{who} mentioned you in a comment on a record of “{table}” in the workspace “{workspace}”.\n\nOpen it here:\n{link}"
+
 [mail.invitation]
 subject = "Invitation to “{workspace}”"
 text = "{inviter} invites you to the workspace “{workspace}”.\n\nOpen this link to join:\n{link}\n\nThe link is valid for {days} days and works once."
@@ -1234,6 +1252,31 @@ value = "Value"
 color = "Colour"
 cell = "Only this field"
 hint = "A record whose field passes the test gets the colour, on its whole row or only in that field. The first rule that holds counts."
+
+[comment]
+title = "Comments"
+none = "No comments yet."
+new = "Comment"
+mention = "Mention someone"
+add = "Add comment"
+remove = "Remove"
+remove_confirm = "Remove this comment?"
+
+[notification]
+title = "Notifications"
+none = "Nothing to tell."
+mention = "{who} mentioned you in “{workspace}”"
+not_readable = "In a record you may not open."
+open = "Open"
+all_read = "Mark all as read"
+
+[bookmark]
+list = "Your bookmarks"
+none = "No bookmarks yet: “☆ Bookmark” at the top keeps the page you are on."
+add = "Bookmark"
+add_hint = "Keep this page, as it is filtered, among your bookmarks"
+kept = "Kept among your bookmarks."
+remove = "Remove"
 
 [page]
 list = "Pages"

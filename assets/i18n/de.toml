@@ -447,6 +447,20 @@ filter_too_large = "Dieser Filter hat zu viele Bedingungen."
 freeze_not_valid = "Höchstens drei Spalten bleiben stehen."
 action_not_valid = "Eine Schaltfläche in den Zeilen braucht eine Beschriftung und ein Skript."
 
+[error.comment]
+body_not_valid = "Ein Kommentar hat zwischen 1 und 10 000 Zeichen."
+mentions_not_valid = "Nur Mitglieder des Arbeitsbereichs können erwähnt werden, höchstens 20."
+not_found = "Diesen Kommentar gibt es nicht mehr."
+not_yours = "Nur wer ihn geschrieben hat oder ein Administrator entfernt einen Kommentar."
+
+[error.notification]
+not_found = "Diese Benachrichtigung gibt es nicht mehr."
+
+[error.bookmark]
+not_found = "Dieses Lesezeichen gibt es nicht mehr."
+path_not_valid = "Nur eine Seite dieses Arbeitsbereichs kann ein Lesezeichen sein."
+too_many = "Sie haben in diesem Arbeitsbereich so viele Lesezeichen, wie Sie haben können."
+
 [error.component]
 not_found = "Dieser Baustein ist nicht mehr auf der Seite."
 too_many = "Diese Seite hat so viele Bausteine, wie sie haben kann."
@@ -875,6 +889,10 @@ create = "Anlegen"
 edit = "Bearbeiten"
 delete = "Löschen"
 
+[mail.mention]
+subject = "{who} hat Sie in „{workspace}“ erwähnt"
+text = "{who} hat Sie in einem Kommentar zu einem Datensatz von „{table}“ im Arbeitsbereich „{workspace}“ erwähnt.\n\nHier öffnen:\n{link}"
+
 [mail.invitation]
 subject = "Einladung zu „{workspace}“"
 text = "{inviter} lädt Sie in den Arbeitsbereich „{workspace}“ ein.\n\nÖffnen Sie diesen Link, um beizutreten:\n{link}\n\nDer Link ist {days} Tage gültig und funktioniert einmal."
@@ -1234,6 +1252,31 @@ value = "Wert"
 color = "Farbe"
 cell = "Nur dieses Feld"
 hint = "Ein Datensatz, dessen Feld die Prüfung besteht, bekommt die Farbe, in der ganzen Zeile oder nur in diesem Feld. Die erste zutreffende Regel zählt."
+
+[comment]
+title = "Kommentare"
+none = "Noch keine Kommentare."
+new = "Kommentar"
+mention = "Jemanden erwähnen"
+add = "Kommentar hinzufügen"
+remove = "Entfernen"
+remove_confirm = "Diesen Kommentar entfernen?"
+
+[notification]
+title = "Benachrichtigungen"
+none = "Nichts Neues."
+mention = "{who} hat Sie in „{workspace}“ erwähnt"
+not_readable = "In einem Datensatz, den Sie nicht öffnen dürfen."
+open = "Öffnen"
+all_read = "Alle als gelesen markieren"
+
+[bookmark]
+list = "Ihre Lesezeichen"
+none = "Noch keine Lesezeichen: „☆ Lesezeichen“ oben behält die Seite, auf der Sie sind."
+add = "Lesezeichen"
+add_hint = "Diese Seite, so wie sie gefiltert ist, unter Ihren Lesezeichen behalten"
+kept = "Unter Ihren Lesezeichen behalten."
+remove = "Entfernen"
 
 [page]
 list = "Seiten"

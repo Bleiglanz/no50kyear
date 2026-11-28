@@ -149,6 +149,28 @@ and offers the current state. If you have a record's form open and the
 record changes meanwhile, the form says so and offers to load it again —
 saving an older form is refused in any case.
 
+
+### Comments, mentions, bookmarks (since 0.4)
+
+- **Comments:** under the form of a record, everyone who may read the
+  record reads its comments and can write one — viewers too. A comment is
+  removed by whoever wrote it or by an administrator; comments are not
+  changed afterwards. A comment is seen by exactly those who may read its
+  record: when the rules change, so does who sees it.
+- **Mentions:** “Mention someone” under the comment lists the members of
+  the workspace; those ticked are told. There is no `@` to type.
+- **Notifications:** “Notifications” at the top, with the number not read
+  yet, lists who mentioned you where, with the comment — or only that you
+  were mentioned, if you may not open that record. “Open” leads to the
+  record and marks it read. With a mail server, each mention is also
+  mailed: who, in which workspace and table, and the link — nothing of the
+  record or the comment.
+- **Bookmarks:** “☆ Bookmark” at the top keeps the page you are on as it
+  is — a view with its filter, search and order, a record, a page with its
+  parameters — under its title. Your bookmarks are listed on the start
+  page of the workspace; nobody else sees them. A bookmark is only an
+  address: what it shows is decided when it is opened.
+
 ## Changing records
 
 Whether you see the following depends on your role and the table's

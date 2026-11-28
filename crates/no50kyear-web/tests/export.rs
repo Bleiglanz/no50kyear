@@ -323,7 +323,7 @@ async fn a_view_with_many_records_is_exported_by_a_job_and_offered_when_done() {
     let done = bob.get(&site, &run).await;
     assert!(
         done.body.contains("data-state=\"done\"")
-            && !done.body.contains("hx-trigger")
+            && !done.body.contains("hx-trigger=\"every 2s\"")
             && done.body.contains("The file is ready: 20,103 records."),
         "{}",
         done.body

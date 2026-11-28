@@ -326,7 +326,7 @@ async fn a_table_and_its_fields_are_built_changed_and_removed_through_the_pages(
         .await;
     assert_eq!(answer.status, StatusCode::NO_CONTENT);
     assert_eq!(state(&site).await.split(' ').next(), Some(""));
-    assert_eq!(site.t.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'ws_4' AND tablename NOT LIKE 'history%'").await, 0);
+    assert_eq!(site.t.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'ws_4' AND tablename NOT LIKE 'history%' AND tablename <> 'comment'").await, 0);
 }
 
 #[tokio::test]
@@ -461,7 +461,11 @@ async fn only_administrators_build_and_nobody_reaches_another_workspace() {
         let mut browser = Browser::of(&site, who).await;
         let page = browser.get(&site, "/w/4/a/lab").await;
         assert!(
-            page.body.contains("data-table=\"items\"") && !page.body.contains("hx-post"),
+            page.body.contains("data-table=\"items\"")
+                && !page
+                    .body
+                    .replace("hx-post=\"/w/4/bookmarks\"", "")
+                    .contains("hx-post"),
             "{who}"
         );
         // The table leads to its view, which has nothing of the builder for them.

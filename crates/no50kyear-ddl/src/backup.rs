@@ -219,6 +219,11 @@ pub async fn dump<W: Write + Seek>(
         "SELECT created_by FROM meta.document WHERE workspace_id = $1".to_string(),
         format!("SELECT \"by\" FROM {schema}.history"),
     ];
+    // Comments (plan 5.6, migration 20): their authors and whom they mention.
+    if migration >= 20 {
+        named.push(format!("SELECT author FROM {schema}.comment"));
+        named.push(format!("SELECT unnest(mentions) FROM {schema}.comment"));
+    }
     let user_columns: Vec<(i64, String)> = sqlx::query_as(
         "SELECT tbl_id, physical_column FROM meta.field \
          WHERE workspace_id = $1 AND type = 'user' AND physical_column IS NOT NULL AND state <> 'pending'",
@@ -301,6 +306,18 @@ pub async fn dump<W: Write + Seek>(
     )
     .await?;
 
+    if migration >= 20 {
+        copy_into(
+            &mut tx,
+            archive,
+            "data/comments.csv",
+            &format!(
+                "SELECT tbl, rec_id, author, body, mentions, created_at FROM {schema}.comment ORDER BY id"
+            ),
+        )
+        .await?;
+    }
+
     let documents: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, storage_key FROM meta.document WHERE workspace_id = $1 AND state <> 'deleted' ORDER BY id",
     )
@@ -330,6 +347,7 @@ pub async fn dump<W: Write + Seek>(
         "tables": data,
         "junctions": joined,
         "history": "data/history.csv",
+        "comments": (migration >= 20).then_some("data/comments.csv"),
         "documents": documents.len(),
     });
     for (name, content) in [

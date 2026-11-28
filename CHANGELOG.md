@@ -15,6 +15,12 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   set parameters in the address that filter the views and metrics; each
   component reads as the visitor and follows live updates. Pages can be
   hidden and limited to roles; they are in backups (migration 19).
+- **Comments, mentions, notifications, bookmarks:** comments under the
+  form of a record, seen by exactly those who may read the record;
+  members mentioned are told on a notifications page (with the count in
+  the top bar) and by mail if there is a mail server; “☆ Bookmark” keeps
+  any page of a workspace as it is filtered, listed on the workspace's
+  start page (migration 20).
 - **Who runs the instance** can be said under the login:
   `server.imprint` / `NO50KYEAR_IMPRINT`, shown as written.
 

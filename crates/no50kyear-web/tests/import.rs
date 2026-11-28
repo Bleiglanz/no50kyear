@@ -479,7 +479,7 @@ async fn a_large_file_is_imported_by_a_job_that_says_how_far_it_is_and_what_it_r
 
     let done = olga.get(&site, &run).await;
     assert!(
-        done.body.contains("data-state=\"done\"") && !done.body.contains("hx-trigger"),
+        done.body.contains("data-state=\"done\"") && !done.body.contains("hx-trigger=\"every 2s\""),
         "{}",
         done.body
     );

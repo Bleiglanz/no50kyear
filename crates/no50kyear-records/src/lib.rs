@@ -12,14 +12,17 @@
 //! transaction usable, so a batch can report record by record.
 
 pub mod board;
+pub mod bookmarks;
 pub mod bulk;
 pub mod choices;
+pub mod comments;
 pub mod export;
 pub mod files;
 pub mod forms;
 pub mod history;
 pub mod import;
 pub mod links;
+pub mod notifications;
 pub mod pages;
 pub mod prints;
 pub mod views;

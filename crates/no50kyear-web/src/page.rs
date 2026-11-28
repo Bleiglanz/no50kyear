@@ -81,6 +81,17 @@ pub fn bare(locale: Locale, title: &str, csrf: Option<&str>, body: Markup) -> Ma
     }
 }
 
+/// The button that keeps the address shown as a bookmark of the
+/// workspace; htmx sends the address (`HX-Current-URL`).
+fn bookmark_form(l: Locale, ws: i64, title: &str) -> Markup {
+    html! {
+        form.nx-inline #nx-bookmark hx-post={ "/w/" (ws) "/bookmarks" } hx-target="#nx-messages" hx-swap="beforeend" {
+            input #nx-bookmark-title type="hidden" name="title" value=(title);
+            button.nx-link type="submit" title=(i18n::t(l, "bookmark.add_hint")) { "☆ " (i18n::t(l, "bookmark.add")) }
+        }
+    }
+}
+
 /// An app in the app navigation.
 pub struct AppLink {
     pub label: String,
@@ -148,6 +159,11 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
                         }
                     }
                     div.nx-user {
+                        @if let Some(ws) = &page.workspace {
+                            (bookmark_form(l, ws.id, &page.title))
+                        }
+                        a #nx-notify href="/notifications" hx-get="/notifications/count" hx-trigger="load, every 60s"
+                          hx-target="this" hx-swap="innerHTML" { (i18n::t(l, "notification.title")) }
                         a href="/account" { (principal.display_name) }
                         form method="post" action="/logout" {
                             input type="hidden" name=(CSRF_FIELD) value=(csrf);
@@ -236,6 +252,10 @@ pub fn render(
         html! {
             title { (page.title) }
             (page.content)
+            // The bookmark keeps the title of the page that is shown now.
+            @if page.workspace.is_some() {
+                input #nx-bookmark-title type="hidden" name="title" value=(page.title) hx-swap-oob="true";
+            }
             aside #nx-panel hx-swap-oob="innerHTML" {
                 @if let Some(panel) = &page.panel { (panel) }
             }

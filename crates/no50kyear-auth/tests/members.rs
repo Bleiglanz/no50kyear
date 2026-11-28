@@ -595,6 +595,44 @@ async fn an_invitation_goes_out_by_mail_when_there_is_a_server() {
     );
 }
 
+/// A mention is mailed to a member only, in their language, with who and
+/// where and the link — nothing of the comment or the record.
+#[tokio::test]
+async fn a_mention_is_mailed_to_members_only_and_says_nothing_of_the_record() {
+    let w = world().await;
+    let (port, served) = mail_server().await;
+    let auth = mailing(&w, port);
+    // Carol is no member of workspace 1: no mail, not even a connection.
+    auth.mail_mention(
+        &w.alice,
+        1,
+        "Items",
+        &[w.carol.user_id],
+        "/w/1/a/inventory/t/items/r/7",
+    )
+    .await;
+    assert!(!served.is_finished());
+    auth.mail_mention(
+        &w.alice,
+        1,
+        "Items",
+        &[w.bob.user_id],
+        "/w/1/a/inventory/t/items/r/7",
+    )
+    .await;
+    let (recipient, data) = served.await.unwrap();
+    assert!(recipient.contains("<bob@example.org>"), "{recipient}");
+    let text = mail_text(&data);
+    assert!(
+        text.contains("Alice") && text.contains("Inventory") && text.contains("Items"),
+        "{text}"
+    );
+    assert!(
+        text.contains("https://data.example.org/w/1/a/inventory/t/items/r/7"),
+        "{text}"
+    );
+}
+
 #[tokio::test]
 async fn a_key_is_a_principal_of_one_workspace_shown_once_and_ended_at_once() {
     let w = world().await;

@@ -12,8 +12,9 @@ There is nothing else to run: no cache, no queue, no search server.
 - PostgreSQL 18 or newer. `no50kyear doctor` refuses older servers.
 - The extensions `pg_trgm` and `btree_gist` (both come with PostgreSQL).
 - A directory for uploaded files and for backups.
-- For mails (invitations): an SMTP server. Without one, invitations are
-  links that the page shows.
+- For mails (invitations, mentions in comments): an SMTP server. Without
+  one, invitations are links that the page shows, and mentions are told
+  only on the notifications page.
 
 ## Install
 
