@@ -9,7 +9,10 @@
 //!
 //! A caller is an API key in the `Authorization: Bearer …` header, valid
 //! in one workspace. Cookies are not looked at: a browser session is not
-//! a caller of the API, and so nothing here needs a CSRF token.
+//! a caller of the API, and so nothing here needs a CSRF token. The one
+//! exception is [`browser_router`]: some of the same handlers for the
+//! scripts of pages (`/_nx/…`), where the web server's session and CSRF
+//! middleware put the session in as the caller.
 //!
 //! Answers are JSON. An error is `{"error": {"message", "code", …}}` with
 //! the status ADR 9 gives its kind.

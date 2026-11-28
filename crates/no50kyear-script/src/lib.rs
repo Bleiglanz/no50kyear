@@ -16,7 +16,9 @@
 //!
 //! [`declarations`] writes the `nx.d.ts` of an app: the `nx` API and the
 //! tables and fields of the app as the visitor may use them, for the
-//! completion and the checking of the editor.
+//! completion and the checking of the editor. [`http`] is `nx.http`: the
+//! requests this server makes for scripts, to the addresses the operator
+//! allows.
 
 mod declarations;
 pub mod http;

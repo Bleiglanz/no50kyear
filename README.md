@@ -130,7 +130,8 @@ is written with Claude Code, which reads that file.
 The crates under `crates/`: `core` (types, expressions, messages, no I/O),
 `catalog` (connections, migrations, the catalog and its cache), `auth`,
 `jobs`, `files`, `ddl` (the only place that changes structure), `query`
-(SQL for user tables), `records` (the record service), `pdf`, `web` (pages),
+(SQL for user tables), `records` (the record service), `pdf`, `script` (the
+scripts of apps), `web` (pages),
 `api` (REST) and `cli` (the binary).
 
 ## Licence
