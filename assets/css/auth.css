@@ -40,3 +40,12 @@
 }
 
 .nx-message-error { margin: 0 0 0.5rem; color: var(--nx-danger); }
+
+/* Who runs the instance (`server.imprint`), under the login. */
+.nx-imprint {
+  max-width: 22rem;
+  margin: 1.5rem auto 2rem;
+  color: var(--nx-muted);
+  font-size: 0.85rem;
+  text-align: center;
+}

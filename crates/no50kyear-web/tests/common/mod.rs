@@ -57,6 +57,7 @@ pub async fn site_storing(settings: Settings, secure: SecureCookies, file_max: u
         files: files.clone(),
         live: live.clone(),
         map: None,
+        imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
     };
     Site {
@@ -99,8 +100,42 @@ pub async fn site_mailing(port: u16) -> Site {
         files: site.files.clone(),
         live: site.live.clone(),
         map: None,
+        imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
     };
+    Site {
+        app: router(state),
+        t: site.t,
+        files: site.files,
+        live: site.live,
+    }
+}
+
+/// The sample site, with its state changed as `change` says.
+#[allow(dead_code)]
+pub async fn site_changed(change: impl FnOnce(&mut AppState)) -> Site {
+    let site = site().await;
+    let mut state = AppState {
+        db: site.t.db.clone(),
+        auth: Arc::new(Auth::new(
+            site.t.db.clone(),
+            Settings {
+                account_burst: 1000,
+                client_burst: 1000,
+                ..Settings::default()
+            },
+        )),
+        catalog: no50kyear_catalog::CatalogCache::new(),
+        default_locale: Locale::En,
+        secure_cookies: SecureCookies::Auto,
+        trusted_proxies: Arc::new(Vec::new()),
+        files: site.files.clone(),
+        live: site.live.clone(),
+        map: None,
+        imprint: None,
+        outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+    };
+    change(&mut state);
     Site {
         app: router(state),
         t: site.t,
@@ -129,6 +164,7 @@ pub async fn site_with_map(map: no50kyear_core::config::Map) -> Site {
         files: site.files.clone(),
         live: site.live.clone(),
         map: Some(Arc::new(map)),
+        imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
     };
     Site {
@@ -160,6 +196,7 @@ pub async fn site_with_outbound(allow: &[String]) -> Site {
         files: site.files.clone(),
         live: site.live.clone(),
         map: None,
+        imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::new(allow).unwrap()),
     };
     Site {

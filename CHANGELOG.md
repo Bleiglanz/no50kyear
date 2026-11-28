@@ -8,6 +8,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 (The number 0.3 is kept for the importer, which comes last.)
 
+- **Who runs the instance** can be said under the login:
+  `server.imprint` / `NO50KYEAR_IMPRINT`, shown as written.
+
 - **A second step when signing in:** on "Your account", an authenticator
   app is set up with a QR code; signing in then asks for its code after
   the password. Ten recovery codes, each good once, for a lost phone; a

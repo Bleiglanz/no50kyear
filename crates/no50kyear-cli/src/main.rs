@@ -406,6 +406,7 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         files,
         live: live.clone(),
         map: config.map.clone().map(std::sync::Arc::new),
+        imprint: config.server.imprint.as_deref().map(std::sync::Arc::from),
         outbound: std::sync::Arc::new(outbound),
     });
     // The peer address is the key of the login limit per client.
@@ -715,6 +716,16 @@ async fn doctor(config: &Config, origin: &str) -> bool {
             .server
             .metrics_listen
             .map_or_else(|| "(off)".to_string(), |a| format!("{a} (GET /metrics)"))
+    );
+    println!(
+        "  server.imprint           {}",
+        match &config.server.imprint {
+            Some(text) => format!(
+                "set ({} characters), shown under the login",
+                text.chars().count()
+            ),
+            None => "(not set)".to_string(),
+        }
     );
     match &config.mail {
         // Never the password.

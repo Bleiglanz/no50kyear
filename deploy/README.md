@@ -53,6 +53,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_LISTEN` | address to listen on (default `127.0.0.1:8080`) |
 | `NO50KYEAR_TRUSTED_PROXIES` | addresses of reverse proxies whose `X-Forwarded-For` is believed |
 | `NO50KYEAR_METRICS_LISTEN` | address for `GET /metrics` (Prometheus), for example `127.0.0.1:9187`; without it there are none |
+| `NO50KYEAR_IMPRINT` | who runs the instance and how to reach them, shown under the login as written (up to 1 000 characters); without it nothing is shown |
 | `NO50KYEAR_SECURE_COOKIES` | `auto` (default), `always` or `never`: whether the cookies are marked `Secure` |
 | `NO50KYEAR_SESSION_IDLE_HOURS`, `NO50KYEAR_SESSION_ABSOLUTE_DAYS` | a session ends after this long unused (default 168 hours) and at the latest after this many days (default 30) |
 | `NO50KYEAR_DEFAULT_LOCALE` | `en` (default) or `de`: the language of people who have not chosen one |

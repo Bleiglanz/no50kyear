@@ -38,6 +38,8 @@ pub struct AppState {
     pub map: Option<Arc<no50kyear_core::config::Map>>,
     /// What `nx.http` of page scripts may reach (`scripts.http_allow`).
     pub outbound: Arc<no50kyear_script::http::Outbound>,
+    /// Who runs the instance (`server.imprint`), shown under the login.
+    pub imprint: Option<Arc<str>>,
 }
 
 /// Name of the form field and of the header that carry the CSRF token.
@@ -62,6 +64,8 @@ pub struct Visitor {
     pub htmx_target: Option<String>,
     /// REST and script routes answer errors as JSON.
     pub wants_json: bool,
+    /// Who runs the instance (`server.imprint`).
+    pub imprint: Option<Arc<str>>,
 }
 
 impl Visitor {
@@ -112,6 +116,7 @@ pub async fn load(State(state): State<AppState>, mut request: Request, next: Nex
             .get("hx-target")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string),
+        imprint: state.imprint.clone(),
         wants_json: request.uri().path().starts_with("/api/")
             || request.uri().path().starts_with("/_nx/"),
     };

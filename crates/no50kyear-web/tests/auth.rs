@@ -13,6 +13,29 @@ mod common;
 
 use common::*;
 
+// ---------------------------------------------------------------- imprint
+
+/// What the operator says about who runs the instance stands under the
+/// login, as written and escaped; without it there is no footer.
+#[tokio::test]
+async fn the_login_says_who_runs_the_instance_if_the_operator_says_so() {
+    let site = site_changed(|state| {
+        state.imprint = Some("A demo.\nContact: Jane Doe <jane@example.com>".into());
+    })
+    .await;
+    let mut browser = Browser::default();
+    let page = browser.get(&site, "/login").await;
+    assert!(
+        page.body
+            .contains("<footer class=\"nx-imprint\">A demo.<br>Contact: Jane Doe &lt;jane@example.com&gt;</footer>"),
+        "{}",
+        page.body
+    );
+    let plain = site_changed(|_| {}).await;
+    let page = Browser::default().get(&plain, "/login").await;
+    assert!(!page.body.contains("nx-imprint"), "{}", page.body);
+}
+
 // ---------------------------------------------------------------- content security policy
 
 /// Every page has a policy with a nonce of its own, and every script of the

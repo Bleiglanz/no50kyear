@@ -143,7 +143,14 @@ pub struct Server {
     /// Where `GET /metrics` (Prometheus) is served; never the address of
     /// the pages. None: nowhere.
     pub metrics_listen: Option<SocketAddr>,
+    /// Who runs this instance and how to reach them, as the operator
+    /// writes it: shown under the login (some laws, the German one among
+    /// them, want a site to say so). None: nothing is shown.
+    pub imprint: Option<String>,
 }
+
+/// Longest text of `server.imprint`, in characters.
+pub const IMPRINT_MAX: usize = 1000;
 
 /// Whether the session cookie gets the `Secure` attribute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,6 +346,7 @@ struct RawServer {
     data_dir: Option<String>,
     public_url: Option<String>,
     metrics_listen: Option<String>,
+    imprint: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -659,6 +667,18 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 "server.public_url (NO50KYEAR_PUBLIC_URL): \"{url}\" is not an address like https://data.example.org"
             ));
         }
+    }
+
+    let imprint = l
+        .plain("NO50KYEAR_IMPRINT", raw.server.imprint)
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+    if let Some(text) = &imprint
+        && (text.chars().count() > IMPRINT_MAX || text.chars().any(|c| c.is_control() && c != '\n'))
+    {
+        l.problems.push(format!(
+            "server.imprint (NO50KYEAR_IMPRINT): at most {IMPRINT_MAX} characters, without control characters but line breaks"
+        ));
     }
 
     // Files: a directory of their own, or `files` in the data directory.
@@ -1073,6 +1093,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 data_dir,
                 public_url,
                 metrics_listen,
+                imprint,
             },
             database,
             log: Log { level, format },
@@ -1689,6 +1710,27 @@ mod tests {
         assert!(found.iter().any(|p| p.contains("NO50KYEAR_SMTP_FROM")));
         assert!(found.iter().any(|p| p.contains("tls, starttls, off")));
         assert!(found.iter().any(|p| p.contains("set together")));
+    }
+
+    #[test]
+    fn the_imprint_is_taken_as_written_and_held_to_a_length() {
+        assert_eq!(load(None, &Fake::default()).unwrap().server.imprint, None);
+        let file = "[server]\nimprint = \"\"\"\n  A demo.\nContact: Jane Doe\n\"\"\"\n";
+        let c = load(Some(file), &Fake::default()).unwrap();
+        assert_eq!(
+            c.server.imprint.as_deref(),
+            Some("A demo.\nContact: Jane Doe")
+        );
+        let long: &'static str = Box::leak("x".repeat(IMPRINT_MAX + 1).into_boxed_str());
+        let fake = Fake {
+            vars: HashMap::from([("NO50KYEAR_IMPRINT", long)]),
+            ..Fake::default()
+        };
+        let found = load(None, &fake).unwrap_err().problems;
+        assert!(
+            found.iter().any(|p| p.contains("NO50KYEAR_IMPRINT")),
+            "{found:?}"
+        );
     }
 
     #[test]

@@ -105,6 +105,20 @@ fn add_cookie(response: &mut Response, value: &str) {
     }
 }
 
+/// Who runs the instance, as the operator wrote it (`server.imprint`).
+fn imprint(visitor: &Visitor) -> maud::Markup {
+    html! {
+        @if let Some(text) = visitor.imprint.as_deref() {
+            footer.nx-imprint {
+                @for (at, line) in text.lines().enumerate() {
+                    @if at > 0 { br; }
+                    (line)
+                }
+            }
+        }
+    }
+}
+
 fn form(
     visitor: &Visitor,
     secret: &str,
@@ -134,7 +148,12 @@ fn form(
             }
         }
     };
-    page::bare(locale, &i18n::t(locale, "login.title"), None, body)
+    page::bare(
+        locale,
+        &i18n::t(locale, "login.title"),
+        None,
+        html! { (body) (imprint(visitor)) },
+    )
 }
 
 /// The form with a visitor cookie, which the CSRF token of the form is derived from.
@@ -275,7 +294,12 @@ fn code_form(visitor: &Visitor, secret: &str, next: &str, error: Option<&Error>)
             p { a href={ "/login?next=" (page::encode(next)) } { (i18n::t(locale, "login.start_again")) } }
         }
     };
-    page::bare(locale, &i18n::t(locale, "login.code_title"), None, body)
+    page::bare(
+        locale,
+        &i18n::t(locale, "login.code_title"),
+        None,
+        html! { (body) (imprint(visitor)) },
+    )
 }
 
 fn code_response(

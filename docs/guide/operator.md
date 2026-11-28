@@ -94,6 +94,11 @@ The ones to decide on a real installation:
 - `NO50KYEAR_BACKUP_DIR`, `NO50KYEAR_BACKUP_KEEP` — see "Backup".
 - `NO50KYEAR_MAP_TILES`, `NO50KYEAR_MAP_ATTRIBUTION` — see "Maps".
 - `NO50KYEAR_METRICS_LISTEN` — see "Metrics".
+- `NO50KYEAR_IMPRINT` (`server.imprint`) — who runs the instance and how
+  to reach them, shown under the login as written (up to 1 000 characters;
+  line breaks are kept). Some laws want a site to say so — in Germany the
+  imprint duty of § 5 DDG, which usually asks for a postal address as
+  well as a name and an e-mail address. Without it nothing is shown.
 
 ## Running it
 
