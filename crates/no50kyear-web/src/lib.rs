@@ -6,6 +6,7 @@ mod account;
 mod admin;
 pub mod assets;
 pub mod cookie;
+mod csp;
 pub mod database;
 mod error;
 mod files;
@@ -314,10 +315,12 @@ pub fn router(state: AppState) -> Router {
         state.catalog.clone(),
     ));
     // Counted for the metrics by the pattern of the route that answered.
+    // Every answer gets the Content Security Policy, with its own nonce.
     trace::layer(
         routes
             .merge(api)
-            .route_layer(axum::middleware::from_fn(metrics::record)),
+            .route_layer(axum::middleware::from_fn(metrics::record))
+            .layer(axum::middleware::from_fn_with_state(state, csp::layer)),
     )
 }
 

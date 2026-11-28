@@ -27,9 +27,13 @@ use no50kyear_core::i18n::{self, Locale};
 
 /// 204 would leave the page as it is; every other answer is swapped. Where an
 /// error goes is decided by the server (`HX-Retarget`), not by its status.
-const HTMX_CONFIG: &str = r#"{"defaultSettleDelay":0,"responseHandling":[{"code":"204","swap":false},{"code":".*","swap":true}]}"#;
+/// htmx neither runs scripts it swaps in nor evaluates code from attributes:
+/// the Content Security Policy would refuse both (`csp`), and nothing here
+/// needs them.
+const HTMX_CONFIG: &str = r#"{"defaultSettleDelay":0,"allowScriptTags":false,"allowEval":false,"responseHandling":[{"code":"204","swap":false},{"code":".*","swap":true}]}"#;
 
 fn head(title: &str) -> Markup {
+    let nonce = crate::csp::nonce();
     html! {
         head {
             meta charset="utf-8";
@@ -40,17 +44,17 @@ fn head(title: &str) -> Markup {
             link rel="stylesheet" href=(assets::url("css/shell.css"));
             link rel="stylesheet" href=(assets::url("css/auth.css"));
             link rel="stylesheet" href=(assets::url("css/grid.css"));
-            script src=(assets::url("vendor/htmx.min.js")) defer {}
-            script type="module" src=(assets::url("js/grid.js")) {}
-            script type="module" src=(assets::url("js/files.js")) {}
-            script type="module" src=(assets::url("js/live.js")) {}
-            script src=(assets::url("vendor/sortable.min.js")) defer {}
-            script type="module" src=(assets::url("js/board.js")) {}
-            script type="module" src=(assets::url("js/calendar.js")) {}
-            script type="module" src=(assets::url("js/rich.js")) {}
-            script type="module" src=(assets::url("js/location.js")) {}
-            script type="module" src=(assets::url("js/signature.js")) {}
-            script type="module" src=(assets::url("js/conditions.js")) {}
+            script nonce=(nonce) src=(assets::url("vendor/htmx.min.js")) defer {}
+            script nonce=(nonce) type="module" src=(assets::url("js/grid.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/files.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/live.js")) {}
+            script nonce=(nonce) src=(assets::url("vendor/sortable.min.js")) defer {}
+            script nonce=(nonce) type="module" src=(assets::url("js/board.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/calendar.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/rich.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/location.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/signature.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/conditions.js")) {}
         }
     }
 }

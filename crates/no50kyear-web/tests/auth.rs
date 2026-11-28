@@ -13,6 +13,43 @@ mod common;
 
 use common::*;
 
+// ---------------------------------------------------------------- content security policy
+
+/// Every page has a policy with a nonce of its own, and every script of the
+/// page carries it: nothing without it runs (plan 5.5).
+#[tokio::test]
+async fn a_page_allows_only_the_scripts_that_carry_its_nonce() {
+    let site = site().await;
+    let mut browser = Browser::default();
+    let first = browser.get(&site, "/login").await;
+    let policy = first.header("content-security-policy").to_string();
+    let nonce = policy
+        .split("'nonce-")
+        .nth(1)
+        .and_then(|rest| rest.split('\'').next())
+        .expect("a nonce in the policy")
+        .to_string();
+    assert!(nonce.len() >= 32, "{policy}");
+    assert!(policy.contains("'strict-dynamic'"), "{policy}");
+    assert!(policy.contains("object-src 'none'"), "{policy}");
+    assert!(!policy.contains("unsafe-eval"), "{policy}");
+    let scripts = first.body.matches("<script").count();
+    assert!(scripts > 5);
+    assert_eq!(
+        first
+            .body
+            .matches(&format!("<script nonce=\"{nonce}\""))
+            .count(),
+        scripts,
+        "every script carries the nonce"
+    );
+    // htmx runs no script it swaps in and evaluates nothing.
+    assert!(first.body.contains("&quot;allowScriptTags&quot;:false"));
+    assert!(first.body.contains("&quot;allowEval&quot;:false"));
+    let second = browser.get(&site, "/login").await;
+    assert!(!second.header("content-security-policy").contains(&nonce));
+}
+
 // ---------------------------------------------------------------- login
 
 #[tokio::test]
