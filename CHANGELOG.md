@@ -32,6 +32,20 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   database), or sum up the records of a list of links as the reader sees
   them. Views highlight rows or cells by rules; a record form can show or
   allow changing a field only where a condition holds.
+- **Scripts:** administrators write JavaScript for an app — scripts for
+  buttons, one that runs when the app is opened, and global functions
+  the others import — in an editor that checks them against the app's
+  tables and fields as they are typed (CodeMirror with TypeScript, in the
+  browser). A draft is seen only by administrators; what runs is the
+  newest published version, and older ones can be taken back. Buttons go
+  into form layouts and at the start of the rows of a view. Scripts use
+  `nx` to read and change records with the rights of whoever presses the
+  button, show dialogs and messages, open records, export and print. The
+  REST API lists records by equal values too (`where`). Database
+  migration 18.
+- **Content Security Policy:** every page allows only the scripts it
+  carries itself (a new nonce for each answer) and what they load; nothing
+  else runs in it.
 - **Metrics for Prometheus** on an address of their own
   (`NO50KYEAR_METRICS_LISTEN`): requests by route with their duration,
   database pools, jobs, live-update streams.

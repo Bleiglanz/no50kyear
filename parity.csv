@@ -38,7 +38,7 @@ Forms,"Visibility / editability conditions, role-specific layouts",V1,partial,5.
 Pages,"Canvas + components: text, button, table, metric card, charts, container, tabs, accordion, input",V1,not started,,,
 Pages,Kanban / calendar / gantt / map components,V1–V2,not started,,,
 Pages,Custom component,V2,not started,,,
-Logic,"Buttons, app ""on open"", global functions (browser JS)",V1,not started,,,
+Logic,"Buttons, app ""on open"", global functions (browser JS)",V1,partial,5.5,"Button, on-open and global-function scripts per app with drafts and versions; buttons in form layouts and on the rows of views; the nx API over the records of the app as the session (REST handlers), files, export, print, user, dialogs; editor with TypeScript checking against a generated nx.d.ts; Content Security Policy with nonces. Not built: nx.http (waits for the owner, PROGRESS Q125), buttons as page components (5.4)",docs/guide/user.en.md#scripts-since-04
 Logic,Record automations on create / update / delete,V1,not started,,,
 Logic,"Scheduled jobs, inbound and outbound webhooks",V1,partial,2.1,The job queue and schedules exist for the system's own jobs; none for builders yet,docs/guide/user.en.md
 Documents,"Print layouts, PDF for one record or a whole view",V1,done,3.7,"Block designer with a PDF preview, lists of links over pages with totals, every record of a view by a job, the PDFs of a record appended, a PDF kept in a file field; no REST endpoint, no free canvas (7.7) (PROGRESS Q119)",docs/guide/user.en.md#printing

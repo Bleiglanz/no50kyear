@@ -413,6 +413,48 @@ Administrators always may.
   conditions belong to the form; a cell of the grid or the REST API is
   held to the permissions of the table, not to them.
 
+### Scripts (since 0.4)
+
+Administrators write **scripts** in JavaScript for an app: **Scripts**
+on the page of the app. A script runs in the browser of whoever uses the
+app, with that person's rights — it can do nothing they could not do
+through the pages.
+
+- **Kinds:** a **button** script runs when a button that names it is
+  pressed; the **on open** script runs whenever a page of the app is
+  opened; **global functions** are a module the other scripts import
+  with `import { … } from './globals.js';`. An app has one of each of the
+  last two and any number of button scripts.
+- **The editor** checks while you type: a table or field the app does
+  not have, a value of the wrong kind, a mistyped function are
+  underlined, with the reason when you point at them; completion offers
+  the tables and fields of the app (Ctrl+Space). The checking knows the
+  tables and fields **you** may use.
+- **Draft and published version:** “Save” keeps the draft, which only
+  administrators see; “Save and publish” makes it the next version, and
+  the newest version is what runs. “Published versions” lists them all;
+  an older one can be made the draft again.
+- **Buttons:** in the form designer, add “Button: …” to a section, with
+  a label; in the settings of a view, “Buttons on the rows” puts up to
+  three buttons at the start of each row. A button runs its script with
+  the table, the record and the view; until the script is published it
+  does nothing.
+- **`nx`, what a script can use:** `nx.table('items').where({ status: 1 })
+  .orderBy('-stock').limit(20).all()`, `first()`, `get(id)`,
+  `create({ … })`; a record has `fields`, `update({ … })`, `delete()`,
+  `reload()`. Values are as the REST API has them (an exact number is
+  text such as "12.50", a choice is the number of its option). Further:
+  `nx.ui.alert / confirm / toast / openRecord / openTable / refresh`,
+  `nx.files.url(id)`, `nx.export.csv / xlsx / json(table, view)`,
+  `nx.print.record(table, id, layout)`, `nx.user` (id, name, e-mail,
+  roles, `hasRole`) and `nx.log`. A refused change throws an error with
+  the server's message, which the button shows.
+- **What scripts cannot do:** they run in the browser only, so they do
+  not run for changes made through the grid, an import or the REST API,
+  and anything they check can be gone around by whoever uses the app —
+  rules of the table are what protect data. Scripts cannot send requests
+  to other servers yet.
+
 ## Who may do what
 
 Members have a role in the workspace: **Administrator**, **Editor**,

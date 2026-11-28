@@ -469,6 +469,53 @@ oder nur einige Rollen. Administratoren dürfen immer.
   gehören zum Formular; eine Zelle des Rasters oder die REST-API halten
   sich an die Berechtigungen der Tabelle, nicht an sie.
 
+### Skripte (seit 0.4)
+
+Administratoren schreiben **Skripte** in JavaScript für eine App:
+**Skripte** auf der Seite der App. Ein Skript läuft im Browser derer, die
+die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
+über die Seiten könnten.
+
+- **Arten:** Ein **Schaltflächen**-Skript läuft, wenn eine Schaltfläche
+  gedrückt wird, die es nennt; das Skript **Beim Öffnen** läuft, wann
+  immer eine Seite der App geöffnet wird; **globale Funktionen** sind ein
+  Modul, das die anderen Skripte mit `import { … } from './globals.js';`
+  importieren. Eine App hat von den letzten beiden je eines und beliebig
+  viele Schaltflächen-Skripte.
+- **Der Editor** prüft beim Tippen: Eine Tabelle oder ein Feld, das die
+  App nicht hat, ein Wert der falschen Art, eine vertippte Funktion
+  werden unterstrichen, mit dem Grund, wenn Sie darauf zeigen; die
+  Vervollständigung bietet die Tabellen und Felder der App an
+  (Strg+Leertaste). Die Prüfung kennt die Tabellen und Felder, die **Sie**
+  benutzen dürfen.
+- **Entwurf und veröffentlichte Version:** „Speichern“ behält den
+  Entwurf, den nur Administratoren sehen; „Speichern und veröffentlichen“
+  macht ihn zur nächsten Version, und die neueste Version ist, was läuft.
+  „Veröffentlichte Versionen“ listet sie alle; eine ältere kann wieder
+  zum Entwurf gemacht werden.
+- **Schaltflächen:** Im Formular-Designer fügen Sie „Schaltfläche: …“ in
+  einen Abschnitt ein, mit einer Beschriftung; in den Einstellungen einer
+  Ansicht setzt „Schaltflächen in den Zeilen“ bis zu drei Schaltflächen
+  an den Anfang jeder Zeile. Eine Schaltfläche führt ihr Skript mit der
+  Tabelle, dem Datensatz und der Ansicht aus; solange das Skript nicht
+  veröffentlicht ist, tut sie nichts.
+- **`nx`, was ein Skript benutzen kann:** `nx.table('items').where({
+  status: 1 }).orderBy('-stock').limit(20).all()`, `first()`, `get(id)`,
+  `create({ … })`; ein Datensatz hat `fields`, `update({ … })`,
+  `delete()`, `reload()`. Werte sind so, wie die REST-API sie hat (eine
+  exakte Zahl ist Text wie "12.50", eine Auswahl die Nummer ihrer
+  Option). Weiter: `nx.ui.alert / confirm / toast / openRecord /
+  openTable / refresh`, `nx.files.url(id)`, `nx.export.csv / xlsx /
+  json(tabelle, ansicht)`, `nx.print.record(tabelle, id, layout)`,
+  `nx.user` (id, Name, E-Mail, Rollen, `hasRole`) und `nx.log`. Eine
+  abgelehnte Änderung wirft einen Fehler mit der Meldung des Servers, den
+  die Schaltfläche zeigt.
+- **Was Skripte nicht können:** Sie laufen nur im Browser, also nicht bei
+  Änderungen über das Raster, einen Import oder die REST-API, und alles,
+  was sie prüfen, kann umgehen, wer die App benutzt — Daten schützen die
+  Regeln der Tabelle. Anfragen an andere Server können Skripte noch nicht
+  senden.
+
 ## Wer was darf
 
 Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,
