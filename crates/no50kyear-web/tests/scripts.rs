@@ -607,3 +607,193 @@ async fn scripts_come_back_with_a_backup() {
         .await;
     assert_eq!(versions, 2);
 }
+
+/// The other server of `nx.http`: it says what it was sent, sets a cookie,
+/// redirects, and answers more than the limit.
+async fn elsewhere() -> u16 {
+    use axum::routing::{get, post};
+    let app = axum::Router::new()
+        .route(
+            "/ok/echo",
+            post(|headers: axum::http::HeaderMap, body: String| async move {
+                let seen = headers
+                    .get("x-seen")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                let cookie = headers.contains_key("cookie");
+                let csrf = headers.contains_key("x-csrf-token");
+                (
+                    [("set-cookie", "a=b"), ("x-answer", "yes")],
+                    format!("{seen}|cookie={cookie}|csrf={csrf}|{body}"),
+                )
+            }),
+        )
+        .route(
+            "/ok/away",
+            get(|| async { (StatusCode::FOUND, [("location", "/secret")], "") }),
+        )
+        .route("/secret", get(|| async { "should not be reached" }))
+        .route("/ok/big", get(|| async { "x".repeat(3 * 1024 * 1024) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    port
+}
+
+#[tokio::test]
+async fn nx_http_calls_only_what_the_operator_allows() {
+    let port = elsewhere().await;
+    let site = site_with_outbound(&[format!("http://127.0.0.1:{port}/ok")]).await;
+    let _olga = lab(&site).await;
+    let http = format!("{NX}/http");
+    let mut bob = Browser::of(&site, "bob").await;
+    let mut bob_js = bob.htmx(&site, None).await;
+    let ask = |url: String, extra: &str| {
+        format!(r#"{{"method": "POST", "url": "{url}", "body": "hello"{extra}}}"#)
+    };
+
+    // A viewer's script calls an allowed address; the answer is the other
+    // server's, without its cookie, and nothing of the session went along.
+    let echo = format!("http://127.0.0.1:{port}/ok/echo");
+    let answer = bob_js
+        .json(
+            &site,
+            Method::POST,
+            &http,
+            &ask(echo.clone(), r#", "headers": {"X-Seen": "from a script"}"#),
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let json: serde_json::Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(json["status"], 200);
+    assert_eq!(json["body"], "from a script|cookie=false|csrf=false|hello");
+    assert_eq!(json["headers"]["x-answer"], "yes");
+    assert!(json["headers"].get("set-cookie").is_none(), "{json}");
+
+    // A redirect is the answer; it is not followed.
+    let away = bob_js
+        .json(
+            &site,
+            Method::POST,
+            &http,
+            &format!(r#"{{"url": "http://127.0.0.1:{port}/ok/away"}}"#),
+        )
+        .await;
+    let json: serde_json::Value = serde_json::from_str(&away.body).unwrap();
+    assert_eq!(json["status"], 302, "{json}");
+    assert_eq!(json["body"], "");
+
+    // More than the limit is refused.
+    let big = bob_js
+        .json(
+            &site,
+            Method::POST,
+            &http,
+            &format!(r#"{{"url": "http://127.0.0.1:{port}/ok/big"}}"#),
+        )
+        .await;
+    assert_eq!(big.status, StatusCode::PAYLOAD_TOO_LARGE, "{}", big.body);
+    assert!(big.body.contains("script.http_too_large"), "{}", big.body);
+
+    // Outside what is allowed, refused before anything is sent.
+    for url in [
+        format!("http://127.0.0.1:{port}/secret"),
+        format!("http://127.0.0.1:{port}/okay"),
+        format!("http://localhost:{port}/ok/echo"),
+        format!("http://x@127.0.0.1:{port}/ok/echo"),
+        "https://example.org/".to_string(),
+    ] {
+        let refused = bob_js
+            .json(&site, Method::POST, &http, &ask(url.clone(), ""))
+            .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::FORBIDDEN,
+            "{url}: {}",
+            refused.body
+        );
+        assert!(
+            refused.body.contains("script.http_not_allowed"),
+            "{}",
+            refused.body
+        );
+    }
+    // A header of the connection, an unknown method, no address: not a request.
+    for body in [
+        ask(echo.clone(), r#", "headers": {"Host": "elsewhere"}"#),
+        ask(echo.clone(), r#", "headers": {"Cookie": "a=b"}"#),
+        format!(r#"{{"method": "TRACE", "url": "{echo}"}}"#),
+        r#"{"method": "GET"}"#.to_string(),
+        "not json".to_string(),
+    ] {
+        let refused = bob_js.json(&site, Method::POST, &http, &body).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::BAD_REQUEST,
+            "{body}: {}",
+            refused.body
+        );
+    }
+
+    // Without the CSRF token, without a session, outside the workspace: no.
+    let forged = bob
+        .json(&site, Method::POST, &http, &ask(echo.clone(), ""))
+        .await;
+    assert_eq!(forged.status, StatusCode::FORBIDDEN, "{}", forged.body);
+    assert!(!forged.body.contains("cookie="), "{}", forged.body);
+    let mut nobody = Browser::default();
+    let anonymous = nobody
+        .json(&site, Method::POST, &http, &ask(echo.clone(), ""))
+        .await;
+    assert!(
+        matches!(
+            anonymous.status,
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+        ),
+        "{}",
+        anonymous.status
+    );
+    let mut carol = Browser::of(&site, "carol").await;
+    let mut carol_js = carol.htmx(&site, None).await;
+    let stranger = carol_js
+        .json(&site, Method::POST, &http, &ask(echo.clone(), ""))
+        .await;
+    assert_eq!(stranger.status, StatusCode::NOT_FOUND, "{}", stranger.body);
+    let elsewhere = bob_js
+        .json(
+            &site,
+            Method::POST,
+            "/_nx/w/4/a/nowhere/http",
+            &ask(echo, ""),
+        )
+        .await;
+    assert_eq!(
+        elsewhere.status,
+        StatusCode::NOT_FOUND,
+        "{}",
+        elsewhere.body
+    );
+}
+
+#[tokio::test]
+async fn nx_http_calls_nothing_when_nothing_is_allowed() {
+    let site = site().await;
+    let _olga = lab(&site).await;
+    let mut alice = Browser::of(&site, "alice").await;
+    let mut alice_js = alice.htmx(&site, None).await;
+    let refused = alice_js
+        .json(
+            &site,
+            Method::POST,
+            &format!("{NX}/http"),
+            r#"{"url": "https://example.org/"}"#,
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert!(
+        refused.body.contains("script.http_not_allowed"),
+        "{}",
+        refused.body
+    );
+}

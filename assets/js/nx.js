@@ -3,7 +3,8 @@
 // The browser API of app scripts (plan 5.5, FINAL-project §6.4): `nx`, a
 // thin client over the JSON endpoints under /_nx/w/{ws}/…, which are the
 // handlers of the REST API with this browser's session as the caller — the
-// same services, rules and permissions as the pages. Nothing is kept here:
+// same services, rules and permissions as the pages (and `nx.http`, which
+// this server makes to the addresses its operator allows). Nothing is kept here:
 // every call asks the server, every answer is the server's.
 //
 // It also runs the scripts of the app: a button with `data-nx-script` (the
@@ -216,9 +217,38 @@ function user() {
 
 const me = user() || { id: '', name: '', email: '', roles: [] };
 
+// `nx.http`: this server makes the request, to an address the operator
+// allows; the answer is the other server's, whatever its status.
+async function http(url, options = {}) {
+  if (!ws || !app) throw new Error('nx: this page is not inside an app');
+  const headers = { ...(options.headers || {}) };
+  let body = options.body;
+  if (body !== undefined && body !== null && typeof body !== 'string') {
+    body = JSON.stringify(body);
+    if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) {
+      headers['Content-Type'] = 'application/json';
+    }
+  }
+  const answer = await call('POST', `/_nx/w/${ws}/a/${app}/http`, {
+    method: options.method || 'GET',
+    url: String(url),
+    headers,
+    body: body ?? null,
+  });
+  const text = answer.body;
+  return Object.freeze({
+    status: answer.status,
+    ok: answer.status >= 200 && answer.status < 300,
+    headers: Object.freeze({ ...answer.headers }),
+    body: text,
+    json: () => JSON.parse(text),
+  });
+}
+
 const nx = {
   table: (name) => new Query(name),
   record: (table, id) => new Query(table).get(id),
+  http,
   ui: {
     alert: (text) => dialog(text, false).then(() => undefined),
     confirm: (text) => dialog(text, true),

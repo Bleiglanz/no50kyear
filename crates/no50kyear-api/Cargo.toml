@@ -21,6 +21,7 @@ no50kyear-catalog = { version = "0.2.0", path = "../no50kyear-catalog" }
 no50kyear-core = { version = "0.2.0", path = "../no50kyear-core" }
 no50kyear-query = { version = "0.2.0", path = "../no50kyear-query" }
 no50kyear-records = { version = "0.2.0", path = "../no50kyear-records" }
+no50kyear-script = { version = "0.2.0", path = "../no50kyear-script" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }

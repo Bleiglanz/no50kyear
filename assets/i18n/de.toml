@@ -1248,6 +1248,10 @@ failed = "Das Skript ist fehlgeschlagen:"
 missing = "Das Skript dieser Schaltfläche ist nicht da oder nicht veröffentlicht."
 
 [error.script]
+http_not_allowed = "Dieser Server darf {url} nicht aufrufen. Welche Adressen Skripte erreichen, legt der Betreiber fest."
+http_not_valid = "Diese Anfrage kann der Server nicht stellen: eine http(s)-Adresse, GET, POST, PUT, PATCH, DELETE oder HEAD und keine Kopfzeilen der Verbindung."
+http_failed = "Der andere Server hat nicht geantwortet."
+http_too_large = "Die Anfrage oder ihre Antwort ist größer als 2 MB."
 not_found = "Diese App hat kein Skript „{script}“."
 not_published = "Dieses Skript hat keine veröffentlichte Version."
 too_long = "Ein Skript darf höchstens {most} KB lang sein."

@@ -15,8 +15,9 @@ allow = [
     "Unicode-3.0",
 ]
 
-# The list of root certificates (data, not code), in the tree only with the
-# cargo feature `s3` of no50kyear-files, through reqwest (ADR 10 §2).
+# The list of root certificates (data, not code), through reqwest — for
+# `nx.http` (no50kyear-script) and the feature `s3` of no50kyear-files —
+# on Android only (ADR 10 §2).
 [[licenses.exceptions]]
 crate = "webpki-root-certs"
 allow = ["CDLA-Permissive-2.0"]

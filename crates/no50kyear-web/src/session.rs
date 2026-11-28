@@ -36,6 +36,8 @@ pub struct AppState {
     pub live: Arc<crate::live::Hub>,
     /// The tile source of maps; None: locations are typed, with no map.
     pub map: Option<Arc<no50kyear_core::config::Map>>,
+    /// What `nx.http` of page scripts may reach (`scripts.http_allow`).
+    pub outbound: Arc<no50kyear_script::http::Outbound>,
 }
 
 /// Name of the form field and of the header that carry the CSRF token.

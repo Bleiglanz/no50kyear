@@ -338,11 +338,10 @@ pub fn router(state: AppState) -> Router {
     // The records for page scripts (`/_nx/w/{ws}/…/t/…`): the handlers of the
     // API with the browser session as the caller, so inside the session and
     // CSRF middleware.
-    let browser = no50kyear_api::browser_router(no50kyear_api::ApiState::new(
-        state.db.clone(),
-        state.auth.clone(),
-        state.catalog.clone(),
-    ))
+    let browser = no50kyear_api::browser_router(
+        no50kyear_api::ApiState::new(state.db.clone(), state.auth.clone(), state.catalog.clone())
+            .with_outbound(state.outbound.clone()),
+    )
     .layer(axum::middleware::from_fn(session::browser_caller))
     .layer(axum::middleware::from_fn(session::csrf))
     .layer(axum::middleware::from_fn_with_state(

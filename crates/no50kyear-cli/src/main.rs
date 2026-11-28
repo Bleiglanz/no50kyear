@@ -392,6 +392,9 @@ async fn serve(config: &Config) -> Result<(), Failure> {
                 .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
         );
     }
+    // What `nx.http` of page scripts may call (`scripts.http_allow`).
+    let outbound = no50kyear_script::http::Outbound::new(&config.scripts.http_allow)
+        .map_err(|problem| Failure(EXIT_CONFIG, problem))?;
     let app = no50kyear_web::router(no50kyear_web::AppState {
         db: db.clone(),
         catalog: cache.clone(),
@@ -403,6 +406,7 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         files,
         live: live.clone(),
         map: config.map.clone().map(std::sync::Arc::new),
+        outbound: std::sync::Arc::new(outbound),
     });
     // The peer address is the key of the login limit per client.
     let service = app.into_make_service_with_connect_info::<std::net::SocketAddr>();

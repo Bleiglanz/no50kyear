@@ -2723,6 +2723,7 @@ dependencies = [
  "no50kyear-ddl",
  "no50kyear-query",
  "no50kyear-records",
+ "no50kyear-script",
  "serde",
  "serde_json",
  "sqlx",
@@ -2783,6 +2784,7 @@ dependencies = [
  "no50kyear-ddl",
  "no50kyear-files",
  "no50kyear-jobs",
+ "no50kyear-script",
  "no50kyear-web",
  "sqlx",
  "tokio",
@@ -2930,8 +2932,11 @@ dependencies = [
  "no50kyear-catalog",
  "no50kyear-core",
  "no50kyear-ddl",
+ "reqwest",
+ "rustls",
  "sqlx",
  "tokio",
+ "tracing",
  "uuid",
 ]
 

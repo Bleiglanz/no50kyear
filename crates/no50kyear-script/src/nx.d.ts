@@ -67,9 +67,35 @@ declare namespace nx {
     readonly fields: { field: string; code: string; message: string }[];
   }
 
+  interface HttpOptions {
+    /** GET if not said. */
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
+    headers?: { [name: string]: string };
+    /** Text as it is; anything else is sent as JSON. */
+    body?: unknown;
+  }
+
+  /** What the other server answered, whatever its status. */
+  interface HttpAnswer {
+    readonly status: number;
+    /** The status is 2xx. */
+    readonly ok: boolean;
+    /** By lower-case name; no cookies. */
+    readonly headers: { readonly [name: string]: string };
+    readonly body: string;
+    /** The body read as JSON. */
+    json(): any;
+  }
+
   interface Api {
     table<K extends Name>(name: K): Query<K>;
     record<K extends Name>(table: K, id: number): Promise<Record<K>>;
+    /**
+     * A request this server makes for the script, only to the addresses the
+     * operator allows; redirects are not followed, up to 2 MB each way,
+     * 15 seconds.
+     */
+    http(url: string, options?: HttpOptions): Promise<HttpAnswer>;
     ui: {
       alert(text: string): Promise<void>;
       confirm(text: string): Promise<boolean>;

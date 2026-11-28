@@ -14,6 +14,7 @@
 //! Answers are JSON. An error is `{"error": {"message", "code", …}}` with
 //! the status ADR 9 gives its kind.
 
+mod http;
 mod openapi;
 mod records;
 
@@ -47,6 +48,8 @@ pub struct ApiState {
     pub db: Db,
     pub auth: Arc<Auth>,
     pub catalog: Arc<CatalogCache>,
+    /// What `nx.http` of page scripts may reach; nothing unless set.
+    pub outbound: Arc<no50kyear_script::http::Outbound>,
     limiter: Arc<DefaultKeyedRateLimiter<uuid::Uuid>>,
 }
 
@@ -59,8 +62,15 @@ impl ApiState {
             db,
             auth,
             catalog,
+            outbound: Arc::new(no50kyear_script::http::Outbound::none()),
             limiter: Arc::new(RateLimiter::keyed(quota)),
         }
+    }
+
+    /// The addresses `nx.http` may call (`scripts.http_allow`).
+    pub fn with_outbound(mut self, outbound: Arc<no50kyear_script::http::Outbound>) -> ApiState {
+        self.outbound = outbound;
+        self
     }
 }
 
@@ -116,6 +126,12 @@ pub fn browser_router(state: ApiState) -> Router {
             get(records::one)
                 .patch(records::change)
                 .delete(records::delete),
+        )
+        .route(
+            "/_nx/w/{ws}/a/{app}/http",
+            post(http::call).layer(axum::extract::DefaultBodyLimit::max(
+                no50kyear_script::http::MAX_BYTES + 64 * 1024,
+            )),
         )
         .with_state(state)
 }

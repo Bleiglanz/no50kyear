@@ -1248,6 +1248,10 @@ failed = "The script failed:"
 missing = "This button's script is not there or not published."
 
 [error.script]
+http_not_allowed = "This server may not call {url}. The operator decides which addresses scripts may reach."
+http_not_valid = "This is not a request the server can make: an http(s) address, GET, POST, PUT, PATCH, DELETE or HEAD, and no headers of the connection."
+http_failed = "The other server did not answer."
+http_too_large = "The request or its answer is larger than 2 MB."
 not_found = "This app has no script “{script}”."
 not_published = "This script has no published version."
 too_long = "A script can be at most {most} KB long."

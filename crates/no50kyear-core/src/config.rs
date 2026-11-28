@@ -47,6 +47,16 @@ pub struct Config {
     /// None: no tile source; a location is typed, there is no map (plan 3.5:
     /// an installation without internet works as it is).
     pub map: Option<Map>,
+    pub scripts: Scripts,
+}
+
+/// What the scripts of apps may reach outside (plan 5.5, `nx.http`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Scripts {
+    /// The addresses `nx.http` may call, each the beginning of one: scheme,
+    /// host, port if not the usual one, and a path below which every address
+    /// is allowed (`https://api.example.org/v2/`). Empty: none at all.
+    pub http_allow: Vec<String>,
 }
 
 /// Where the pictures of a map come from (plan 3.5): a tile server the
@@ -271,6 +281,14 @@ struct RawFile {
     backup: RawBackup,
     #[serde(default)]
     map: RawMap,
+    #[serde(default)]
+    scripts: RawScripts,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawScripts {
+    http_allow: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -749,6 +767,26 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             None
         }
     };
+    // In the environment: addresses separated by commas.
+    let allow_text = match l.src.var("NO50KYEAR_SCRIPTS_HTTP_ALLOW") {
+        Some(text) => text
+            .split(',')
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect(),
+        None => raw.scripts.http_allow.unwrap_or_default(),
+    };
+    let mut http_allow = Vec::new();
+    for text in allow_text {
+        if allowed_address(&text) {
+            http_allow.push(text);
+        } else {
+            l.problems.push(format!(
+                "scripts.http_allow (NO50KYEAR_SCRIPTS_HTTP_ALLOW): \"{text}\" is not an http(s) address with a host, \
+                 without a user, a query or a fragment"
+            ));
+        }
+    }
     let backup_keep = l.number(
         "NO50KYEAR_BACKUP_KEEP",
         raw.backup.keep,
@@ -1061,11 +1099,32 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 max_bytes: u64::from(files_max_mb) * 1024 * 1024,
             },
             map,
+            scripts: Scripts { http_allow },
         }),
         _ => Err(ConfigError {
             problems: l.problems,
         }),
     }
+}
+
+/// An entry of `scripts.http_allow`: `http(s)://host[:port][/path]`, nothing
+/// that could make it mean another host (a user part, a backslash) and no
+/// query or fragment.
+fn allowed_address(text: &str) -> bool {
+    let Some(rest) = text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    !host.is_empty()
+        && !host.starts_with(':')
+        && !text.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(c, '@' | '?' | '#' | '\\' | '"' | '<' | '>')
+        })
 }
 
 #[cfg(test)]
@@ -1735,5 +1794,45 @@ mod tests {
             found[0].starts_with("map.tiles (NO50KYEAR_MAP_TILES)"),
             "{found:?}"
         );
+    }
+
+    #[test]
+    fn scripts_may_call_only_addresses_given_in_full() {
+        assert!(
+            load(None, &Fake::default())
+                .unwrap()
+                .scripts
+                .http_allow
+                .is_empty()
+        );
+        let file =
+            "[scripts]\nhttp_allow = [\"https://api.example.org/v2\", \"http://10.0.0.5:8080\"]\n";
+        let c = load(Some(file), &Fake::default()).unwrap();
+        assert_eq!(
+            c.scripts.http_allow,
+            vec!["https://api.example.org/v2", "http://10.0.0.5:8080"]
+        );
+        let c = load(
+            None,
+            &env(&[(
+                "NO50KYEAR_SCRIPTS_HTTP_ALLOW",
+                " https://a.example.org , https://b.example.org/x",
+            )]),
+        )
+        .unwrap();
+        assert_eq!(c.scripts.http_allow.len(), 2);
+        for wrong in [
+            "api.example.org",
+            "ftp://api.example.org",
+            "https://",
+            "https://user@api.example.org",
+            "https://api.example.org/?key=1",
+            "https://api.example.org/#x",
+            "https://api.example.org\\@evil.test",
+        ] {
+            let found = problems(None, &env(&[("NO50KYEAR_SCRIPTS_HTTP_ALLOW", wrong)]));
+            assert_eq!(found.len(), 1, "{wrong}: {found:?}");
+            assert!(found[0].starts_with("scripts.http_allow"), "{found:?}");
+        }
     }
 }

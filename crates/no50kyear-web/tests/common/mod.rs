@@ -57,6 +57,7 @@ pub async fn site_storing(settings: Settings, secure: SecureCookies, file_max: u
         files: files.clone(),
         live: live.clone(),
         map: None,
+        outbound: Arc::new(no50kyear_script::http::Outbound::none()),
     };
     Site {
         app: router(state),
@@ -98,6 +99,7 @@ pub async fn site_mailing(port: u16) -> Site {
         files: site.files.clone(),
         live: site.live.clone(),
         map: None,
+        outbound: Arc::new(no50kyear_script::http::Outbound::none()),
     };
     Site {
         app: router(state),
@@ -127,6 +129,38 @@ pub async fn site_with_map(map: no50kyear_core::config::Map) -> Site {
         files: site.files.clone(),
         live: site.live.clone(),
         map: Some(Arc::new(map)),
+        outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+    };
+    Site {
+        app: router(state),
+        t: site.t,
+        files: site.files,
+        live: site.live,
+    }
+}
+
+/// The sample site, whose page scripts may call these addresses.
+#[allow(dead_code)]
+pub async fn site_with_outbound(allow: &[String]) -> Site {
+    let site = site().await;
+    let state = AppState {
+        db: site.t.db.clone(),
+        auth: Arc::new(Auth::new(
+            site.t.db.clone(),
+            Settings {
+                account_burst: 1000,
+                client_burst: 1000,
+                ..Settings::default()
+            },
+        )),
+        catalog: no50kyear_catalog::CatalogCache::new(),
+        default_locale: Locale::En,
+        secure_cookies: SecureCookies::Auto,
+        trusted_proxies: Arc::new(Vec::new()),
+        files: site.files.clone(),
+        live: site.live.clone(),
+        map: None,
+        outbound: Arc::new(no50kyear_script::http::Outbound::new(allow).unwrap()),
     };
     Site {
         app: router(state),

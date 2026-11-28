@@ -19,6 +19,7 @@
 //! completion and the checking of the editor.
 
 mod declarations;
+pub mod http;
 
 pub use declarations::{TableTypes, declarations};
 
