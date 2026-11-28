@@ -452,8 +452,15 @@ through the pages.
 - **What scripts cannot do:** they run in the browser only, so they do
   not run for changes made through the grid, an import or the REST API,
   and anything they check can be gone around by whoever uses the app —
-  rules of the table are what protect data. Scripts cannot send requests
-  to other servers yet.
+  rules of the table are what protect data.
+- **Other servers:** `nx.http(url, { method, headers, body })` asks the
+  server to make a request, and answers `status`, `ok`, `headers`, `body`
+  and `json()` — but only to addresses the operator allows, and with no
+  address allowed (the default) it refuses every one. Redirects are not
+  followed, cookies are neither sent nor kept, and both the request and
+  the answer may have up to 2 MB, in 15 seconds. Whatever a script sends,
+  everyone who uses the app can see and send too: a key for another
+  server written into a script is not a secret.
 
 ## Who may do what
 

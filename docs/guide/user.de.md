@@ -513,8 +513,16 @@ die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
 - **Was Skripte nicht können:** Sie laufen nur im Browser, also nicht bei
   Änderungen über das Raster, einen Import oder die REST-API, und alles,
   was sie prüfen, kann umgehen, wer die App benutzt — Daten schützen die
-  Regeln der Tabelle. Anfragen an andere Server können Skripte noch nicht
-  senden.
+  Regeln der Tabelle.
+- **Andere Server:** `nx.http(adresse, { method, headers, body })` lässt
+  den Server eine Anfrage stellen und antwortet mit `status`, `ok`,
+  `headers`, `body` und `json()` — aber nur an Adressen, die der Betreiber
+  erlaubt; ist keine erlaubt (die Voreinstellung), lehnt er jede ab.
+  Weiterleitungen werden nicht verfolgt, Cookies weder gesendet noch
+  behalten, und Anfrage wie Antwort dürfen bis zu 2 MB haben, in 15
+  Sekunden. Was ein Skript sendet, kann jeder sehen und selbst senden, der
+  die App benutzt: Ein Schlüssel für einen anderen Server im Skript ist
+  kein Geheimnis.
 
 ## Wer was darf
 

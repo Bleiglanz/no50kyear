@@ -238,6 +238,29 @@ The map script (Leaflet) is part of the binary; only the tiles come from
 outside. In a reporting tool, a location column is one value with three
 parts: `(place).address`, `(place).lat`, `(place).lon`.
 
+## Requests of scripts to other servers
+
+`nx.http` in a script of an app (since 0.4) asks this server to make a
+request to another one. By default no address is allowed and nothing
+goes out.
+
+- `NO50KYEAR_SCRIPTS_HTTP_ALLOW` (`[scripts] http_allow`, a list in the
+  file, commas in the environment) — the beginnings of the addresses
+  scripts may call: scheme, host, a port if it is not the usual one, and
+  a path, for example `https://api.example.org/v2`. An address is allowed
+  if it has the same scheme, host and port and its path is that path or
+  goes on below it at a `/` (`/v2/items`, not `/v20`). Names are compared
+  as written: `localhost` is not `127.0.0.1`.
+
+The request is made from the server, so an allowed address can be inside
+your network: allow only what every user of every app may reach. The
+server follows no redirects, sends and keeps no cookies, sends no header
+of the visitor's request, takes at most 2 MB each way and gives up after
+15 seconds. A request is made for a member of the workspace who can see
+the app, and is counted against the same per-user limit as the other
+requests of scripts; the log has the host, the status and the size of
+each.
+
 ## Database access for reporting tools
 
 An administrator of a workspace can make a read-only login to the

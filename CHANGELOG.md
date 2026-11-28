@@ -40,7 +40,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   newest published version, and older ones can be taken back. Buttons go
   into form layouts and at the start of the rows of a view. Scripts use
   `nx` to read and change records with the rights of whoever presses the
-  button, show dialogs and messages, open records, export and print. The
+  button, show dialogs and messages, open records, export and print, and
+  — through the server, only to the addresses the operator allows
+  (`NO50KYEAR_SCRIPTS_HTTP_ALLOW`) — call other servers (`nx.http`). The
   REST API lists records by equal values too (`where`). Database
   migration 18.
 - **Content Security Policy:** every page allows only the scripts it
