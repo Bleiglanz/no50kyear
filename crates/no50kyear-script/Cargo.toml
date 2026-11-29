@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-no50kyear-core = { version = "0.2.0", path = "../no50kyear-core" }
+no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
 # `nx.http` (PROGRESS Q125 g, allowed by the owner on 2026-11-28). TLS is
 # rustls with ring, as for the database: reqwest's own providers bring
 # aws-lc-rs (ADR 10).

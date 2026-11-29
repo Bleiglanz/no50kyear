@@ -435,6 +435,42 @@ async fn build(site: &Site) -> Browser {
     )
     .await;
 
+    // A button script (exit criterion of 0.4): on the rows of the view
+    // "Stock", it books one piece out — a stock movement — and lowers the
+    // stock of the item, through `nx` as the person who presses it.
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/scripts"),
+        "name=Take+one+out&kind=button",
+    )
+    .await;
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/scripts/take_one_out/publish"),
+        &format!(
+            "name=Take+one+out&internal_name=take_one_out&rev=1&source={}",
+            encode(TAKE_ONE_OUT)
+        ),
+    )
+    .await;
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/t/items/views"),
+        "from=all&name=Stock",
+    )
+    .await;
+    put(
+        site,
+        &mut olga,
+        &format!("{APP}/t/items/v/stock"),
+        "name=Stock&internal_name=stock&rev=1&c.number.on=1&c.name.on=1&c.stock.on=1&c.minimum_stock.on=1\
+         &no_filter=1&a.0.script=take_one_out&a.0.label=Take+one+out",
+    )
+    .await;
+
     // Two print layouts: an order with its lines, and what a place holds.
     for (table, name, internal, layout) in [
         (
@@ -472,6 +508,28 @@ async fn build(site: &Site) -> Browser {
     }
     olga
 }
+
+/// The button script of the view "Stock": one piece out of stock.
+const TAKE_ONE_OUT: &str = r#"/**
+ * Takes one piece of the item out of stock: a stock movement of -1, and the
+ * item's stock one lower.
+ * @param {nx.ButtonContext} ctx
+ */
+export default async function (ctx) {
+  const item = await nx.record('items', ctx.record);
+  const stock = Number(item.fields.stock ?? 0);
+  if (!(await nx.ui.confirm(`Take one "${item.fields.name}" out of stock (${stock} now)?`))) return;
+  await nx.table('stock_movements').create({
+    item: item.id,
+    moved_at: new Date().toISOString(),
+    quantity: '-1',
+    note: `Taken out by ${nx.user.name}`,
+  });
+  await item.update({ stock: String(stock - 1) });
+  nx.ui.toast(`${item.fields.name}: ${stock - 1} in stock.`);
+  nx.ui.refresh();
+}
+"#;
 
 /// The purchase order: its number above every page, the supplier and the
 /// dates, the lines as a table that goes on over pages, the page number.
@@ -668,6 +726,26 @@ async fn the_sample_is_installed_from_the_binary_and_belongs_to_whoever_installs
         .await;
     assert_eq!(grouped.status, StatusCode::OK);
     assert!(grouped.body.contains("nx-group"), "{}", grouped.body);
+    // The button script on the rows of "Stock", published, and its module.
+    let stock = plain.get(&site, "/w/4/a/inventory/t/items/v/stock").await;
+    assert_eq!(stock.status, StatusCode::OK, "{}", stock.body);
+    assert!(
+        stock.body.contains(">Take one out</button>")
+            && stock
+                .body
+                .contains("data-nx-script=\"/_nx/w/4/a/inventory/scripts/take_one_out.js?v=1\""),
+        "{}",
+        stock.body
+    );
+    let module = plain
+        .get(&site, "/_nx/w/4/a/inventory/scripts/take_one_out.js?v=1")
+        .await;
+    assert!(
+        module.body.contains("nx.table('stock_movements').create(")
+            && module.body.contains("item.update({ stock:"),
+        "{}",
+        module.body
+    );
     // The orders as a board by their state and as a calendar of deliveries.
     let board = plain
         .get(&site, "/w/4/a/inventory/t/purchase_orders/v/by_state")

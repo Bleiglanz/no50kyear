@@ -2710,7 +2710,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-api"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2735,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-auth"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -2758,7 +2758,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-catalog"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "no50kyear-catalog",
  "no50kyear-core",
@@ -2771,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-cli"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2794,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-core"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "ammonia",
  "chrono",
@@ -2807,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-ddl"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2830,7 +2830,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-files"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "bytes",
  "chrono",
@@ -2858,7 +2858,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-jobs"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2875,7 +2875,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-pdf"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "comemo",
@@ -2889,7 +2889,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-query"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "no50kyear-catalog",
@@ -2904,7 +2904,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-records"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "calamine",
@@ -2925,7 +2925,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-script"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "no50kyear-auth",
@@ -2942,7 +2942,7 @@ dependencies = [
 
 [[package]]
 name = "no50kyear-web"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",

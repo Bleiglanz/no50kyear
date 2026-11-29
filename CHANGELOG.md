@@ -4,9 +4,14 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## 0.4 — not released yet
+## 0.4.0 — 2026-11-29
 
-(The number 0.3 is kept for the importer, which comes last.)
+(The number 0.3 is kept for the importer, which comes last. The AI module
+the plan has in 0.4 is postponed and not in this release.)
+
+- **The sample app** has a view "Stock" whose rows carry the button
+  script "Take one out": it books a stock movement and lowers the item's
+  stock, through `nx`, as whoever presses it.
 
 - **Pages:** an app can have pages of components on a grid of twelve
   columns — texts, saved views (as rows, board, calendar, gallery, chart

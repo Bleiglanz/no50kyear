@@ -1,4 +1,4 @@
-# Operator guide (0.2)
+# Operator guide (0.4)
 
 For whoever installs and runs No50kyear. What people do inside it is in
 the user guide (`user.en.md`, `user.de.md`). What is built and what is
@@ -162,6 +162,23 @@ Two things are new for operators. Pages follow changes through a stream
 above). And PDFs are made inside the program with the fonts it carries,
 which makes it about 40 MB larger; nothing is installed for it.
 
+### From 0.2 to 0.4
+
+The steps are the same. Migrations 15 to 21 add tables — second factors
+and recovery codes, scripts and their versions, pages and components,
+notifications, bookmarks, public links — and, in the schema of every
+workspace, the table of comments with a policy per table; none of them
+rewrites a table of records. `deploy/test-upgrade.sh` migrates a database
+made by the binary of 0.1.0 to this one and checks the records, views,
+rules and history before and after.
+
+New for operators, all optional: who runs the instance under the login
+(`server.imprint`), metrics on an address of their own
+(`server.metrics_listen`), the addresses scripts may call
+(`scripts.http_allow`, nothing by default), and public links under `/p/…`,
+whose secret is the address — see "Public links" below for what a reverse
+proxy should not log.
+
 ## Backup
 
 There are two kinds, and you want both.
@@ -318,7 +335,7 @@ and their recovery codes, and ends their sessions; they can set it up
 again on their account page. Make sure first that it is really them who
 asks.
 
-## Not in 0.2
+## Not in 0.4
 
 An interactive installer, packages (`.deb`), a Windows service, single
 sign-on, signed releases, files in an S3 bucket in the released binaries

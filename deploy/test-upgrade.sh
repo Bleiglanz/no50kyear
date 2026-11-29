@@ -5,14 +5,18 @@
 # makes a database and installs the sample workspace in it through its
 # pages; the binary of this tree migrates that database and serves it.
 # Afterwards the records, views, form layouts and translations are what
-# they were, and what 0.2 brings (boards, calendars, print layouts, live
-# updates) works on the old workspace.
+# they were, and what 0.2 and 0.4 bring (boards, calendars, print layouts, live
+# updates, comments, pages, public links) works on the old workspace.
 #
 #   deploy/test-upgrade.sh     needs cargo, curl, psql and the development
 #                              PostgreSQL 18 of docs/PROGRESS.md Q1 (DATABASE_URL)
 #
 # The old binary is the program of release 0.1.0, kept in
-# ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY. The database
+# ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY. That
+# binary is a debug build: it reads its assets at run time from the tree it
+# was built in, target/upgrade/src (assets/ and an empty
+# crates/no50kyear-web/), which `cargo clean` removes — put the assets of
+# the tag v0.1.0 back there, or every page of the old server panics. The database
 # `no50kyear_upgrade` is made anew and dropped at the end. The three roles
 # are those of the test server, with its passwords (CLAUDE.md).
 set -uo pipefail
@@ -35,6 +39,7 @@ q() { psql "$DB_URL" -AtX -c "$1"; }
 STATE=$(mktemp -d)
 SERVER=
 cleanup() {
+  [ "$FAIL" -gt 0 ] && [ -f "$STATE/server.log" ] && { echo "## the end of the server's log"; grep -m8 -iE "panick|error|warn" "$STATE/server.log" | cut -c1-400; }
   [ -n "$SERVER" ] && kill "$SERVER" 2>/dev/null && wait "$SERVER" 2>/dev/null
   psql "$ADMIN_URL" -q -c 'DROP DATABASE IF EXISTS no50kyear_upgrade WITH (FORCE)' >/dev/null 2>&1
   rm -rf "$STATE"
@@ -125,7 +130,7 @@ check "0.1.0 wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/b
 
 echo; echo "## this binary migrates it"
 check "migrate" "$NEW" migrate
-check "the database is at migration 14" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 14
+check "the database is at migration 21" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 21
 check "doctor finds nothing wrong" "$NEW" doctor
 snapshot > "$STATE/after"
 if diff -u "$STATE/before" "$STATE/after"; then ok "records, views, forms, translations, history and rules are unchanged"; else bad "something changed in the upgrade"; fi
@@ -156,6 +161,14 @@ check "a rich text field is added" fine "$(send POST "$APP/t/items/fields" 'name
 check "a location field is added" fine "$(send POST "$APP/t/storage_locations/fields" 'name=Where&type=location')"
 "$NEW" worker --once >/dev/null 2>&1 || true
 check "the items are shown with the new field" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/v/all' | grep -q 'Description'"
+echo; echo "## with what 0.4 brings"
+check "a comment on a record of 0.1" fine "$(send POST "$APP/t/items/r/2/comments" 'body=Counted+after+the+upgrade')"
+check "the comment is shown" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/r/2/comments' | grep -q 'Counted after the upgrade'"
+check "a page is made" fine "$(send POST "$APP/pages" 'name=Overview')"
+check "the page is shown" sh -c "curl -sS -b '$JAR' '$URL$APP/pages/overview' | grep -q 'Overview'"
+LINK=$(curl -sS -b "$JAR" -H "X-CSRF-Token: $TOKEN" -H "HX-Request: true" --data "label=Shop" "$URL$APP/t/items/v/all/links" | grep -o '/p/[A-Za-z0-9_-]*' | head -1)
+check "a public link to a view of 0.1" test -n "$LINK"
+check "the link shows the items without a login" sh -c "curl -sS '$URL$LINK' | grep -q 'Hex nut M8 zinc'"
 check "a backup of the old workspace is written" "$NEW" backup "$WS" --out "$STATE/after.zip"
 stop
 check "no error in the log of the server" sh -c "! grep -q '\"level\":\"ERROR\"' '$STATE/server.log'"
