@@ -77,7 +77,7 @@ The work stops only for the reasons in question 22.
   API, then the JS runtime last (it is optional and the largest risk).
 - (b) The plan's order: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q2 — The server JS runtime (6.3) in the released binaries.** The plan
 makes it a cargo feature; "instances built without the feature show rules
@@ -89,7 +89,7 @@ only".
   `--features js`.
 - (c) Built in and on by default.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q3 — If S4 shows that QuickJS cannot hold its limits inside a
 transaction** (for example a timeout that leaves the connection in an
@@ -100,7 +100,7 @@ unknown state):
   hook cannot "run script". Recorded as a plan amendment; the work goes on.
 - (b) Stop and ask.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -112,7 +112,7 @@ unknown state):
   already. No PostgreSQL triggers for rules.
 - (b) As PostgreSQL triggers made by the engine.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q5 — As whom a rule acts.** The plan: "runs with the triggering user's
 identity by default; run as automation role as an explicit setting".
@@ -126,7 +126,7 @@ identity by default; run as automation role as an explicit setting".
 - (b) Always as the triggering person; scheduled automations and inbound
   webhooks as the administrator who made them.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q6 — Rules that trigger rules, and limits.**
 - (a) **Recommended:** a change made by a rule triggers rules again, up to
@@ -135,14 +135,14 @@ identity by default; run as automation role as an explicit setting".
   the operator configuration.
 - (b) Changes made by rules never trigger rules.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q7 — Turning rules off for an import.**
 - (a) **Recommended:** a box "without rules" on the import page, for
   administrators only, written into the audit log with the import's job.
 - (b) Imports always run the rules.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q8 — Versions of a rule.**
 - (a) **Recommended:** every save is a version kept with who and when
@@ -150,14 +150,14 @@ identity by default; run as automation role as an explicit setting".
   being deleted; the execution log names the version that ran.
 - (b) No versions, only the current rule.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q9 — How long the execution log is kept.**
 - (a) **Recommended:** 30 days, cleaned by the nightly maintenance job;
   failures 90 days.
 - (b) Another period: ___
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -170,7 +170,7 @@ identity by default; run as automation role as an explicit setting".
   workspace per hour, in the operator configuration.
 - (b) A full sender address per workspace, if the operator allows it.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q11 — Placeholders in mail templates.**
 - (a) **Recommended:** the `{field}` placeholders the print layouts have
@@ -180,7 +180,7 @@ identity by default; run as automation role as an explicit setting".
   loops in templates — no template language.
 - (b) Something else: ___
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q12 — To whom a rule can send mail.**
 - (a) **Recommended:** to an address in a field of the record (e-mail
@@ -189,7 +189,7 @@ identity by default; run as automation role as an explicit setting".
   and are retried; nothing is sent before the write commits.
 - (b) Only to members of the workspace.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q13 — Testing mail without a mail server.**
 - (a) **Recommended:** a small SMTP sink written in the test harness (no
@@ -197,7 +197,7 @@ identity by default; run as automation role as an explicit setting".
   same sink.
 - (b) A mail-catcher container (podman) for the tests.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -210,7 +210,7 @@ identity by default; run as automation role as an explicit setting".
   leaves the server.
 - (b) A separate list for webhooks.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q15 — What an outbound webhook sends.**
 - (a) **Recommended:** a JSON body with the event, the table, the record id
@@ -220,7 +220,7 @@ identity by default; run as automation role as an explicit setting".
   backoff for 24 hours; a delivery log with redelivery.
 - (b) Ids only; the receiver reads the record through the REST API.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q16 — What an inbound webhook can do.**
 - (a) **Recommended:** an endpoint `/hooks/<workspace>/<app>/<name>` with a
@@ -230,7 +230,7 @@ identity by default; run as automation role as an explicit setting".
   with the JS runtime on, to a script. Rate-limited per endpoint.
 - (b) Only scripts handle inbound webhooks (needs the JS runtime).
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -243,7 +243,7 @@ identity by default; run as automation role as an explicit setting".
   message, and the run logged.
 - (b) Other numbers: ___
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q18 — `nx.http` in server scripts.** A request to another server must
 not hold a database connection while it waits.
@@ -252,7 +252,7 @@ not hold a database connection while it waits.
   between transactions, to the allow-listed addresses only.
 - (b) Never from server scripts.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -265,7 +265,7 @@ not hold a database connection while it waits.
   the new scope "structure" and the administrator role.
 - (b) Two calls: plan, then apply with the plan's id.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -279,7 +279,7 @@ rule will update the stock for every movement.
   through the API counts as well; the bundle is made anew.
 - (b) Keep both and let the rule skip movements made by the button.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q21 — The low-stock mail and the nightly proposals of the sample.**
 - (a) **Recommended:** the low-stock rule mails the administrators of the
@@ -287,7 +287,7 @@ rule will update the stock for every movement.
   only where the JS runtime is on, and the sample says so.
 - (b) Something else: ___
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 ---
 
@@ -305,14 +305,14 @@ rule will update the stock for every movement.
   goes on.
 - (b) Also stop after each package for a look.
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q23 — Disk.** `target/` grows to about 65 GB in a session of this size.
 - (a) **Recommended:** run `cargo clean` without asking whenever `target/`
   is above 60 GB between two increments, and report it at the end.
 - (b) Ask each time (this stops the work).
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
 
 **Q24 (must) — Deployment.** Nothing of 0.4 is deployed; the VM runs
 0.2.0.
@@ -322,17 +322,17 @@ rule will update the stock for every movement.
 - (c) Deploy each release (0.4.0 now, 0.5.0 at the end of step 6) without
   asking again.
 
-**Answer:**
+**Answer:** (a) — 0.4.0 deployed on 2026-11-29 with the imprint; later releases are asked again.
 
 **Q25 (must) — Release tags.** The tags of 0.1 and 0.2 were never
 published; `v0.4.0` exists locally only.
 - (a) Push `v0.4.0` now and each release tag after this one.
 - (b) Keep tags local; the changelog describes the releases.
 
-**Answer:**
+**Answer:** (a) — `v0.4.0` pushed on 2026-11-29; later release tags are pushed too.
 
 **Q26 — The AI module (5.9).** Postponed by plan amendment 6.
 - (a) **Recommended:** stays postponed; step 6 does not touch it.
 - (b) Place it after step 6 / after step 7 / elsewhere: ___
 
-**Answer:**
+**Answer:** As recommended (left blank by the owner; taken on 2026-11-29).
