@@ -1,0 +1,29 @@
+# S4 — QuickJS Limits { cpu: 1s, wall: 5s, memory: 33554432, stack: 524288 }
+
+new runtime: 65.751µs
+new full context: 121.972µs each (100)
+runtime memory after 100 contexts: 95224 bytes
+
+1 take one out: Done("{\"before\":10,\"after\":9}") (JS time 613.659µs); after commit (stock, movements) = (9, 1)
+1 throws after writing: Thrown("Error: refused by the script"); after rollback = (10, 0)
+1 database error caught by the script: Done("\"caught: database: error returned from database: insert or update on table \\\"movement\\\" violates foreign key constraint \\\"movement_item_fkey\\\" at line 2826\""); the transaction afterwards: error returned from database: current transaction is aborted, commands ignored until end of transaction block at line 1493
+2 endless loop: CpuLimit after 1.000106219s (JS 1.000105415s); transaction usable: true; after rollback (10, 0); runtime memory 29530 B; next script on this runtime: Done("10")
+2 loop after a write: CpuLimit after 1.000314892s (JS 1.000069665s); transaction usable: true; after rollback (10, 0); runtime memory 98583 B; next script on this runtime: Done("10")
+2 memory: Thrown("InternalError: out of memory") after 29.902732ms (JS 29.901767ms); transaction usable: true; after rollback (10, 0); runtime memory 98583 B; next script on this runtime: Done("10")
+2 stack: Thrown("RangeError: Maximum call stack size exceeded") after 447.658µs (JS 447.113µs); transaction usable: true; after rollback (10, 0); runtime memory 98583 B; next script on this runtime: Done("10")
+2 string bomb: Thrown("InternalError: string too long") after 202.9µs (JS 202.427µs); transaction usable: true; after rollback (10, 0); runtime memory 98583 B; next script on this runtime: Done("10")
+2 regex backtracking: CpuLimit after 1.00018632s (JS 1.00018523s); transaction usable: true; after rollback (10, 0); runtime memory 98583 B; next script on this runtime: Done("10")
+3 wall limit while awaiting pg_sleep(4), statement_timeout false: WallLimit after 1.002284933s (JS 380.717µs); next statement on the transaction: Ok(Ok("ok")) after 3.003332807s; rollback: Ok(()) after 619.839µs; sleeps still running: 0; after: (10, 0)
+3 wall limit while awaiting pg_sleep(4), statement_timeout true: WallLimit after 1.001956424s (JS 732.921µs); next statement on the transaction: Ok(Err("error returned from database: canceling statement due to statement timeout at line 3448")) after 28.638µs; rollback: Ok(()) after 373.093µs; sleeps still running: 0; after: (10, 0)
+3 the pool afterwards: Ok(1), 2 connections
+4 forgotten await, host serves until idle: false: Done("\"returned\""); commit Ok(()); after commit (10, 0)
+4 forgotten await, host serves until idle: true: Done("\"returned\""); commit Ok(()); after commit (42, 0)
+
+sandbox: Done("\"require:undefined process:undefined std:undefined os:undefined fetch:undefined setTimeout:undefined XMLHttpRequest:undefined WebAssembly:undefined eval:function Function:function Date:function Intl:undefined console:undefined\"")
+sandbox: dynamic import: Done("\"refused: ReferenceError: could not load module 'os'\"")
+
+5 1000 awaited reads: Done("10032") in 66.851422ms (JS time 6.148464ms); the same reads from Rust: 46.32456ms
+5 invocation (begin, context, script, rollback): 322.301µs each (1000)
+5   of which begin + rollback alone: 120.383µs each
+5 8 runtimes in parallel, 200 invocations each with a read: 312.289917ms, 5123 invocations/s
+5 memory of an idle runtime with one context: 97952 bytes

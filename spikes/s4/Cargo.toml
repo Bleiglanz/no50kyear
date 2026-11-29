@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Spike S4 — QuickJS host inside a database transaction. Throwaway code, its own workspace.
+[package]
+name = "s4"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+rquickjs = { version = "0.15.0", features = ["futures", "parallel"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "json"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+serde_json = "1.0.154"
+
+[profile.release]
+strip = true
