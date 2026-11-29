@@ -21,6 +21,15 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   the top bar) and by mail if there is a mail server; “☆ Bookmark” keeps
   any page of a workspace as it is filtered, listed on the workspace's
   start page (migration 20).
+- **Public links to a view:** an administrator makes a read-only link to
+  a saved view — the address is shown once; an end day if wanted; revoked
+  at once. Anyone with the address sees the view's records with the fields
+  in the record itself, page by page, and nothing else of the workspace:
+  the link is a principal of its own whose rows a policy made from the
+  view's filter decides. Files only if the link allows them; a limit of
+  requests per link; `nx.share.view()` for scripts. Not in backups.
+  Database migration 21. The secret of a link and of an invitation is
+  left out of the log of requests.
 - **Who runs the instance** can be said under the login:
   `server.imprint` / `NO50KYEAR_IMPRINT`, shown as written.
 

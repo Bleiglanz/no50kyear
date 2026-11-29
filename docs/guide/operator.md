@@ -267,6 +267,24 @@ the app, and is counted against the same per-user limit as the other
 requests of scripts; the log has the host, the status and the size of
 each.
 
+## Public links
+
+Administrators of a workspace can make read-only links to a view (since
+0.4): an address under `/p/…` that anyone who has it can open without an
+account. There is nothing to set up. What to know:
+
+- The secret is the address itself. The log of requests writes `/p/…`
+  without it (and `/invite/…` without the secret of an invitation); a
+  reverse proxy in front of the server may log the full address — leave
+  it out there too if its log is read by more people than the data.
+- Each link answers 60 requests in a row, then one more per second;
+  wrong addresses count against the same limit per client as wrong API
+  keys. The answers are not cached and send no referrer.
+- A link reads as a principal of its own (`meta.usr` of kind
+  `public_link`, a session of that kind), whose rows a policy of its own on
+  the view's table decides; in the database it reads nothing else. Links
+  are not in backups.
+
 ## Database access for reporting tools
 
 An administrator of a workspace can make a read-only login to the

@@ -51,8 +51,10 @@ use no50kyear_jobs::NewJob;
 use serde_json::{Value, json};
 use sqlx::Row;
 
+mod links;
 mod rules;
 
+pub use links::{ShareInput, share, unshare};
 pub use rules::RuleInput;
 
 /// The job that runs the follow-ups of a workspace.
@@ -2673,6 +2675,11 @@ async fn update_field(
         return Err(rules::used_in_rule(&named_in));
     }
     if (renamed || input.ty != old.ty)
+        && let Some(link) = links::names(work, old.id).await?
+    {
+        return Err(links::used_in_link(&link));
+    }
+    if (renamed || input.ty != old.ty)
         && let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await?
     {
         return Err(overlap_scope_kept(&appointment));
@@ -3479,6 +3486,9 @@ async fn trash_link(work: &mut Work, table: &TableRow, link: &LinkRow) -> Result
     if let Some(named_in) = rules::names(work, link.a_field).await? {
         return Err(rules::used_in_rule(&named_in));
     }
+    if let Some(named) = links::names(work, link.a_field).await? {
+        return Err(links::used_in_link(&named));
+    }
     // A rollup is made from the list of links of either side.
     for side in [link.a_field, link.b_field] {
         if let Some(rollup) = rollup_naming(work, side).await? {
@@ -4100,9 +4110,12 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
     if work.changing(old.id).await? {
         return Err(type_change_running());
     }
-    // A rule that names the field would be left without it.
+    // A rule or a public link that names the field would be left without it.
     if let Some(named_in) = rules::names(work, old.id).await? {
         return Err(rules::used_in_rule(&named_in));
+    }
+    if let Some(link) = links::names(work, old.id).await? {
+        return Err(links::used_in_link(&link));
     }
     if let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await? {
         return Err(overlap_scope_kept(&appointment));

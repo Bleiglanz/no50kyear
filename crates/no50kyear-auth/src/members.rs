@@ -117,8 +117,8 @@ fn one(field: &'static str, code: FieldError) -> Error {
 }
 
 /// What the caller is to a workspace.
-struct Standing {
-    organization: i64,
+pub(crate) struct Standing {
+    pub(crate) organization: i64,
     /// Administrator of the workspace, of its organization or of the instance.
     manages: bool,
 }
@@ -155,7 +155,7 @@ async fn standing(
     })
 }
 
-async fn managed(
+pub(crate) async fn managed(
     conn: &mut PgConnection,
     who: &Principal,
     workspace: i64,
@@ -193,7 +193,7 @@ async fn manages_organization(
     }
 }
 
-async fn audit(
+pub(crate) async fn audit(
     conn: &mut PgConnection,
     actor: Uuid,
     organization: i64,

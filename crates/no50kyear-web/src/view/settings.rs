@@ -515,6 +515,10 @@ pub(super) fn panel(
                 button type="submit" { (i18n::t(l, "form.create")) }
             }
 
+            @if inside.admin() {
+                p { a #nx-public-links href={ (address) "/links" } { (i18n::t(l, "link.manage")) } }
+            }
+
             @if !grid.view.is_default {
                 form.nx-form hx-delete=(address) hx-confirm=(i18n::t(l, "view.delete_confirm_view")) {
                     button.nx-danger type="submit" { (i18n::t(l, "view.delete")) }

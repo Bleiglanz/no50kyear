@@ -646,6 +646,16 @@ pub(crate) fn schema_statements(schema: &str) -> Vec<String> {
         format!("ALTER TABLE {schema}.comment ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY"),
         format!("CREATE INDEX comment_record ON {schema}.comment (tbl, rec_id, id)"),
         format!("GRANT SELECT, INSERT, DELETE ON {schema}.comment TO no50kyear_app"),
+        // A public link reads the rows of its view and nothing of their
+        // history or comments (plan 5.7; migration 21 writes the same).
+        format!(
+            "CREATE POLICY nx_no_link ON {schema}.history AS RESTRICTIVE FOR SELECT TO no50kyear_app \
+             USING ((SELECT meta.ctx_link()) IS NULL)"
+        ),
+        format!(
+            "CREATE POLICY nx_no_link ON {schema}.comment AS RESTRICTIVE FOR ALL TO no50kyear_app \
+             USING ((SELECT meta.ctx_link()) IS NULL) WITH CHECK ((SELECT meta.ctx_link()) IS NULL)"
+        ),
     ]
 }
 

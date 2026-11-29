@@ -109,6 +109,20 @@ declare namespace nx {
       /** The address of a file (a value of a file field). */
       url(id: number): string;
     };
+    share: {
+      /**
+       * A read-only public link to a saved view, for administrators of the
+       * workspace: anyone with its address sees the view's records and
+       * fields as they are now, without a login. `expires`: the last day it
+       * works, as `YYYY-MM-DD`; `files`: file fields shown, with their files.
+       * The address is given this once.
+       */
+      view(
+        table: Name,
+        view: string,
+        options?: { label?: string; expires?: string; files?: boolean },
+      ): Promise<{ readonly url: string }>;
+    };
     export: {
       csv(table: Name, view?: string): void;
       xlsx(table: Name, view?: string): void;

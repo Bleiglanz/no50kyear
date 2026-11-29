@@ -437,3 +437,11 @@ body.nx-stretching, body.nx-stretching * { cursor: ew-resize !important; user-se
 .nx-notification:not([data-read]) strong::before { content: "● "; color: var(--nx-accent); }
 .nx-notification blockquote { margin: 0.25rem 0 0.5rem 1rem; }
 .nx-bookmarks { padding-left: 1.2rem; }
+
+/* A public link (plan 5.7): the records of a view, read-only, without the shell. */
+.nx-public { max-width: 72rem; margin: 2rem auto; padding: 0 1rem; }
+.nx-public-table { overflow-x: auto; }
+.nx-public table { border-collapse: collapse; width: 100%; }
+.nx-public th, .nx-public td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--nx-line); vertical-align: top; }
+.nx-public th { font-weight: 600; }
+.nx-public-pages { margin-top: 1rem; display: flex; gap: 1rem; }

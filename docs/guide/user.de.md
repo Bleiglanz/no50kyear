@@ -610,6 +610,36 @@ Administratoren dürfen immer alles. Was die Regeln verwehren, ist
 überall verwehrt: auf den Seiten, in Exporten, bei Dateilinks und in der
 API.
 
+## Eine Ansicht per Link teilen (seit 0.4)
+
+Administratoren eines Arbeitsbereichs können Menschen außerhalb die
+Datensätze einer Ansicht zeigen, ohne Konto: **„Öffentliche Links dieser
+Ansicht“** am Ende der Einstellungen der Ansicht.
+
+- **Was ein Link zeigt:** die Datensätze der Ansicht in ihrer Reihenfolge,
+  mit ihren Spalten – so, wie die Ansicht ist, wenn der Link angelegt wird.
+  Spalten, Reihenfolge und Filter werden übernommen; eine spätere Änderung
+  der Ansicht ändert den Link nicht. Ein Link ist eine einfache Tabelle,
+  Seite für Seite; man kann darin nichts ändern, suchen oder filtern.
+- **Welche Felder:** die der Ansicht, deren Wert im Datensatz selbst steht
+  und die keine Rollenliste jemandem vorenthält. Verknüpfungen zu anderen
+  Datensätzen, Benutzer, Auswahlen aus einer anderen Tabelle, Rollups und
+  Felder mit einer Rollenliste zum Lesen bleiben weg; Dateifelder nur, wenn
+  „Dateifelder mit ihren Dateien zeigen“ angekreuzt ist – dann lassen sich
+  ihre Dateien auch über den Link herunterladen. Eine Ansicht, deren Filter
+  in andere Tabellen schaut, lässt sich nicht teilen.
+- **Die Adresse** wird einmal gezeigt, wenn der Link angelegt wird, wie ein
+  API-Schlüssel. Wer sie hat, sieht die Datensätze; geben Sie sie in diesem
+  Bewusstsein weiter. Ein Link kann an einem gewählten Tag enden, und
+  **„Widerrufen“** beendet ihn sofort.
+- Solange es einen Link gibt, lassen sich die Felder, die sein Filter
+  nennt, nicht umbenennen, im Typ ändern oder in den Papierkorb legen (die
+  Meldung nennt den Link).
+- Auch Skripte können Links anlegen: `nx.share.view(tabelle, ansicht, {
+  label, expires, files })` – nur für Administratoren – gibt `{ url }`.
+- Öffentliche Links sind nicht in Sicherungen: ein wiederhergestellter
+  Arbeitsbereich hat keine.
+
 ## Für andere Programme
 
 - **API-Schlüssel** (Einstellungen des Arbeitsbereichs): ein Schlüssel

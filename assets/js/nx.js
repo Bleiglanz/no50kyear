@@ -261,6 +261,19 @@ const nx = {
   files: {
     url: (id) => `/w/${ws}/files/${Number(id)}/file`,
   },
+  share: {
+    // A read-only public link to a saved view (plan 5.7): administrators
+    // only, the same as the form under the view's settings. The answer's
+    // address is shown this once.
+    view: async (table, view, options = {}) => {
+      const answer = await call('POST', `${base(table)}/v/${encodeURIComponent(view)}/links`, {
+        label: String(options.label ?? ''),
+        expires: String(options.expires ?? ''),
+        files: Boolean(options.files),
+      });
+      return Object.freeze({ url: new URL(answer.url, location.origin).href });
+    },
+  },
   export: Object.fromEntries(
     ['csv', 'xlsx', 'json'].map((format) => [
       format,

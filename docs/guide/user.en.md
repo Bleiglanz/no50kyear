@@ -537,6 +537,32 @@ give them to members per workspace.
 Administrators may always do everything. What the rules deny is denied
 everywhere: in pages, in exports, in file links and in the API.
 
+## Sharing a view by link (since 0.4)
+
+Administrators of a workspace can let people outside it see the records of
+a view, without an account: **“Public links of this view”** at the end of
+the view's settings.
+
+- **What a link shows:** the records of the view, in its order, with its
+  columns — as the view is when the link is made. The columns, the order
+  and the filter are copied; changing the view later does not change the
+  link. A link is a plain table, page by page; it cannot change anything,
+  search or filter.
+- **Which fields:** those of the view whose value is in the record itself
+  and that no role list keeps from anyone. Links to other records, users,
+  choices from another table, rollups and fields with a reading role list
+  are left out; file fields only if “Show file fields, with their files”
+  is ticked, and then their files can be downloaded through the link too.
+  A view whose filter looks into other tables cannot be shared.
+- **The address** is shown once, when the link is made, like an API key.
+  Whoever has it sees the records; pass it on with that in mind. A link can
+  end on a day you choose, and **“Revoke”** ends it at once.
+- While a link exists, the fields its filter names cannot be renamed,
+  retyped or put in the trash (the message names the link).
+- Scripts can make links too: `nx.share.view(table, view, { label,
+  expires, files })` — for administrators only — gives `{ url }`.
+- Public links are not in backups: a restored workspace has none.
+
 ## For other programs
 
 - **“API keys”** (workspace settings): a key with a role, for the REST

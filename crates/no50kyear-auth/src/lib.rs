@@ -8,6 +8,7 @@
 //! request by hashing the token the request transaction sets.
 
 pub mod account;
+pub mod links;
 pub mod mail;
 pub mod members;
 pub mod password;

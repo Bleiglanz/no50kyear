@@ -30,6 +30,18 @@ impl MakeRequestId for NewId {
     }
 }
 
+/// The path as the log keeps it: the secret of a public link or of an
+/// invitation, which is the path itself, is left out.
+pub(crate) fn logged_path(path: &str) -> std::borrow::Cow<'_, str> {
+    for secret in ["/p/", "/invite/"] {
+        if let Some(rest) = path.strip_prefix(secret) {
+            let after = rest.find('/').map_or("", |at| &rest[at..]);
+            return format!("{secret}…{after}").into();
+        }
+    }
+    path.into()
+}
+
 /// An id sent by a proxy is kept only if it is short and plain; otherwise it is replaced.
 fn usable(value: &str) -> bool {
     (8..=64).contains(&value.len())
@@ -50,7 +62,7 @@ pub(crate) fn layer(router: Router) -> Router {
                 "request",
                 request_id = %id,
                 method = %request.method(),
-                path = %request.uri().path(),
+                path = %logged_path(request.uri().path()),
                 ws = Empty,
                 actor = Empty,
             )
@@ -86,4 +98,20 @@ async fn drop_unusable_id(
         request.headers_mut().remove(REQUEST_ID);
     }
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::logged_path;
+
+    #[test]
+    fn secrets_in_the_path_are_not_logged() {
+        assert_eq!(logged_path("/p/abcDEF123"), "/p/…");
+        assert_eq!(
+            logged_path("/p/abcDEF123/files/7/a.pdf"),
+            "/p/…/files/7/a.pdf"
+        );
+        assert_eq!(logged_path("/invite/xyz"), "/invite/…");
+        assert_eq!(logged_path("/w/1/a/inventory"), "/w/1/a/inventory");
+    }
 }

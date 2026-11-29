@@ -34,6 +34,7 @@ impl<'a> Records<'a> {
             table,
             tokens: self.tokens.clone(),
             search: None,
+            link_table: self.link_table,
         }
     }
 

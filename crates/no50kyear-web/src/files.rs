@@ -11,7 +11,7 @@
 
 use crate::error::respond;
 use crate::page;
-use crate::session::{AppState, SessionTx};
+use crate::session::{AppState, SessionTx, Visitor};
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{
@@ -98,6 +98,12 @@ pub struct Wanted {
     thumb: String,
 }
 
+impl Wanted {
+    pub(crate) fn small(&self) -> bool {
+        !self.thumb.is_empty()
+    }
+}
+
 /// Gives a file to someone who may have it. The name in the address is
 /// for people and browsers; the number decides. With `?thumb=1` the
 /// answer is the small picture of the file, for the same people.
@@ -132,7 +138,26 @@ pub async fn download(
         Ok(document) => document,
         Err(e) => return respond(&e, &visitor),
     };
-    let small = !wanted.thumb.is_empty();
+    deliver(
+        &state,
+        &visitor,
+        document,
+        !wanted.thumb.is_empty(),
+        &headers,
+    )
+    .await
+}
+
+/// The answer that gives a file someone may have: sandboxed, not sniffed,
+/// shown in place only if it is a picture or a PDF, asked for again every
+/// time. `small`: its small picture instead.
+pub(crate) async fn deliver(
+    state: &AppState,
+    visitor: &Visitor,
+    document: no50kyear_files::Document,
+    small: bool,
+    headers: &HeaderMap,
+) -> Response {
     let tag = format!(
         "\"{}{}\"",
         document
@@ -167,12 +192,12 @@ pub async fn download(
                 set(CONTENT_DISPOSITION, "inline");
                 (StatusCode::OK, answer, picture).into_response()
             }
-            Err(e) => respond(&e, &visitor),
+            Err(e) => respond(&e, visitor),
         };
     }
     let content = match state.files.read(&document).await {
         Ok(content) => content,
-        Err(e) => return respond(&e, &visitor),
+        Err(e) => return respond(&e, visitor),
     };
     set(CONTENT_TYPE, &document.content_type);
     set(CONTENT_LENGTH, &document.size_bytes.to_string());

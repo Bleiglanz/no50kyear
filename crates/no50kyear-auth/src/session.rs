@@ -56,6 +56,23 @@ pub struct Principal {
 impl Principal {
     /// The principal of an API key: no address, never an administrator of
     /// the instance.
+    pub(crate) fn of_link(
+        user_id: Uuid,
+        locale: String,
+        time_zone: String,
+        token: &str,
+    ) -> Principal {
+        Principal {
+            user_id,
+            email: String::new(),
+            display_name: String::new(),
+            locale,
+            time_zone,
+            instance_admin: false,
+            token: token.to_string(),
+        }
+    }
+
     pub(crate) fn of_key(
         user_id: Uuid,
         display_name: String,
@@ -132,6 +149,8 @@ pub struct Auth {
     settings: Settings,
     by_account: DefaultKeyedRateLimiter<String>,
     by_client: DefaultKeyedRateLimiter<IpAddr>,
+    /// Requests of each public link (plan 5.7), by its principal.
+    pub(crate) by_link: DefaultKeyedRateLimiter<Uuid>,
     /// Verified when no user has the address, so that the answer takes as long.
     dummy_hash: String,
     /// None: no mail server; invitations are links to pass on.
@@ -158,6 +177,10 @@ impl Auth {
         Auth {
             by_account: RateLimiter::keyed(quota(settings.account_burst, settings.account_refill)),
             by_client: RateLimiter::keyed(quota(settings.client_burst, settings.client_refill)),
+            by_link: RateLimiter::keyed(quota(
+                crate::links::REQUESTS_BURST,
+                crate::links::REQUESTS_REFILL,
+            )),
             dummy_hash: password::hash(&token::new_token()),
             db,
             settings,

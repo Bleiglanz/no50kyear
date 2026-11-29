@@ -14,6 +14,7 @@ pub mod icon;
 pub mod page;
 pub mod print;
 pub mod rich;
+pub mod share;
 pub mod value;
 
 pub use error::{Error, ErrorKind, FieldError};

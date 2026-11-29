@@ -25,6 +25,7 @@ pub mod links;
 pub mod notifications;
 pub mod pages;
 pub mod prints;
+pub mod shares;
 pub mod views;
 
 use base64::Engine;
@@ -108,6 +109,9 @@ pub struct Records<'a> {
     /// What the caller searches for: every list of records is of those
     /// that have these words.
     search: Option<String>,
+    /// For a public link (plan 5.7): the id of its table, the one table
+    /// it reads; nothing else may it do. None for everyone else.
+    link_table: Option<i64>,
 }
 
 fn internal(e: sqlx::Error) -> Error {
@@ -214,6 +218,7 @@ impl<'a> Records<'a> {
             table,
             tokens,
             search: None,
+            link_table: None,
         };
         if !records.may(Action::Read) {
             return Err(forbidden());
@@ -237,6 +242,9 @@ impl<'a> Records<'a> {
     /// (ADR 2 §2: administrators always; without a rule nobody else).
     /// Conditions on rows are the business of the policies.
     pub fn may(&self, action: Action) -> bool {
+        if let Some(table) = self.link_table {
+            return action == Action::Read && table == self.table.id;
+        }
         self.is_admin()
             || self
                 .catalog

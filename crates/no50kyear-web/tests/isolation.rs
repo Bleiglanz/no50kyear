@@ -869,6 +869,42 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/links",
+        "GET",
+        "/w/4/a/lab/t/items/v/all/links",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/links",
+        "POST",
+        "/w/4/a/lab/t/items/v/all/links",
+        "label=Shared",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/links/{link}",
+        "DELETE",
+        "/w/4/a/lab/t/items/v/all/links/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/_nx/w/{ws}/a/{app}/t/{table}/v/{view}/links",
+        "POST",
+        "/_nx/w/4/a/lab/t/items/v/all/links",
+        "{}",
+        For::Workspace,
+    ),
+    ("/p/{token}", "GET", "/p/no-such-token", "", For::Everyone),
+    (
+        "/p/{token}/files/{doc}/{name}",
+        "GET",
+        "/p/no-such-token/files/1/a.txt",
+        "",
+        For::Everyone,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
         "GET",
         "/w/4/a/lab/t/items/v/all/footer",
@@ -1333,7 +1369,7 @@ async fn nobody_reaches_a_route_that_is_not_for_them() {
     let mut nobody_htmx = Browser::default().with("hx-request", "true");
     for route in ROUTES.iter().filter(|r| r.4 != For::Everyone) {
         // What page scripts load answers JSON: 401, no way to the login.
-        if route.0.starts_with("/_nx/") {
+        if route.0.starts_with("/_nx/") && route.1 == "GET" {
             for browser in [&mut nobody, &mut nobody_htmx] {
                 let answer = browser.get(&site, route.2).await;
                 assert_eq!(

@@ -25,6 +25,7 @@ mod pages;
 mod scripts;
 mod search;
 pub mod session;
+mod shares;
 mod table;
 mod trace;
 pub mod view;
@@ -295,6 +296,20 @@ pub fn router(state: AppState) -> Router {
                 .delete(view::delete_view),
         )
         .route("/w/{ws}/a/{app}/t/{table}/v/{view}/rows", get(view::more))
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/links",
+            get(shares::list).post(shares::create),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/links/{link}",
+            delete(shares::revoke),
+        )
+        .route(
+            "/_nx/w/{ws}/a/{app}/t/{table}/v/{view}/links",
+            post(shares::create_json),
+        )
+        .route("/p/{token}", get(shares::show))
+        .route("/p/{token}/files/{doc}/{name}", get(shares::file))
         .route(
             "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
             get(view::one_row),

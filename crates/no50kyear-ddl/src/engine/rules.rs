@@ -417,6 +417,9 @@ pub(super) async fn refresh(work: &mut Work, tables: &[i64]) -> Result<(), Error
         for sql in policy_statements(&catalog, table)? {
             work.run(Class::Instant, sql).await?;
         }
+        for sql in super::links::statements(work, &catalog, table).await? {
+            work.run(Class::Instant, sql).await?;
+        }
     }
     Ok(())
 }
