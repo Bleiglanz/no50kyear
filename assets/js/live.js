@@ -14,9 +14,9 @@ let last = null;     // the id of the last event, to come back with
 const grid = () => document.getElementById('nx-grid');
 // A page of components (plan 5.4): its stream watches every table they read.
 const page = () => document.getElementById('nx-page');
-// A board, a calendar or a Gantt chart: shown again as a whole when records change.
+// A board, a calendar, a Gantt chart or a map: shown again as a whole when records change.
 const board = () => document.getElementById('nx-board') ?? document.getElementById('nx-calendar')
-  ?? document.getElementById('nx-gantt');
+  ?? document.getElementById('nx-gantt') ?? document.querySelector('.nx-mapview');
 
 // A board's counts and sums change with every card, a calendar's entries
 // with every date. Their own scripts do that (assets/js/board.js,

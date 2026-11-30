@@ -200,8 +200,23 @@ impl Records<'_> {
                 problems.push(FieldError::new("gantt_color", "view.gantt_color_not_valid"));
             }
         }
-        // A gallery, a chart and a pivot (plan 5.2), a Gantt chart (7.1);
-        // a view is one kind.
+        if let Some(map) = &def.map {
+            if known(&map.location).is_none_or(|f| f.ty != FieldType::Location) {
+                problems.push(FieldError::new(
+                    "map_location",
+                    "view.map_location_not_valid",
+                ));
+            }
+            if map
+                .color
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| f.ty != FieldType::Choice))
+            {
+                problems.push(FieldError::new("map_color", "view.map_color_not_valid"));
+            }
+        }
+        // A gallery, a chart and a pivot (plan 5.2), a Gantt chart (7.1), a
+        // map (7.2); a view is one kind.
         let kinds = [
             def.board.is_some(),
             def.calendar.is_some(),
@@ -209,6 +224,7 @@ impl Records<'_> {
             def.chart.is_some(),
             def.pivot.is_some(),
             def.gantt.is_some(),
+            def.map.is_some(),
         ];
         if kinds.iter().filter(|k| **k).count() > 1 {
             problems.push(FieldError::new("kind", "view.one_kind"));

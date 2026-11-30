@@ -415,6 +415,10 @@ pub fn router(state: AppState) -> Router {
             patch(view::gantt::link),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/geo",
+            get(view::map::geo),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
             get(view::footer),
         )

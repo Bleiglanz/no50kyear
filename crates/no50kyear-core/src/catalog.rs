@@ -138,7 +138,7 @@ text_enum!(RelationSide { A => "a", B => "b" });
 text_enum!(Action { Read => "read", Create => "create", Edit => "edit", Delete => "delete" });
 text_enum!(ViewKind {
     Table => "table", Kanban => "kanban", Calendar => "calendar", Gallery => "gallery", Chart => "chart",
-    Pivot => "pivot", Gantt => "gantt",
+    Pivot => "pivot", Gantt => "gantt", Map => "map",
 });
 text_enum!(Locale { De => "de", En => "en" });
 text_enum!(
@@ -682,6 +682,9 @@ pub struct ViewDef {
     /// Shown as a Gantt chart (plan 7.1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gantt: Option<Gantt>,
+    /// Shown as a map (plan 7.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<MapView>,
     /// Rows or cells coloured where a condition holds (plan 5.3), the
     /// first rule that holds first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -745,6 +748,19 @@ pub struct Gantt {
     pub group: Option<String>,
     /// Internal name of a single-choice field whose options' colours the
     /// bars have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// A view as a map (plan 7.2): a point for every record that has one in
+/// a location field, in groups where they lie close together; a point
+/// shows the columns of the view, the first as its title.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MapView {
+    /// Internal name of the location field.
+    pub location: String,
+    /// Internal name of a single-choice field whose options' colours the
+    /// points have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
 }
@@ -865,6 +881,8 @@ impl ViewDef {
             ViewKind::Pivot
         } else if self.gantt.is_some() {
             ViewKind::Gantt
+        } else if self.map.is_some() {
+            ViewKind::Map
         } else {
             ViewKind::Table
         }
@@ -889,6 +907,7 @@ impl Document for ViewDef {
         "formats",
         "actions",
         "gantt",
+        "map",
     ];
 }
 

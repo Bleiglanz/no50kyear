@@ -53,6 +53,7 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/board.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/calendar.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/gantt.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/mapview.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/rich.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/location.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/signature.js")) {}

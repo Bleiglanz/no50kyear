@@ -164,6 +164,25 @@ Datensatz nur auf einen anderen, und ein neuer Pfeil ersetzt den alten.
 Ein Klick auf einen Balken oder einen Namen öffnet den Datensatz. Ein
 Gantt-Diagramm kann wie jede Ansicht eine Komponente einer Seite sein.
 
+## Karten (ab 0.6)
+
+Eine Ansicht kann eine Karte sein. Eine Administratorin wählt in den
+Einstellungen der Ansicht („Karte“) das Ortsfeld, dessen Orte gezeigt
+werden, und wahlweise eine einfache Auswahl, deren Farben die Punkte
+bekommen. Jeder Datensatz der Ansicht mit einem Punkt in diesem Feld ist
+ein Punkt auf der Karte, so wie Sie ihn lesen dürfen; Datensätze, die
+beim aktuellen Maßstab nahe beieinander liegen, sind ein Kreis mit ihrer
+Zahl – ein Klick darauf zoomt hinein. Ein Klick auf einen Punkt zeigt die
+Spalten der Ansicht (die erste als Titel) und „Öffnen“ öffnet den
+Datensatz. Die Karte zeigt zuerst alle Punkte und holt dann bei jeder
+Bewegung, was zu sehen ist. Sie liest bis zu 5.000 Datensätze; ein
+Filter zeigt die anderen.
+
+Eine Karte braucht Kartenkacheln, die der Betrieb einrichtet (siehe die
+Betriebsanleitung, `[map]`). Ohne sie listet die Ansicht stattdessen die
+Adressen und Koordinaten der Datensätze in einer Tabelle auf. Eine Karte
+kann eine Komponente einer Seite sein.
+
 ## Galerien, Diagramme und Pivot-Tabellen
 
 Seit 0.4 kann eine Ansicht auch eines davon sein; ein Administrator legt

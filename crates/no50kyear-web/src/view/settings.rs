@@ -304,6 +304,38 @@ pub(super) fn panel(
                     p.nx-note { (i18n::t(l, "gantt.hint")) }
                 }
 
+                // A map (plan 7.2).
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "map.settings")) }
+                    @for code in ["map_location", "map_color"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.map.clone().unwrap_or_default();
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "map.location")) }
+                        select name="map_location" {
+                            @let chosen = value("map_location", &saved.location);
+                            option value="" { (i18n::t(l, "map.none")) }
+                            @for field in grid.records.readable().into_iter().filter(|f| f.ty == FieldType::Location) {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "map.color")) }
+                        select name="map_color" {
+                            @let chosen = value("map_color", saved.color.as_deref().unwrap_or(""));
+                            option value="" { "—" }
+                            @for field in grid.records.readable().into_iter().filter(|f| f.ty == FieldType::Choice) {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    p.nx-note { (i18n::t(l, "map.hint")) }
+                }
+
                 // Conditional formatting (plan 5.3): up to five rules of one test each.
                 fieldset.nx-view-part {
                     legend { (i18n::t(l, "highlight.settings")) }
@@ -682,6 +714,15 @@ fn definition(grid: &Grid, sent: &[(String, String)]) -> Result<ViewDef, Error> 
             depends: other("gantt_depends"),
             group: other("gantt_group"),
             color: other("gantt_color"),
+        });
+    }
+    // A location field for the map: the view is one.
+    if let Some(location) = typed(sent, "map_location").filter(|f| !f.is_empty()) {
+        def.map = Some(no50kyear_core::catalog::MapView {
+            location: location.to_string(),
+            color: typed(sent, "map_color")
+                .filter(|f| !f.is_empty())
+                .map(String::from),
         });
     }
     // A measure as the form sends it: `aggregate:field`, or nothing for the count.

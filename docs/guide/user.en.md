@@ -141,6 +141,22 @@ a link to one record, a record waits for one other only, and drawing a
 new arrow replaces the old one. A click on a bar or on a name opens the
 record. A Gantt chart can be a component of a page, like any view.
 
+## Maps (since 0.6)
+
+A view can be a map. An administrator chooses in the view's settings
+("Map") the location field whose places are shown, and optionally a
+single choice whose colours the points get. Every record of the view
+with a point in that field is a point on the map, as you may read it;
+records that lie close together at the current zoom are one circle with
+their number — click it to zoom in. Click a point to see the columns of
+the view (the first as its title) and "Open" to open the record. The
+map first shows all the points, then fetches what is in sight whenever
+it is moved. It reads up to 5,000 records; filter to see the others.
+
+A map needs map tiles, which the operator configures (see the operator
+guide, `[map]`). Without them the view lists the records' addresses and
+coordinates in a table instead. A map can be a component of a page.
+
 ## Galleries, charts and pivot tables
 
 Since 0.4 a view can also be one of these; an administrator sets it in

@@ -143,7 +143,10 @@ async fn a_view_is_a_gantt_chart_whose_bars_and_dependencies_change_as_the_visit
         ),
         ("gantt_start=start&gantt_group=start", "Rows are grouped by"),
         ("gantt_start=start&gantt_color=name", "Colours come from"),
-        ("gantt_start=start&calendar_start=start", "or a Gantt chart"),
+        (
+            "gantt_start=start&calendar_start=start",
+            "a Gantt chart or a map",
+        ),
     ] {
         let refused = olga
             .put(&site, GANTT, &format!("{SETTINGS}&rev=1&{wrong}"))

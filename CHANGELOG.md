@@ -12,6 +12,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   at their end, and a dependency is drawn from one bar to another through
   a link of the table to itself, shown as an arrow and taken away by a
   click. Also as a component of a page. Migration 31.
+- A view can be a **map** (plan 7.2): a point for every record with a
+  place, close ones grouped with their number, a popup with the view's
+  columns that opens the record; without map tiles, a table of the
+  places. Also as a component of a page. Migration 32.
 - `no50kyear restore --adopt`: a new workspace from a backup becomes the
   restoring person's, as when a sample is installed from the pages — no
   placeholders for the people the backup names.

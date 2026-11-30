@@ -1559,6 +1559,8 @@ async fn made(
         pivot::read(grid, tx, query).await.map(Some)
     } else if grid.def.gantt.is_some() {
         gantt::read(grid, tx, query).await.map(Some)
+    } else if grid.def.map.is_some() {
+        map::read(grid, tx, query).await.map(Some)
     } else {
         Ok(None)
     }
@@ -1755,6 +1757,7 @@ mod chart;
 pub mod export;
 mod gallery;
 pub mod gantt;
+pub mod map;
 mod pivot;
 pub mod print;
 mod settings;

@@ -170,6 +170,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "gantt_view",
         sql: include_str!("../../../migrations/0031_gantt_view.sql"),
     },
+    Migration {
+        version: 32,
+        name: "map_view",
+        sql: include_str!("../../../migrations/0032_map_view.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

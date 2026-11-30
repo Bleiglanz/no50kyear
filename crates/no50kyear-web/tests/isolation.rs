@@ -1207,6 +1207,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/geo",
+        "GET",
+        "/w/4/a/lab/t/items/v/map/geo?zoom=3",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
         "GET",
         "/w/4/a/lab/t/items/v/all/row/1",
@@ -1397,6 +1404,23 @@ async fn world(site: &Site) -> Browser {
         )
         .await;
     assert_eq!(gantt.status, StatusCode::NO_CONTENT, "{}", gantt.body);
+    // And one that is a map, of a place.
+    olga.post(
+        site,
+        "/w/4/a/lab/t/items/fields",
+        "name=Place&type=location",
+    )
+    .await;
+    olga.post(site, "/w/4/a/lab/t/items/views", "from=all&name=Map")
+        .await;
+    let map = olga
+        .put(
+            site,
+            "/w/4/a/lab/t/items/v/map",
+            "name=Map&internal_name=map&rev=1&c.name.on=1&no_filter=1&map_location=place",
+        )
+        .await;
+    assert_eq!(map.status, StatusCode::NO_CONTENT, "{}", map.body);
     // A file of the workspace: number 1.
     let stored = olga
         .clone()
@@ -1809,6 +1833,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/board")
             || route.0.ends_with("/calendar")
             || route.0.ends_with("/gantt")
+            || route.0.ends_with("/geo")
             || route.0.ends_with("/footer")
             || route.0.contains("/files/")
             || route.0.ends_with("/export")
@@ -1846,6 +1871,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/board")
             || route.0.ends_with("/calendar")
             || route.0.ends_with("/gantt")
+            || route.0.ends_with("/geo")
             || route.0.ends_with("/footer")
             || route.0.contains("/files/")
             || route.0.ends_with("/export")

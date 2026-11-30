@@ -270,3 +270,20 @@ fieldset.nx-signature > legend { padding: 0; }
 .nx-gbar[data-color="blue"] .nx-gbar-box, .nx-gbar[data-color="blue"] .nx-gbar-done { fill: var(--nx-c-blue); }
 .nx-gbar[data-color="purple"] .nx-gbar-box, .nx-gbar[data-color="purple"] .nx-gbar-done { fill: var(--nx-c-purple); }
 .nx-gbar[data-color="pink"] .nx-gbar-box, .nx-gbar[data-color="pink"] .nx-gbar-done { fill: var(--nx-c-pink); }
+
+/* The map of a view (plan 7.2). */
+.nx-mapview { height: 32rem; border: 1px solid var(--nx-line); }
+.nx-map-point { stroke: var(--nx-accent); fill: var(--nx-accent); fill-opacity: .6; }
+.nx-map-group { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--nx-accent); color: #fff; font-weight: 600; opacity: .85; }
+.nx-map-popup dl { margin: .25rem 0; display: grid; grid-template-columns: auto 1fr; gap: 0 .5rem; }
+.nx-map-popup dt { color: var(--nx-muted); }
+.nx-map-popup dd { margin: 0; }
+.nx-map-point.nx-map-red { stroke: var(--nx-c-red); fill: var(--nx-c-red); }
+.nx-map-point.nx-map-orange { stroke: var(--nx-c-orange); fill: var(--nx-c-orange); }
+.nx-map-point.nx-map-yellow { stroke: var(--nx-c-yellow); fill: var(--nx-c-yellow); }
+.nx-map-point.nx-map-green { stroke: var(--nx-c-green); fill: var(--nx-c-green); }
+.nx-map-point.nx-map-teal { stroke: var(--nx-c-teal); fill: var(--nx-c-teal); }
+.nx-map-point.nx-map-blue { stroke: var(--nx-c-blue); fill: var(--nx-c-blue); }
+.nx-map-point.nx-map-purple { stroke: var(--nx-c-purple); fill: var(--nx-c-purple); }
+.nx-map-point.nx-map-pink { stroke: var(--nx-c-pink); fill: var(--nx-c-pink); }
+.nx-map-point.nx-map-gray { stroke: var(--nx-c-gray); fill: var(--nx-c-gray); }
