@@ -264,6 +264,24 @@ The map script (Leaflet) is part of the binary; only the tiles come from
 outside. In a reporting tool, a location column is one value with three
 parts: `(place).address`, `(place).lat`, `(place).lon`.
 
+## Server scripts
+
+Scripts of apps can also run on the server (since 0.5): QuickJS, built
+into the binary, **off** until you switch it on (`[scripts] server =
+true` or `NO50KYEAR_SCRIPTS_SERVER=true`). A server script has no file,
+no process, no network of its own and no timers — only what the
+application gives it.
+
+- `scripts.pool` (2) — how many scripts run at once in one process. Each
+  may take up to `scripts.memory_mb`, so a pool of 2 with 32 MB may use
+  64 MB; on a machine with 1 GB keep the default.
+- The limits of one run: `scripts.cpu_ms` (1000, time spent running
+  JavaScript), `scripts.wall_ms` (5000, the whole run including what it
+  waits for), `scripts.memory_mb` (32), `scripts.stack_kb` (512). A script
+  over one is stopped and what it did is taken back.
+- `no50kyear doctor` runs a script of one line when they are on, and says
+  so (`server scripts: ok …`).
+
 ## Requests to other servers
 
 `nx.http` in a script of an app (since 0.4) and outbound webhooks of

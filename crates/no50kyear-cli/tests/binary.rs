@@ -156,9 +156,21 @@ fn doctor_shows_the_configuration_without_secrets_and_the_database_state() {
         "row-level security: ok",
         "structure follow-ups: ok",
         "disk space: ok",
+        "server scripts: off",
     ] {
         assert!(out.contains(line), "{line} is missing in:\n{out}");
     }
+    // Switched on, a script runs in the binary (QuickJS, plan 6.3).
+    let (code, on, err) = run(no50kyear_on(&t)
+        .arg("doctor")
+        .arg("--config")
+        .arg(&file)
+        .env("NO50KYEAR_SCRIPTS_SERVER", "true"));
+    assert_eq!(code, 0, "{on}{err}");
+    assert!(
+        on.contains("server scripts: ok (2 at once; 1000 ms of JavaScript"),
+        "{on}"
+    );
     for secret in t
         .env()
         .iter()

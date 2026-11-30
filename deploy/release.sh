@@ -19,6 +19,9 @@ name="no50kyear-$version-$target"
 # (as in deploy/test.sh).
 command -v x86_64-linux-musl-gcc >/dev/null || command -v musl-gcc >/dev/null \
   || export CC_x86_64_unknown_linux_musl="${CC_x86_64_unknown_linux_musl:-gcc}"
+# QuickJS (server scripts, plan 6.3) is C as well: a glibc compiler turns on
+# _FORTIFY_SOURCE, whose checked functions musl has not (spike S4).
+export CFLAGS_x86_64_unknown_linux_musl="${CFLAGS_x86_64_unknown_linux_musl:--U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0}"
 cargo build --release --locked --target "$target" -p no50kyear-cli
 binary="target/$target/release/no50kyear"
 # The archive is for machines without anything installed: static or nothing.

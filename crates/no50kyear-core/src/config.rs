@@ -70,13 +70,39 @@ impl Default for Automations {
     }
 }
 
-/// What the scripts of apps may reach outside (plan 5.5, `nx.http`).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// What the scripts of apps may reach outside (plan 5.5, `nx.http`), and
+/// whether and how scripts run on the server (plan 6.3, step6-goal.md Q2,
+/// Q17).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scripts {
     /// The addresses `nx.http` may call, each the beginning of one: scheme,
     /// host, port if not the usual one, and a path below which every address
     /// is allowed (`https://api.example.org/v2/`). Empty: none at all.
     pub http_allow: Vec<String>,
+    /// Whether scripts run on the server (off unless the operator says so).
+    pub server: bool,
+    /// How many server scripts run at once in a process.
+    pub pool: u32,
+    /// Limits of one invocation: JavaScript time and wall time in
+    /// milliseconds, memory in MB, stack in KB.
+    pub cpu_ms: u32,
+    pub wall_ms: u32,
+    pub memory_mb: u32,
+    pub stack_kb: u32,
+}
+
+impl Default for Scripts {
+    fn default() -> Self {
+        Scripts {
+            http_allow: Vec::new(),
+            server: false,
+            pool: 2,
+            cpu_ms: 1000,
+            wall_ms: 5000,
+            memory_mb: 32,
+            stack_kb: 512,
+        }
+    }
 }
 
 /// Where the pictures of a map come from (plan 3.5): a tile server the
@@ -338,6 +364,12 @@ struct RawAutomations {
 #[serde(deny_unknown_fields)]
 struct RawScripts {
     http_allow: Option<Vec<String>>,
+    server: Option<bool>,
+    pool: Option<i64>,
+    cpu_ms: Option<i64>,
+    wall_ms: Option<i64>,
+    memory_mb: Option<i64>,
+    stack_kb: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -859,6 +891,60 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             ));
         }
     }
+    // Server scripts (plan 6.3): off unless switched on.
+    let server = match l.src.var("NO50KYEAR_SCRIPTS_SERVER") {
+        Some(text) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" => true,
+            "false" | "0" | "no" | "off" | "" => false,
+            other => {
+                l.problems.push(format!(
+                    "scripts.server (NO50KYEAR_SCRIPTS_SERVER): \"{other}\" is not true or false"
+                ));
+                false
+            }
+        },
+        None => raw.scripts.server.unwrap_or(false),
+    };
+    let script_pool = l.number(
+        "NO50KYEAR_SCRIPTS_POOL",
+        raw.scripts.pool,
+        "scripts.pool",
+        2,
+        1,
+        64,
+    );
+    let cpu_ms = l.number(
+        "NO50KYEAR_SCRIPTS_CPU_MS",
+        raw.scripts.cpu_ms,
+        "scripts.cpu_ms",
+        1000,
+        10,
+        60_000,
+    );
+    let wall_ms = l.number(
+        "NO50KYEAR_SCRIPTS_WALL_MS",
+        raw.scripts.wall_ms,
+        "scripts.wall_ms",
+        5000,
+        100,
+        300_000,
+    );
+    let memory_mb = l.number(
+        "NO50KYEAR_SCRIPTS_MEMORY_MB",
+        raw.scripts.memory_mb,
+        "scripts.memory_mb",
+        32,
+        4,
+        1024,
+    );
+    let stack_kb = l.number(
+        "NO50KYEAR_SCRIPTS_STACK_KB",
+        raw.scripts.stack_kb,
+        "scripts.stack_kb",
+        512,
+        64,
+        8192,
+    );
     let automations = Automations {
         depth: l.number(
             "NO50KYEAR_AUTOMATIONS_DEPTH",
@@ -1199,7 +1285,15 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 max_bytes: u64::from(files_max_mb) * 1024 * 1024,
             },
             map,
-            scripts: Scripts { http_allow },
+            scripts: Scripts {
+                http_allow,
+                server,
+                pool: script_pool,
+                cpu_ms,
+                wall_ms,
+                memory_mb,
+                stack_kb,
+            },
             automations,
         }),
         _ => Err(ConfigError {
@@ -1916,6 +2010,35 @@ mod tests {
             found[0].starts_with("map.tiles (NO50KYEAR_MAP_TILES)"),
             "{found:?}"
         );
+    }
+
+    #[test]
+    fn server_scripts_are_off_unless_switched_on_and_their_limits_are_kept() {
+        let c = load(None, &Fake::default()).unwrap();
+        assert!(!c.scripts.server);
+        assert_eq!(
+            (
+                c.scripts.pool,
+                c.scripts.cpu_ms,
+                c.scripts.wall_ms,
+                c.scripts.memory_mb,
+                c.scripts.stack_kb
+            ),
+            (2, 1000, 5000, 32, 512)
+        );
+        let c = load(
+            Some("[scripts]\nserver = true\npool = 4\ncpu_ms = 500\n"),
+            &Fake::default(),
+        )
+        .unwrap();
+        assert!(c.scripts.server);
+        assert_eq!((c.scripts.pool, c.scripts.cpu_ms), (4, 500));
+        let c = load(None, &env(&[("NO50KYEAR_SCRIPTS_SERVER", "on")])).unwrap();
+        assert!(c.scripts.server);
+        let found = problems(None, &env(&[("NO50KYEAR_SCRIPTS_SERVER", "maybe")]));
+        assert!(found[0].starts_with("scripts.server"), "{found:?}");
+        let found = problems(None, &env(&[("NO50KYEAR_SCRIPTS_MEMORY_MB", "2")]));
+        assert_eq!(found.len(), 1, "{found:?}");
     }
 
     #[test]

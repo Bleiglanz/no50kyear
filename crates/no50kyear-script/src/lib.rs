@@ -22,6 +22,8 @@
 
 mod declarations;
 pub mod http;
+#[cfg(feature = "server-js")]
+pub mod server;
 
 pub use declarations::{TableTypes, declarations};
 

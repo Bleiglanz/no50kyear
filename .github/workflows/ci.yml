@@ -82,6 +82,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add ${{ matrix.target }}
       - run: cargo build --release --locked --target ${{ matrix.target }} -p no50kyear-cli
+        env:
+          # QuickJS is C; musl has no _FORTIFY_SOURCE functions (spike S4).
+          CFLAGS_x86_64_unknown_linux_musl: -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+          CFLAGS_aarch64_unknown_linux_musl: -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
       - name: Smoke test
         shell: bash
         run: |

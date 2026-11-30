@@ -42,6 +42,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **Automations on a schedule:** times as a cron expression in a time
   zone; each time, the automation runs on the records its condition
   finds, as the automation of the workspace (migration 26).
+- **Server scripts (runtime):** QuickJS is built in for scripts that run
+  on the server, off until the operator switches it on
+  (`scripts.server`), with limits per run (time, memory, stack) and how
+  many run at once; `doctor` checks it. What such scripts can do comes
+  with the next step.
 - **Structure API:** an administrator key with the scope “structure”
   makes and changes modules, tables and fields through the REST API, with
   the same checks as the pages; each change answers with its plan, and

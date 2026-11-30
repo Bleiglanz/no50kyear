@@ -1045,7 +1045,46 @@ async fn installation(db: &Db, config: &Config) -> bool {
             }
         }
     }
+    // Server scripts (plan 6.3): a runtime made and a script run, if on.
+    let scripts = &config.scripts;
+    if scripts.server {
+        match server_scripts_check(scripts).await {
+            Ok(()) => println!(
+                "server scripts: ok ({} at once; {} ms of JavaScript, {} ms in all, {} MB, {} KB of stack each)",
+                scripts.pool, scripts.cpu_ms, scripts.wall_ms, scripts.memory_mb, scripts.stack_kb
+            ),
+            Err(problem) => {
+                ok = false;
+                println!("server scripts: FAILED: {problem}");
+            }
+        }
+    } else {
+        println!("server scripts: off (scripts.server)");
+    }
     ok
+}
+
+/// Runs `return 1 + 1` in a runtime with the configured limits.
+async fn server_scripts_check(scripts: &no50kyear_core::config::Scripts) -> Result<(), String> {
+    use no50kyear_script::server::{Host, Limits, Outcome, Pool, Refused};
+    struct Nothing;
+    impl Host for Nothing {
+        async fn call(
+            &mut self,
+            op: &str,
+            _: serde_json::Value,
+        ) -> Result<serde_json::Value, Refused> {
+            Err(Refused {
+                code: "script.unknown".into(),
+                message: format!("no {op}"),
+            })
+        }
+    }
+    let pool = Pool::new(1, Limits::of(scripts)).await?;
+    match pool.invoke("", "return 1 + 1;", &mut Nothing).await {
+        Outcome::Done(value) if value == serde_json::json!(2) => Ok(()),
+        other => Err(format!("a script of one line ended so: {other:?}")),
+    }
 }
 
 /// Writes the backup of a workspace and says where it is.
