@@ -302,6 +302,11 @@ async fn start_jobs(
         _ => None,
     };
     let per_hour = config.mail.as_ref().map_or(500, |mail| mail.per_hour);
+    // Webhooks call only the addresses of `http.allow`.
+    let outbound = std::sync::Arc::new(
+        no50kyear_script::http::Outbound::new(&config.scripts.http_allow)
+            .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+    );
     let options = no50kyear_jobs::Options {
         concurrency: config.jobs.workers as usize,
         per_workspace: i64::from(config.jobs.per_workspace),
@@ -333,6 +338,10 @@ async fn start_jobs(
             .register(
                 no50kyear_web::view::print::PRINT_JOB,
                 no50kyear_web::view::print::job(files.clone(), cache.clone()),
+            )
+            .register(
+                no50kyear_records::webhooks::DELIVER_JOB,
+                no50kyear_web::deliver_job(outbound.clone()),
             )
             .register(
                 no50kyear_records::hooks::SCHEDULED_JOB,

@@ -29,11 +29,14 @@ mod shares;
 mod table;
 mod trace;
 pub mod view;
+mod webhooks;
 mod workspace;
 
 pub use session::AppState;
 /// The job of a scheduled automation (plan 6.4a), for the worker.
 pub use table::automations::scheduled_job;
+/// The job that delivers a call of an outbound webhook (plan 6.4b).
+pub use webhooks::deliver_job;
 
 use axum::Router;
 use axum::routing::{delete, get, patch, post};
@@ -115,6 +118,22 @@ pub fn router(state: AppState) -> Router {
             get(keys::list).post(keys::create),
         )
         .route("/w/{ws}/settings/api-keys/{key}", delete(keys::revoke))
+        .route(
+            "/w/{ws}/settings/webhooks",
+            get(webhooks::list).post(webhooks::create),
+        )
+        .route(
+            "/w/{ws}/settings/webhooks/{hook}",
+            get(webhooks::show).delete(webhooks::delete),
+        )
+        .route(
+            "/w/{ws}/settings/webhooks/{hook}/secret",
+            post(webhooks::renew),
+        )
+        .route(
+            "/w/{ws}/settings/webhooks/{hook}/deliveries/{delivery}",
+            post(webhooks::redeliver),
+        )
         .route(
             "/w/{ws}/settings/database",
             get(database::show)

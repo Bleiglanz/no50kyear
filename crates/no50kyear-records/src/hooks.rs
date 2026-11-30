@@ -356,7 +356,7 @@ impl<'a> Records<'a> {
             .push((automation.id, id, automation.name.clone()));
         let started = Instant::now();
         let done = self
-            .run(conn, automation, def, id, before, now, chain)
+            .run(conn, automation, def, id, event, before, now, chain)
             .await;
         chain.running.pop();
         let ran = Ran {
@@ -513,6 +513,7 @@ impl<'a> Records<'a> {
         automation: &Automation,
         def: &AutomationDef,
         id: i64,
+        event: &'static str,
         before: Option<&Row<'a>>,
         now: Option<&Row<'a>>,
         chain: &mut Chain,
@@ -542,6 +543,7 @@ impl<'a> Records<'a> {
             eval: &eval,
             record: &record,
             table: &self.table.internal_name,
+            event,
         };
         match automation.run_as {
             RunAs::Writer => {
@@ -720,6 +722,19 @@ impl<'a> Records<'a> {
                     )
                     .await
                     .map_err(internal)?;
+                }
+                Step::CallWebhook { webhook } => {
+                    chain.spend()?;
+                    // The body names the automation by its internal name, which stays.
+                    self.call_webhook(
+                        conn,
+                        webhook,
+                        &automation.internal_name,
+                        automation.id,
+                        seen.event,
+                        id,
+                    )
+                    .await?;
                 }
                 Step::DeleteRecord { link: None } => delete_itself = true,
                 Step::DeleteRecord { link: Some(link) } => {
@@ -906,6 +921,8 @@ struct Seen<'e> {
     eval: &'e Eval<'e>,
     record: &'e expr::Record,
     table: &'e str,
+    /// What set it going: `create`, `update`, `delete` or `schedule`.
+    event: &'static str,
 }
 
 impl Seen<'_> {

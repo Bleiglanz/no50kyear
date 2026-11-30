@@ -654,6 +654,15 @@ der Sprache dessen, der die Änderung macht.
 - Ein Feld oder eine Tabelle, die eine Automatisierung nennt, lässt sich
   weder umbenennen noch entfernen, solange sie das tut: zuerst die
   Automatisierung ändern.
+- **Webhooks:** „Einen Webhook aufrufen“ schickt den Datensatz, wie ihn
+  die Person liest, die die Änderung macht, an eine Adresse eines anderen
+  Systems, sobald die Änderung gespeichert ist. Webhooks werden in den
+  Einstellungen des Arbeitsbereichs angelegt („Webhooks“): ein Name und
+  eine Adresse; das Geheimnis, mit dem die Aufrufe signiert werden, wird
+  einmal angezeigt. Jeder Webhook listet seine letzten Aufrufe — wartend,
+  zugestellt oder fehlgeschlagen, mit der Antwort der Gegenseite —, und
+  ein Aufruf lässt sich erneut senden. Die Installation ruft nur Adressen
+  auf, die ihr Betreiber erlaubt.
 - **Nach Zeitplan** statt bei Änderungen: Zeiten als Cron-Ausdruck
   (Minute Stunde Tag Monat Wochentag, „0 6 * * 1-5“ ist sechs Uhr an
   jedem Werktag) in einer Zeitzone. Zu jeder Zeit läuft sie für jeden

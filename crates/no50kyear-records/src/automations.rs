@@ -433,6 +433,15 @@ impl<'a> Records<'a> {
                             .param("print", print))
                     })?;
                 }
+                Action::CallWebhook { webhook } => {
+                    if self.catalog.webhook(webhook).is_none() {
+                        return Err(bad(FieldError::new(
+                            "definition",
+                            "automation.webhook_unknown",
+                        )
+                        .param("webhook", webhook)));
+                    }
+                }
                 Action::Refuse { message, other } => {
                     let fine = |t: &str| {
                         !t.trim().is_empty()

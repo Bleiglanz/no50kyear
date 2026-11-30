@@ -35,7 +35,7 @@ const TESTS_MAX: usize = 10;
 /// What a test of the condition can ask.
 const TESTS: [&str; 8] = ["eq", "ne", "lt", "le", "gt", "ge", "empty", "filled"];
 /// What an action can be, as the select names it.
-const KINDS: [&str; 7] = [
+const KINDS: [&str; 8] = [
     "set_field",
     "create_record",
     "update_linked",
@@ -43,6 +43,7 @@ const KINDS: [&str; 7] = [
     "refuse",
     "send_mail",
     "attach_pdf",
+    "call_webhook",
 ];
 /// Whom a mail can go to, as the select names it.
 const RECIPIENT_KINDS: [&str; 4] = ["field", "user", "role", "address"];
@@ -101,6 +102,8 @@ struct StepDraft {
     print: String,
     /// The file field a PDF is kept in.
     field: String,
+    /// The webhook called (internal name).
+    webhook: String,
 }
 
 impl StepDraft {
@@ -119,6 +122,7 @@ impl StepDraft {
             text_other: String::new(),
             print: String::new(),
             field: String::new(),
+            webhook: String::new(),
         }
     }
 }
@@ -326,6 +330,7 @@ fn draft_of(automation: &Automation, def: &AutomationDef, l: Locale) -> Draft {
                     d.print = print.clone();
                     d.field = field.clone();
                 }
+                Step::CallWebhook { webhook } => d.webhook = webhook.clone(),
             }
             d
         })
@@ -399,6 +404,7 @@ fn read(pairs: &[(String, String)]) -> Draft {
         step.text_other = text("text_other").replace("\r\n", "\n");
         step.print = text("print");
         step.field = text("field");
+        step.webhook = text("webhook");
         for j in 0..RECIPIENTS_MAX {
             let Some(kind) = sent(pairs, &format!("a.{k}.r.{j}.k")) else {
                 break;
@@ -602,6 +608,14 @@ fn def_of(draft: &Draft, l: Locale, other_language: &str) -> Result<AutomationDe
                     attach: link(&step.print),
                 }
             }
+            "call_webhook" => {
+                if step.webhook.is_empty() {
+                    return Err(format!("a.{k}.webhook"));
+                }
+                Step::CallWebhook {
+                    webhook: step.webhook.clone(),
+                }
+            }
             "attach_pdf" => {
                 if step.print.is_empty() {
                     return Err(format!("a.{k}.print"));
@@ -680,6 +694,7 @@ fn kind_label(l: Locale, kind: &str) -> String {
         "delete_record" => i18n::t(l, "automation.delete_record"),
         "send_mail" => i18n::t(l, "automation.send_mail"),
         "attach_pdf" => i18n::t(l, "automation.attach_pdf"),
+        "call_webhook" => i18n::t(l, "automation.call_webhook"),
         _ => i18n::t(l, "automation.refuse"),
     }
 }
@@ -1029,6 +1044,20 @@ impl Editor<'_> {
                         }
                     }
                     "send_mail" => (self.mail(k, step)),
+                    "call_webhook" => {
+                        label.nx-field {
+                            span.nx-field-label { (i18n::t(l, "automation.webhook")) }
+                            select name={ (at) ".webhook" } aria-invalid=[(self.wrong == Some(&format!("{at}.webhook"))).then_some("true")] {
+                                option value="" {}
+                                @for hook in inside.catalog.webhooks() {
+                                    option value=(hook.internal_name) selected[hook.internal_name == step.webhook] { (hook.name) }
+                                }
+                            }
+                        }
+                        @if inside.catalog.webhooks().is_empty() {
+                            p.nx-note { (i18n::t(l, "automation.no_webhooks")) }
+                        }
+                    }
                     "attach_pdf" => {
                         (self.print_select(k, step))
                         label.nx-field {

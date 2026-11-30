@@ -30,6 +30,7 @@ pub mod pages;
 pub mod prints;
 pub mod shares;
 pub mod views;
+pub mod webhooks;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;

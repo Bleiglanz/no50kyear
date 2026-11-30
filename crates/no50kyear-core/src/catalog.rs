@@ -1135,9 +1135,20 @@ pub struct Parts {
     pub forms: Vec<FormLayout>,
     pub prints: Vec<PrintLayout>,
     pub automations: Vec<Automation>,
+    pub webhooks: Vec<Webhook>,
     pub scripts: Vec<Script>,
     pub pages: Vec<Page>,
     pub translations: Vec<Translation>,
+}
+
+/// An outbound webhook of the workspace (plan 6.4b), as automations name
+/// it; its secret is never in the catalog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Webhook {
+    pub id: i64,
+    pub name: String,
+    pub internal_name: String,
+    pub url: String,
 }
 
 // ---------------------------------------------------------------- errors
@@ -1184,6 +1195,7 @@ pub struct WorkspaceCatalog {
     forms: Vec<FormLayout>,
     prints: Vec<PrintLayout>,
     automations: Vec<Automation>,
+    webhooks: Vec<Webhook>,
     scripts: Vec<Script>,
     pages: Vec<Page>,
     translations: HashMap<(Labelled, i64, Locale), String>,
@@ -1440,6 +1452,7 @@ impl WorkspaceCatalog {
             forms: parts.forms,
             prints: parts.prints,
             automations: parts.automations,
+            webhooks: parts.webhooks,
             scripts: parts.scripts,
             pages: parts.pages,
             translations,
@@ -1567,6 +1580,18 @@ impl WorkspaceCatalog {
     /// The automations of a table, in their order.
     pub fn automations(&self, tbl_id: i64) -> impl Iterator<Item = &Automation> {
         self.automations.iter().filter(move |a| a.tbl_id == tbl_id)
+    }
+
+    /// The outbound webhooks of the workspace, by name.
+    pub fn webhooks(&self) -> &[Webhook] {
+        &self.webhooks
+    }
+
+    /// An outbound webhook by internal name.
+    pub fn webhook(&self, internal_name: &str) -> Option<&Webhook> {
+        self.webhooks
+            .iter()
+            .find(|w| w.internal_name == internal_name)
     }
 
     /// An automation of a table by internal name.
@@ -1878,6 +1903,7 @@ mod tests {
             forms: Vec::new(),
             prints: Vec::new(),
             automations: Vec::new(),
+            webhooks: Vec::new(),
             scripts: Vec::new(),
             pages: Vec::new(),
             translations: vec![Translation {

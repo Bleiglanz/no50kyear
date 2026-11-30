@@ -365,6 +365,48 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/settings/webhooks",
+        "GET",
+        "/w/4/settings/webhooks",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/webhooks",
+        "POST",
+        "/w/4/settings/webhooks",
+        "name=X&url=https%3A%2F%2Fhooks.example.org",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/webhooks/{hook}",
+        "GET",
+        "/w/4/settings/webhooks/shipping",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/webhooks/{hook}",
+        "DELETE",
+        "/w/4/settings/webhooks/shipping",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/webhooks/{hook}/secret",
+        "POST",
+        "/w/4/settings/webhooks/shipping/secret",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/webhooks/{hook}/deliveries/{delivery}",
+        "POST",
+        "/w/4/settings/webhooks/shipping/deliveries/1",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings/mail",
         "PATCH",
         "/w/4/settings/mail",
@@ -1335,6 +1377,15 @@ async fn world(site: &Site) -> Browser {
         .post(site, "/w/4/a/lab/t/items/prints", "name=Sheet")
         .await;
     assert_eq!(sheet.status, StatusCode::NO_CONTENT, "{}", sheet.body);
+    // A webhook, for the addresses of webhooks.
+    let hook = olga
+        .post(
+            site,
+            "/w/4/settings/webhooks",
+            "name=Shipping&url=https%3A%2F%2Fhooks.example.org%2Fin",
+        )
+        .await;
+    assert_eq!(hook.status, StatusCode::OK, "{}", hook.body);
     // An automation, for the addresses of automations; switched off, so it
     // never takes part in a write of this world.
     let low = olga

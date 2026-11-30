@@ -137,6 +137,10 @@ pub enum Action {
     /// Once the write is saved, prints the record with the layout `print`
     /// and keeps the PDF in its file field `field` (plan 6.5b).
     AttachPdf { print: String, field: String },
+    /// Calls the webhook of the workspace with this internal name (plan
+    /// 6.4b): the record as the actor reads it, signed, once the write is
+    /// saved.
+    CallWebhook { webhook: String },
 }
 
 /// Whom a mail of an automation goes to (step6-goal.md Q12).
@@ -164,6 +168,7 @@ impl Action {
             Action::Refuse { .. } => "refuse",
             Action::SendMail { .. } => "send_mail",
             Action::AttachPdf { .. } => "attach_pdf",
+            Action::CallWebhook { .. } => "call_webhook",
         }
     }
 
@@ -181,7 +186,8 @@ impl Action {
             Action::DeleteRecord { .. }
             | Action::Refuse { .. }
             | Action::SendMail { .. }
-            | Action::AttachPdf { .. } => &[],
+            | Action::AttachPdf { .. }
+            | Action::CallWebhook { .. } => &[],
         }
     }
 }
@@ -297,9 +303,21 @@ impl AutomationDef {
                     out.extend(mail.placeholders().iter().map(|f| own(f)));
                 }
                 Action::AttachPdf { field, .. } => out.push(own(field)),
+                Action::CallWebhook { .. } => {}
             }
         }
         out
+    }
+
+    /// The webhooks it calls, by internal name.
+    pub fn webhooks(&self) -> Vec<&str> {
+        self.actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::CallWebhook { webhook } => Some(webhook.as_str()),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The tables it names by internal name.

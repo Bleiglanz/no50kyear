@@ -178,7 +178,7 @@ rules and history before and after.
 New for operators, all optional: who runs the instance under the login
 (`server.imprint`), metrics on an address of their own
 (`server.metrics_listen`), the addresses scripts may call
-(`scripts.http_allow`, nothing by default), and public links under `/p/…`,
+(`http.allow`, nothing by default), and public links under `/p/…`,
 whose secret is the address — see "Public links" below for what a reverse
 proxy should not log.
 
@@ -264,15 +264,16 @@ The map script (Leaflet) is part of the binary; only the tiles come from
 outside. In a reporting tool, a location column is one value with three
 parts: `(place).address`, `(place).lat`, `(place).lon`.
 
-## Requests of scripts to other servers
+## Requests to other servers
 
-`nx.http` in a script of an app (since 0.4) asks this server to make a
-request to another one. By default no address is allowed and nothing
-goes out.
+`nx.http` in a script of an app (since 0.4) and outbound webhooks of
+automations (since 0.5) make requests from this server to another one.
+By default no address is allowed and nothing goes out.
 
-- `NO50KYEAR_SCRIPTS_HTTP_ALLOW` (`[scripts] http_allow`, a list in the
-  file, commas in the environment) — the beginnings of the addresses
-  scripts may call: scheme, host, a port if it is not the usual one, and
+- `NO50KYEAR_HTTP_ALLOW` (`[http] allow`, a list in the file, commas in
+  the environment; the 0.4 names `NO50KYEAR_SCRIPTS_HTTP_ALLOW` and
+  `[scripts] http_allow` still work, the new ones win) — the beginnings
+  of the addresses that may be called: scheme, host, a port if it is not the usual one, and
   a path, for example `https://api.example.org/v2`. An address is allowed
   if it has the same scheme, host and port and its path is that path or
   goes on below it at a `/` (`/v2/items`, not `/v20`). Names are compared
@@ -286,6 +287,21 @@ of the visitor's request, takes at most 2 MB each way and gives up after
 the app, and is counted against the same per-user limit as the other
 requests of scripts; the log has the host, the status and the size of
 each.
+
+**Webhooks.** Administrators of a workspace make webhooks (settings,
+“Webhooks”): an address and a secret, shown once. An automation that
+calls one makes the body in its write — the record as the REST API shows
+it, as the writer reads it — and a job (`webhooks.deliver`) sends it once
+the write is saved: a POST with `Content-Type: application/json`,
+`X-No50kyear-Event`, `X-No50kyear-Delivery` (the same for every attempt),
+`X-No50kyear-Timestamp` (seconds since 1970) and
+`X-No50kyear-Signature: sha256=<hex>`, the HMAC-SHA256 of
+`<timestamp>.<body>` under the secret. A receiver checks the signature and
+that the timestamp is recent. Any answer but 2xx, or none, is tried again
+with the queue's pauses for about a day; an address the list does not
+allow fails at once. The secret is never readable through the
+application's database role; the delivering job reads it as the owner.
+Webhooks and their deliveries are not in backups.
 
 ## Public links
 

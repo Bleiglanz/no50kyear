@@ -60,7 +60,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_DEFAULT_LOCALE` | `en` (default) or `de`: the language of people who have not chosen one |
 | `NO50KYEAR_JOBS_WORKERS`, `NO50KYEAR_JOBS_PER_WORKSPACE` | background jobs run at once (default 4; 0: none in this process, for a separate `no50kyear worker`) and at most per workspace (default 2) |
 | `NO50KYEAR_LOG_LEVEL`, `NO50KYEAR_LOG_FORMAT` | `error`, `warn`, `info` (default), `debug` or `trace`; `text` (default) or `json` |
-| `NO50KYEAR_SCRIPTS_HTTP_ALLOW` | addresses `nx.http` in scripts of apps may call, separated by commas (`https://api.example.org/v2`); without it none (operator guide, "Requests of scripts to other servers") |
+| `NO50KYEAR_HTTP_ALLOW` | addresses `nx.http` in scripts and outbound webhooks may call, separated by commas (`https://api.example.org/v2`); without it none (operator guide, "Requests to other servers"); the 0.4 name `NO50KYEAR_SCRIPTS_HTTP_ALLOW` still works |
 
 Every secret can be given as `NAME_FILE` with a path instead. The same
 settings can be written into a TOML file (`--config`, `NO50KYEAR_CONFIG`, or

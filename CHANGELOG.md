@@ -42,6 +42,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **Automations on a schedule:** times as a cron expression in a time
   zone; each time, the automation runs on the records its condition
   finds, as the automation of the workspace (migration 26).
+- **Outbound webhooks:** automations call addresses of other systems with
+  the record as JSON, signed with HMAC-SHA256, once the change is saved;
+  retried for a day, with a delivery log and “call again” (migration 27).
+  The list of addresses the server may call is now `http.allow`
+  (`NO50KYEAR_HTTP_ALLOW`); the old names still work.
 - **Job monitor:** the background jobs of a workspace by state with their
   counts; a job that waits can be taken out of the queue.
 - **The runs of an automation** are logged: its editor page shows the

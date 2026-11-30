@@ -571,6 +571,13 @@ change.
   (“↑” moves one earlier).
 - A field or table an automation names can be neither renamed nor
   removed while it does: change the automation first.
+- **Webhooks:** “call a webhook” sends the record, as the person who made
+  the change reads it, to an address of another system, once the change
+  is saved. Webhooks are made in the workspace's settings (“Webhooks”):
+  a name and an address; the secret the calls are signed with is shown
+  once. Each webhook lists its latest calls — waiting, delivered or
+  failed, with what the other side answered — and a call can be sent
+  again. The installation calls only addresses its operator allows.
 - **On a schedule** instead of on changes: times as a cron expression
   (minute hour day month weekday, “0 6 * * 1-5” is six o'clock every
   weekday) in a time zone. At each time it runs on every record where its

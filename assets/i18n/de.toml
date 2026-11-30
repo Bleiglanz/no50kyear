@@ -72,6 +72,28 @@ workspaces = "Ihre Arbeitsbereiche"
 no_workspaces = "Sie sind noch in keinem Arbeitsbereich Mitglied."
 administration = "Verwaltung"
 
+[webhook]
+list = "Webhooks"
+hint = "Ein Webhook ist eine Adresse, die Automatisierungen aufrufen, wenn sie laufen: ein POST mit dem Datensatz als JSON, signiert mit dem Geheimnis des Webhooks. Aufgerufen werden nur Adressen, die der Betreiber erlaubt (http.allow)."
+none = "Noch keine Webhooks."
+new = "Neuer Webhook"
+url = "Adresse"
+secret_made = "Das Geheimnis des Webhooks, nur dieses eine Mal angezeigt — der Empfänger prüft damit die Signatur:"
+not_allowed = "Diese Adresse gehört nicht zu denen, die die Installation aufrufen darf; Aufrufe schlagen fehl, bis der Betreiber sie erlaubt."
+signed = "Jeder Aufruf trägt X-No50kyear-Signature: sha256= und den HMAC-SHA256 von „Zeitstempel.Inhalt“ mit dem Geheimnis, den Zeitstempel in X-No50kyear-Timestamp."
+renew = "Neues Geheimnis"
+renew_confirm = "Ein neues Geheimnis erzeugen? Das alte signiert dann keine Aufrufe mehr."
+delete = "Webhook löschen"
+delete_confirm = "Diesen Webhook mit seinen Aufrufen löschen?"
+deliveries = "Letzte Aufrufe"
+no_deliveries = "Er wurde noch nicht aufgerufen."
+event = "Ereignis"
+delivered = "zugestellt"
+failed = "fehlgeschlagen"
+waiting = "wartet"
+answered = "der Empfänger antwortete {status}"
+redeliver = "Erneut aufrufen"
+
 [admin]
 mail_test = "Mailserver: eine Testmail senden"
 mail_title = "Mailserver"
@@ -499,6 +521,7 @@ field_not_valid = "Wählen Sie ein Feld mit Auswahl, Verknüpfungen, Personen od
 sections_not_valid = "Geben Sie zwischen 1 und 12 Namen an, einen je Zeile."
 
 [error.automation]
+webhook_unknown = "Den Webhook „{webhook}“ gibt es nicht."
 schedule_not_valid = "Diese Zeiten sind kein Cron-Ausdruck mit fünf Feldern in einer bekannten Zeitzone."
 schedule_runs_as_automation = "Eine Automatisierung nach Zeitplan läuft als die Automatisierung des Arbeitsbereichs."
 mail_not_valid = "Eine Mail braucht einen bis 20 Empfänger — ein E-Mail-Feld, ein Benutzerfeld, eine Rolle oder eine Adresse —, einen Betreff und einen Text."
@@ -525,6 +548,14 @@ no_principal = "Die Automatisierung „{automation}“ läuft als Automatisierun
 subject_not_valid = "Schreiben Sie einen Betreff von höchstens 200 Zeichen in einer Zeile, in jeder Sprache."
 text_not_valid = "Schreiben Sie den Text der Mail, höchstens 20 000 Zeichen, in jeder Sprache."
 
+[error.webhook]
+not_found = "Diesen Webhook gibt es nicht."
+forbidden = "Nur Administratoren des Arbeitsbereichs verwalten seine Webhooks."
+url_not_valid = "Geben Sie eine http- oder https-Adresse an."
+too_many = "Der Arbeitsbereich hat so viele Webhooks, wie er haben kann."
+used = "Die Automatisierung „{automation}“ ruft diesen Webhook auf; ändern Sie sie zuerst."
+delivery_not_found = "Diesen Aufruf gibt es nicht."
+
 [error.print]
 not_found = "Dieses Drucklayout gibt es nicht, oder Sie dürfen damit nicht drucken."
 too_many = "Diese Tabelle hat so viele Drucklayouts, wie sie haben kann."
@@ -550,6 +581,9 @@ run_failed = "Die Dokumente konnten nicht erstellt werden."
 run_done = "{n} Datensätze gedruckt:"
 
 [automation]
+call_webhook = "Einen Webhook aufrufen"
+webhook = "Webhook"
+no_webhooks = "Der Arbeitsbereich hat noch keine Webhooks: Sie werden in seinen Einstellungen unter „Webhooks“ angelegt."
 how = "Wie sie läuft"
 on_changes = "wenn sich Datensätze ändern"
 on_schedule = "nach Zeitplan"

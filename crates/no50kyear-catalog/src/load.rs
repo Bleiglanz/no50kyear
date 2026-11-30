@@ -281,6 +281,22 @@ pub async fn load(
         });
     }
 
+    // Outbound webhooks (migration 27): never the secret.
+    for r in sqlx::query(
+        "SELECT id, name, internal_name::text, url FROM meta.webhook WHERE workspace_id = $1 ORDER BY lower(name), id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        parts.webhooks.push(no50kyear_core::catalog::Webhook {
+            id: r.get("id"),
+            name: r.get("name"),
+            internal_name: r.get("internal_name"),
+            url: r.get("url"),
+        });
+    }
+
     for r in sqlx::query(
         "SELECT id, tbl_id, name, internal_name::text, position, enabled, run_as, def, version, rev \
          FROM meta.automation WHERE workspace_id = $1 ORDER BY id",

@@ -314,7 +314,17 @@ struct RawFile {
     #[serde(default)]
     scripts: RawScripts,
     #[serde(default)]
+    http: RawHttp,
+    #[serde(default)]
     automations: RawAutomations,
+}
+
+/// What leaves the server (plan 6.4b, step6-goal.md Q14): one list for
+/// `nx.http` and outbound webhooks. `scripts.http_allow` is its old name.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawHttp {
+    allow: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -820,14 +830,23 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             None
         }
     };
-    // In the environment: addresses separated by commas.
-    let allow_text = match l.src.var("NO50KYEAR_SCRIPTS_HTTP_ALLOW") {
+    // In the environment: addresses separated by commas. The new name
+    // first, then the old one (scripts.http_allow, 0.4).
+    let allow_text = match l
+        .src
+        .var("NO50KYEAR_HTTP_ALLOW")
+        .or_else(|| l.src.var("NO50KYEAR_SCRIPTS_HTTP_ALLOW"))
+    {
         Some(text) => text
             .split(',')
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty())
             .collect(),
-        None => raw.scripts.http_allow.unwrap_or_default(),
+        None => raw
+            .http
+            .allow
+            .or(raw.scripts.http_allow)
+            .unwrap_or_default(),
     };
     let mut http_allow = Vec::new();
     for text in allow_text {
@@ -835,7 +854,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             http_allow.push(text);
         } else {
             l.problems.push(format!(
-                "scripts.http_allow (NO50KYEAR_SCRIPTS_HTTP_ALLOW): \"{text}\" is not an http(s) address with a host, \
+                "http.allow (NO50KYEAR_HTTP_ALLOW): \"{text}\" is not an http(s) address with a host, \
                  without a user, a query or a fragment"
             ));
         }
@@ -1924,6 +1943,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.scripts.http_allow.len(), 2);
+        // The new name (6.4b) comes before the old one.
+        let c = load(
+            Some("[http]\nallow = [\"https://hooks.example.org\"]\n[scripts]\nhttp_allow = [\"https://old.example.org\"]\n"),
+            &Fake::default(),
+        )
+        .unwrap();
+        assert_eq!(c.scripts.http_allow, vec!["https://hooks.example.org"]);
+        let c = load(
+            None,
+            &env(&[
+                ("NO50KYEAR_HTTP_ALLOW", "https://new.example.org"),
+                ("NO50KYEAR_SCRIPTS_HTTP_ALLOW", "https://old.example.org"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(c.scripts.http_allow, vec!["https://new.example.org"]);
         for wrong in [
             "api.example.org",
             "ftp://api.example.org",
@@ -1935,7 +1970,7 @@ mod tests {
         ] {
             let found = problems(None, &env(&[("NO50KYEAR_SCRIPTS_HTTP_ALLOW", wrong)]));
             assert_eq!(found.len(), 1, "{wrong}: {found:?}");
-            assert!(found[0].starts_with("scripts.http_allow"), "{found:?}");
+            assert!(found[0].starts_with("http.allow"), "{found:?}");
         }
     }
 }

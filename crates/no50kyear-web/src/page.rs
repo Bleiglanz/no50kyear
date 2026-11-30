@@ -196,6 +196,9 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
                                 a.nx-apps-settings href={ "/w/" (ws.id) "/settings/api-keys" } {
                                     (i18n::t(l, "api_key.list"))
                                 }
+                                a.nx-apps-settings href={ "/w/" (ws.id) "/settings/webhooks" } {
+                                    (i18n::t(l, "webhook.list"))
+                                }
                                 a.nx-apps-settings href={ "/w/" (ws.id) "/settings/database" } {
                                     (i18n::t(l, "database.title"))
                                 }

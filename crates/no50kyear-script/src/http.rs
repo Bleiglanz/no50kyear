@@ -120,6 +120,11 @@ impl Outbound {
             && self.allow.iter().any(|a| below(url, a))
     }
 
+    /// Whether an address given as text is allowed.
+    pub fn allows_address(&self, url: &str) -> bool {
+        Url::parse(url.trim()).is_ok_and(|u| self.allows(&u))
+    }
+
     /// Makes the request, if its address is allowed.
     pub async fn send(&self, request: Request) -> Result<Answer, Error> {
         let not_valid = || Error::new(ErrorKind::BadRequest, "script.http_not_valid");

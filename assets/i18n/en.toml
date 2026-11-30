@@ -72,6 +72,28 @@ workspaces = "Your workspaces"
 no_workspaces = "You are not a member of any workspace yet."
 administration = "Administration"
 
+[webhook]
+list = "Webhooks"
+hint = "A webhook is an address that automations call when they run: a POST with the record as JSON, signed with the webhook's secret. Only addresses the operator allows (http.allow) are called."
+none = "No webhooks yet."
+new = "New webhook"
+url = "Address"
+secret_made = "The secret of the webhook, shown this once — the receiver checks the signature with it:"
+not_allowed = "This address is not among those the installation may call; calls fail until the operator allows it."
+signed = "Each call carries X-No50kyear-Signature: sha256= and the HMAC-SHA256 of “timestamp.body” under the secret, with the timestamp in X-No50kyear-Timestamp."
+renew = "New secret"
+renew_confirm = "Make a new secret? The old one no longer signs calls."
+delete = "Delete webhook"
+delete_confirm = "Delete this webhook and its deliveries?"
+deliveries = "Latest calls"
+no_deliveries = "It has not been called yet."
+event = "Event"
+delivered = "delivered"
+failed = "failed"
+waiting = "waiting"
+answered = "the receiver answered {status}"
+redeliver = "Call again"
+
 [admin]
 mail_test = "Mail server: send a test mail"
 mail_title = "Mail server"
@@ -499,6 +521,7 @@ field_not_valid = "Choose a field with choices, links, people or yes and no."
 sections_not_valid = "Give between 1 and 12 names, one per line."
 
 [error.automation]
+webhook_unknown = "The webhook “{webhook}” is not there."
 schedule_not_valid = "These times are not a cron expression of five fields in a known time zone."
 schedule_runs_as_automation = "An automation on a schedule runs as the automation of the workspace."
 mail_not_valid = "A mail needs between one and 20 recipients — an e-mail field, a user field, a role or an address — a subject and a text."
@@ -525,6 +548,14 @@ no_principal = "The automation “{automation}” runs as automation, but the wo
 subject_not_valid = "Write a subject of at most 200 characters, on one line, in every language."
 text_not_valid = "Write the text of the mail, at most 20 000 characters, in every language."
 
+[error.webhook]
+not_found = "This webhook does not exist."
+forbidden = "Only administrators of the workspace manage its webhooks."
+url_not_valid = "Give an http or https address."
+too_many = "The workspace has as many webhooks as it can have."
+used = "The automation “{automation}” calls this webhook; change it first."
+delivery_not_found = "This call does not exist."
+
 [error.print]
 not_found = "This print layout does not exist, or you may not print with it."
 too_many = "This table has as many print layouts as it can have."
@@ -550,6 +581,9 @@ run_failed = "The documents could not be made."
 run_done = "{n} records printed:"
 
 [automation]
+call_webhook = "Call a webhook"
+webhook = "Webhook"
+no_webhooks = "The workspace has no webhooks yet: they are made in its settings, “Webhooks”."
 how = "How it runs"
 on_changes = "when records change"
 on_schedule = "on a schedule"
