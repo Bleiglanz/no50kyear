@@ -748,7 +748,7 @@ impl<'a> Records<'a> {
     }
 
     /// The values of records as their reader writes them, by internal name.
-    async fn texts(
+    pub(crate) async fn texts(
         &self,
         conn: &mut PgConnection,
         records: &[Record],

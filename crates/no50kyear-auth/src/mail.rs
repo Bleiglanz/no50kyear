@@ -45,6 +45,17 @@ pub struct Outgoing {
     /// name, step6-goal.md Q10); the address itself is always the instance's.
     pub sender_name: Option<String>,
     pub reply_to: Option<String>,
+    /// Files that go with it (a PDF of a record, plan 6.5b).
+    pub attachments: Vec<Attachment>,
+}
+
+/// A file a mail carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    /// Its name; quotes and line breaks are left out when it is written.
+    pub name: String,
+    pub content_type: String,
+    pub bytes: Vec<u8>,
 }
 
 impl Mailer {
@@ -157,22 +168,71 @@ fn message(from: &Address, to: &Address, reply_to: Option<&Address>, mail: &Outg
         from.domain()
     ));
     out.push_str("MIME-Version: 1.0\r\n");
+    if mail.attachments.is_empty() {
+        texts(&mut out, mail);
+        return out;
+    }
+    // Base64 parts never hold a boundary: it has a character base64 has not.
+    let boundary = format!("=_{}", crate::token::new_token());
+    out.push_str(&format!(
+        "Content-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n"
+    ));
+    out.push_str(&format!("--{boundary}\r\n"));
+    texts(&mut out, mail);
+    for file in &mail.attachments {
+        let name: String = file
+            .name
+            .chars()
+            .filter(|c| !c.is_control() && *c != '"' && *c != '\\')
+            .collect();
+        let kind: String = file
+            .content_type
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || "/.+-".contains(*c))
+            .collect();
+        out.push_str(&format!("--{boundary}\r\n"));
+        out.push_str(&format!("Content-Type: {kind}\r\n"));
+        out.push_str("Content-Transfer-Encoding: base64\r\n");
+        let shown = if name.is_ascii() {
+            name
+        } else {
+            encoded_words(&name).replace("\r\n ", "")
+        };
+        out.push_str(&format!(
+            "Content-Disposition: attachment; filename=\"{shown}\"\r\n\r\n"
+        ));
+        packed(&mut out, &file.bytes);
+    }
+    out.push_str(&format!("--{boundary}--\r\n"));
+    out
+}
+
+/// The text of a mail, with its HTML part as an alternative if it has one.
+fn texts(out: &mut String, mail: &Outgoing) {
     match mail.html.as_deref() {
-        None => part(&mut out, "text/plain", &mail.text),
+        None => part(out, "text/plain", &mail.text),
         Some(html) => {
-            // Base64 parts never hold the boundary: it has a character base64 has not.
             let boundary = format!("=_{}", crate::token::new_token());
             out.push_str(&format!(
                 "Content-Type: multipart/alternative; boundary=\"{boundary}\"\r\n\r\n"
             ));
             out.push_str(&format!("--{boundary}\r\n"));
-            part(&mut out, "text/plain", &mail.text);
+            part(out, "text/plain", &mail.text);
             out.push_str(&format!("--{boundary}\r\n"));
-            part(&mut out, "text/html", html);
+            part(out, "text/html", html);
             out.push_str(&format!("--{boundary}--\r\n"));
         }
     }
-    out
+}
+
+/// Bytes as base64 in lines of 76 characters.
+fn packed(out: &mut String, bytes: &[u8]) {
+    let packed = STANDARD.encode(bytes);
+    for line in packed.as_bytes().chunks(76) {
+        // Base64 is ASCII.
+        out.push_str(std::str::from_utf8(line).unwrap_or_default());
+        out.push_str("\r\n");
+    }
 }
 
 /// One text part: its headers, then the text as base64.
@@ -180,12 +240,10 @@ fn part(out: &mut String, kind: &str, text: &str) {
     out.push_str(&format!("Content-Type: {kind}; charset=utf-8\r\n"));
     out.push_str("Content-Transfer-Encoding: base64\r\n");
     out.push_str("\r\n");
-    let packed = STANDARD.encode(text.replace("\r\n", "\n").replace('\n', "\r\n"));
-    for line in packed.as_bytes().chunks(76) {
-        // Base64 is ASCII.
-        out.push_str(std::str::from_utf8(line).unwrap_or_default());
-        out.push_str("\r\n");
-    }
+    packed(
+        out,
+        text.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes(),
+    );
 }
 
 /// A header value of any text: encoded words of at most 75 characters,
@@ -296,5 +354,35 @@ mod tests {
             String::from_utf8(STANDARD.decode(html).unwrap()).unwrap(),
             "<p>Wenig</p>"
         );
+    }
+
+    #[test]
+    fn a_mail_carries_its_attachments_after_the_text() {
+        let from: Address = "no-reply@example.org".parse().unwrap();
+        let to: Address = "gina@example.org".parse().unwrap();
+        let mail = message(
+            &from,
+            &to,
+            None,
+            &Outgoing {
+                subject: "Order".into(),
+                text: "Attached.".into(),
+                attachments: vec![Attachment {
+                    name: "Order \"7\"\r\n.pdf".into(),
+                    content_type: "application/pdf\r\nX: y".into(),
+                    bytes: b"%PDF-1.7".to_vec(),
+                }],
+                ..Outgoing::default()
+            },
+        );
+        let (head, body) = mail.split_once("\r\n\r\n").unwrap();
+        assert!(head.contains("multipart/mixed"), "{head}");
+        assert!(body.contains("Content-Type: text/plain"), "{body}");
+        assert!(
+            body.contains("Content-Type: application/pdfXy\r\n"),
+            "{body}"
+        );
+        assert!(body.contains("filename=\"Order 7.pdf\""), "{body}");
+        assert!(body.contains(&STANDARD.encode(b"%PDF-1.7")), "{body}");
     }
 }

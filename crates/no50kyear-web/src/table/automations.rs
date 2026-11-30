@@ -21,11 +21,12 @@ use super::*;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use no50kyear_core::automation::{
-    ACTIONS_MAX, ASSIGNS_MAX, Action as Step, Assign, AutomationDef, Event, Mode, OLD, Trigger,
-    expression,
+    ACTIONS_MAX, ASSIGNS_MAX, Action as Step, Assign, AutomationDef, Event, Mode, OLD,
+    RECIPIENTS_MAX, Recipient, Trigger, expression,
 };
 use no50kyear_core::catalog::{Automation, RunAs};
 use no50kyear_core::expr::{Expr, Ty};
+use no50kyear_core::mail::{Template, Texts};
 use no50kyear_records::Records;
 use no50kyear_records::automations::{AutomationInput, AutomationRun, AutomationVersion};
 
@@ -34,13 +35,17 @@ const TESTS_MAX: usize = 10;
 /// What a test of the condition can ask.
 const TESTS: [&str; 8] = ["eq", "ne", "lt", "le", "gt", "ge", "empty", "filled"];
 /// What an action can be, as the select names it.
-const KINDS: [&str; 5] = [
+const KINDS: [&str; 7] = [
     "set_field",
     "create_record",
     "update_linked",
     "delete_record",
     "refuse",
+    "send_mail",
+    "attach_pdf",
 ];
+/// Whom a mail can go to, as the select names it.
+const RECIPIENT_KINDS: [&str; 4] = ["field", "user", "role", "address"];
 
 fn sent<'p>(pairs: &'p [(String, String)], name: &str) -> Option<&'p str> {
     pairs
@@ -71,6 +76,13 @@ struct SetDraft {
     value: Node,
 }
 
+/// A recipient of a mail: what kind, and the field, role or address.
+#[derive(Debug, Clone)]
+struct RecipientDraft {
+    kind: &'static str,
+    value: String,
+}
+
 #[derive(Debug, Clone)]
 struct StepDraft {
     kind: &'static str,
@@ -79,6 +91,16 @@ struct StepDraft {
     sets: Vec<SetDraft>,
     message: String,
     other: String,
+    /// A mail: recipients, subject and text, and in the other language.
+    to: Vec<RecipientDraft>,
+    subject: String,
+    text: String,
+    subject_other: String,
+    text_other: String,
+    /// The print layout of a PDF (attached to a mail, or kept).
+    print: String,
+    /// The file field a PDF is kept in.
+    field: String,
 }
 
 impl StepDraft {
@@ -90,6 +112,13 @@ impl StepDraft {
             sets: Vec::new(),
             message: String::new(),
             other: String::new(),
+            to: Vec::new(),
+            subject: String::new(),
+            text: String::new(),
+            subject_other: String::new(),
+            text_other: String::new(),
+            print: String::new(),
+            field: String::new(),
         }
     }
 }
@@ -253,6 +282,40 @@ fn draft_of(automation: &Automation, def: &AutomationDef, l: Locale) -> Draft {
                     d.message = message.clone();
                     d.other = other.values().next().cloned().unwrap_or_default();
                 }
+                Step::SendMail { to, mail, attach } => {
+                    d.to = to
+                        .iter()
+                        .map(|r| match r {
+                            Recipient::Field { field } => RecipientDraft {
+                                kind: "field",
+                                value: field.clone(),
+                            },
+                            Recipient::User { field } => RecipientDraft {
+                                kind: "user",
+                                value: field.clone(),
+                            },
+                            Recipient::Role { role } => RecipientDraft {
+                                kind: "role",
+                                value: role.clone(),
+                            },
+                            Recipient::Address { address } => RecipientDraft {
+                                kind: "address",
+                                value: address.clone(),
+                            },
+                        })
+                        .collect();
+                    d.subject = mail.main.subject.clone();
+                    d.text = mail.main.text.clone();
+                    if let Some(other) = mail.other.values().next() {
+                        d.subject_other = other.subject.clone();
+                        d.text_other = other.text.clone();
+                    }
+                    d.print = attach.clone().unwrap_or_default();
+                }
+                Step::AttachPdf { print, field } => {
+                    d.print = print.clone();
+                    d.field = field.clone();
+                }
             }
             d
         })
@@ -317,6 +380,36 @@ fn read(pairs: &[(String, String)]) -> Draft {
         step.link = text("link");
         step.message = text("msg").replace("\r\n", "\n");
         step.other = text("msg_other").replace("\r\n", "\n");
+        step.subject = text("subj");
+        step.text = text("text").replace("\r\n", "\n");
+        step.subject_other = text("subj_other");
+        step.text_other = text("text_other").replace("\r\n", "\n");
+        step.print = text("print");
+        step.field = text("field");
+        for j in 0..RECIPIENTS_MAX {
+            let Some(kind) = sent(pairs, &format!("a.{k}.r.{j}.k")) else {
+                break;
+            };
+            if wanted == format!("to_drop.{k}.{j}") {
+                continue;
+            }
+            step.to.push(RecipientDraft {
+                kind: known(&RECIPIENT_KINDS, kind).unwrap_or("address"),
+                value: text(&format!("r.{j}.v")).trim().to_string(),
+            });
+        }
+        if at("to_more.") == Some(k) && step.to.len() < RECIPIENTS_MAX {
+            step.to.push(RecipientDraft {
+                kind: "address",
+                value: String::new(),
+            });
+        }
+        if step.kind == "send_mail" && step.to.is_empty() {
+            step.to.push(RecipientDraft {
+                kind: "address",
+                value: String::new(),
+            });
+        }
         for j in 0..ASSIGNS_MAX {
             let Some(field) = sent(pairs, &format!("a.{k}.s.{j}.f")) else {
                 break;
@@ -447,6 +540,56 @@ fn def_of(draft: &Draft, l: Locale, other_language: &str) -> Result<AutomationDe
                     other,
                 }
             }
+            "send_mail" => {
+                let mut to = Vec::new();
+                for (j, r) in step.to.iter().enumerate() {
+                    if r.value.is_empty() {
+                        return Err(format!("a.{k}.r.{j}.v"));
+                    }
+                    let value = r.value.clone();
+                    to.push(match r.kind {
+                        "field" => Recipient::Field { field: value },
+                        "user" => Recipient::User { field: value },
+                        "role" => Recipient::Role { role: value },
+                        _ => Recipient::Address { address: value },
+                    });
+                }
+                let mut other = std::collections::BTreeMap::new();
+                if !step.subject_other.trim().is_empty() || !step.text_other.trim().is_empty() {
+                    other.insert(
+                        other_language.to_string(),
+                        Texts {
+                            subject: step.subject_other.trim().to_string(),
+                            text: step.text_other.clone(),
+                            html: None,
+                        },
+                    );
+                }
+                Step::SendMail {
+                    to,
+                    mail: Template {
+                        main: Texts {
+                            subject: step.subject.trim().to_string(),
+                            text: step.text.clone(),
+                            html: None,
+                        },
+                        other,
+                    },
+                    attach: link(&step.print),
+                }
+            }
+            "attach_pdf" => {
+                if step.print.is_empty() {
+                    return Err(format!("a.{k}.print"));
+                }
+                if step.field.is_empty() {
+                    return Err(format!("a.{k}.field"));
+                }
+                Step::AttachPdf {
+                    print: step.print.clone(),
+                    field: step.field.clone(),
+                }
+            }
             _ => Step::SetField {
                 set: sets(k, &step.sets)?,
             },
@@ -504,7 +647,18 @@ fn kind_label(l: Locale, kind: &str) -> String {
         "create_record" => i18n::t(l, "automation.create_record"),
         "update_linked" => i18n::t(l, "automation.update_linked"),
         "delete_record" => i18n::t(l, "automation.delete_record"),
+        "send_mail" => i18n::t(l, "automation.send_mail"),
+        "attach_pdf" => i18n::t(l, "automation.attach_pdf"),
         _ => i18n::t(l, "automation.refuse"),
+    }
+}
+
+fn recipient_label(l: Locale, kind: &str) -> String {
+    match kind {
+        "field" => i18n::t(l, "automation.to_field"),
+        "user" => i18n::t(l, "automation.to_user"),
+        "role" => i18n::t(l, "automation.to_role"),
+        _ => i18n::t(l, "automation.to_address"),
     }
 }
 
@@ -680,6 +834,98 @@ impl Editor<'_> {
         }
     }
 
+    /// The print layouts of the table, to choose one of; for a mail
+    /// "none" is a choice.
+    fn print_select(&self, k: usize, step: &StepDraft) -> Markup {
+        let l = self.l;
+        let name = format!("a.{k}.print");
+        let none = step.kind == "send_mail";
+        html! {
+            label.nx-field {
+                span.nx-field-label {
+                    @if none { (i18n::t(l, "automation.attach")) } @else { (i18n::t(l, "automation.print")) }
+                }
+                select name=(name) aria-invalid=[(self.wrong == Some(name.as_str())).then_some("true")] {
+                    option value="" { @if none { (i18n::t(l, "automation.no_pdf")) } }
+                    @for p in self.place.inside.catalog.prints(self.place.table.id) {
+                        option value=(p.internal_name) selected[p.internal_name == step.print] { (p.name) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A mail: its recipients, subject and text in both languages, and
+    /// the PDF that goes with it.
+    fn mail(&self, k: usize, step: &StepDraft) -> Markup {
+        let l = self.l;
+        let at = format!("a.{k}");
+        let table = self.place.table;
+        let of = |ty: FieldType| -> Vec<&Field> {
+            table.active_fields().filter(|f| f.ty == ty).collect()
+        };
+        let (emails, users) = (of(FieldType::Email), of(FieldType::User));
+        let names: Vec<String> = usable(table)
+            .iter()
+            .map(|f| format!("{{{}}}", f.internal_name))
+            .collect();
+        html! {
+            fieldset.nx-automation-recipients {
+                legend { (i18n::t(l, "automation.recipients")) }
+                @for (j, r) in step.to.iter().enumerate() {
+                    @let here = format!("{at}.r.{j}");
+                    div.nx-automation-recipient {
+                        select name={ (here) ".k" } aria-label=(i18n::t(l, "automation.recipient_kind")) {
+                            @for kind in RECIPIENT_KINDS {
+                                option value=(kind) selected[kind == r.kind] { (recipient_label(l, kind)) }
+                            }
+                        }
+                        @match r.kind {
+                            "field" => (self.field_select(&format!("{here}.v"), &emails, &r.value)),
+                            "user" => (self.field_select(&format!("{here}.v"), &users, &r.value)),
+                            "role" => {
+                                select name={ (here) ".v" } aria-label=(i18n::t(l, "automation.to_role")) {
+                                    @for (role, key) in [("admin", "member.role.admin"), ("editor", "member.role.editor"), ("viewer", "member.role.viewer")] {
+                                        option value=(role) selected[role == r.value] { (i18n::message(l, key, &[]).unwrap_or_default()) }
+                                    }
+                                    @if !["admin", "editor", "viewer"].contains(&r.value.as_str()) && !r.value.is_empty() {
+                                        option value=(r.value) selected { (r.value) }
+                                    }
+                                }
+                            }
+                            _ => input type="email" name={ (here) ".v" } value=(r.value) aria-label=(i18n::t(l, "automation.to_address"))
+                                aria-invalid=[(self.wrong == Some(&format!("{here}.v"))).then_some("true")];
+                        }
+                        @if step.to.len() > 1 {
+                            button type="submit" name="do" value={ "to_drop." (k) "." (j) } aria-label=(i18n::t(l, "formula.remove")) { "×" }
+                        }
+                    }
+                }
+                @if step.to.len() < RECIPIENTS_MAX {
+                    button type="submit" name="do" value={ "to_more." (k) } { (i18n::t(l, "automation.to_more")) }
+                }
+            }
+            label.nx-field {
+                span.nx-field-label { (i18n::t(l, "automation.subject")) }
+                input type="text" name={ (at) ".subj" } value=(step.subject) maxlength="200";
+            }
+            label.nx-field {
+                span.nx-field-label { (i18n::t(l, "automation.text")) }
+                textarea name={ (at) ".text" } rows="5" { (step.text) }
+            }
+            p.nx-note { (i18n::t_with(l, "automation.placeholders", &[("names", names.join(" "))])) }
+            label.nx-field {
+                span.nx-field-label { (i18n::t(l, "automation.subject_other")) }
+                input type="text" name={ (at) ".subj_other" } value=(step.subject_other) maxlength="200";
+            }
+            label.nx-field {
+                span.nx-field-label { (i18n::t(l, "automation.text_other")) }
+                textarea name={ (at) ".text_other" } rows="5" { (step.text_other) }
+            }
+            (self.print_select(k, step))
+        }
+    }
+
     fn step(&self, k: usize, step: &StepDraft, count: usize, values: &formula::Form) -> Markup {
         let l = self.l;
         let inside = self.place.inside;
@@ -743,6 +989,17 @@ impl Editor<'_> {
                                     }
                                 }
                             }
+                        }
+                    }
+                    "send_mail" => (self.mail(k, step)),
+                    "attach_pdf" => {
+                        (self.print_select(k, step))
+                        label.nx-field {
+                            span.nx-field-label { (i18n::t(l, "automation.keep_in")) }
+                            @let files: Vec<&Field> = self.place.table.active_fields()
+                                .filter(|f| matches!(f.ty, FieldType::File | FieldType::Files))
+                                .collect();
+                            (self.field_select(&format!("{at}.field"), &files, &step.field))
                         }
                     }
                     "refuse" => {

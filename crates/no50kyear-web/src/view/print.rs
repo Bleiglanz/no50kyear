@@ -391,6 +391,182 @@ pub fn job(
     }
 }
 
+/// The handler of [`no50kyear_records::hooks::AFTER_COMMIT_JOB`] (plan
+/// 6.5b): what an automation's action does once its write is saved — a
+/// PDF of the record kept in one of its file fields, or mails with the PDF
+/// put in the queue — as the user of the job, in one transaction, which
+/// keeps its result: a job that has one is done.
+pub fn automation_job(
+    files: Arc<Files>,
+    catalog: Arc<no50kyear_catalog::CatalogCache>,
+) -> impl Fn(
+    no50kyear_jobs::Job,
+    no50kyear_jobs::Context,
+) -> std::pin::Pin<Box<dyn Future<Output = no50kyear_jobs::Outcome> + Send>>
++ Send
++ Sync
++ 'static {
+    move |job, ctx| {
+        let (files, catalog) = (files.clone(), catalog.clone());
+        Box::pin(async move {
+            let pool = ctx.db.app.clone();
+            no50kyear_records::hooks::logging(pool, after_commit(&files, &catalog, job, ctx)).await
+        })
+    }
+}
+
+/// The largest PDF a mail carries.
+const MAILED_PDF_MAX: usize = 10 * 1024 * 1024;
+
+async fn after_commit(
+    files: &Files,
+    catalog: &no50kyear_catalog::CatalogCache,
+    job: no50kyear_jobs::Job,
+    ctx: no50kyear_jobs::Context,
+) -> no50kyear_jobs::Outcome {
+    use no50kyear_core::automation::Action;
+    use no50kyear_jobs::Failure;
+    let Some(workspace) = job.workspace_id else {
+        return Err(Failure::permanent("an automation belongs to a workspace"));
+    };
+    let p = &job.payload;
+    let (Some(table), Some(record), Some(automation), Some(name)) = (
+        p["table"].as_str(),
+        p["record"].as_i64(),
+        p["automation"].as_i64(),
+        p["name"].as_str(),
+    ) else {
+        return Err(Failure::permanent(
+            "the payload is not one of an automation",
+        ));
+    };
+    let action: Action = serde_json::from_value(p["action"].clone()).map_err(Failure::permanent)?;
+    let (print, keep_in) = match &action {
+        Action::AttachPdf { print, field } => (print.clone(), Some(field.clone())),
+        Action::SendMail {
+            attach: Some(print),
+            ..
+        } => (print.clone(), None),
+        _ => {
+            return Err(Failure::permanent(
+                "not an action that runs after its write",
+            ));
+        }
+    };
+    let mut tx = ctx.begin().await?;
+    let done: Option<Json> = sqlx::query_scalar("SELECT result FROM meta.job WHERE id = $1")
+        .bind(job.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(Failure::retry)?;
+    if done.is_some() {
+        return Ok(());
+    }
+    // The workspace's own language: the PDF goes to whoever the action names.
+    let (main, zone): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT (SELECT settings ->> 'main_locale' FROM meta.workspace WHERE id = $1), meta.ctx_time_zone()",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(Failure::retry)?;
+    let locale = main
+        .as_deref()
+        .and_then(Locale::from_code)
+        .unwrap_or(Locale::En);
+    let zone: Tz = zone.and_then(|z| z.parse().ok()).unwrap_or(Tz::UTC);
+    let catalog = catalog
+        .get_in(&mut tx, workspace, locale.into())
+        .await
+        .map_err(failure)?
+        .shown;
+    let records = Records::open(&mut tx, &catalog, table)
+        .await
+        .map_err(failure)?;
+    // Deleted meanwhile, or no longer readable: nothing to print.
+    let current = match records.get(&mut tx, record).await {
+        Ok(current) => current,
+        Err(e) if e.kind == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(failure(e)),
+    };
+    let layout = records.usable_print(&print).map_err(failure)?;
+    let def = layout
+        .definition()
+        .ok_or_else(|| Failure::permanent("print.not_found"))?;
+    let (printed, title) = printed(
+        files, &mut tx, &catalog, &records, &def, record, locale, zone, false,
+    )
+    .await
+    .map_err(failure)?;
+    let file = file_name(&layout.name, &title);
+    match (&action, keep_in) {
+        (_, Some(field)) => {
+            let target = records
+                .readable()
+                .into_iter()
+                .find(|f| f.internal_name == field)
+                .ok_or_else(|| Failure::permanent("field.not_found"))?;
+            let body = futures_util::stream::iter([Ok::<_, std::io::Error>(
+                axum::body::Bytes::from(printed.pdf),
+            )]);
+            let document = files
+                .upload(&mut tx, workspace, &file, body)
+                .await
+                .map_err(failure)?;
+            let value = match (target.ty, current.value(target.id)) {
+                (FieldType::Files, Value::Files(ids)) => {
+                    Value::Files(ids.iter().copied().chain([document.id]).collect())
+                }
+                (FieldType::Files, _) => Value::Files(vec![document.id]),
+                _ => Value::File(document.id),
+            };
+            records
+                .update_for_automation(
+                    &mut tx,
+                    record,
+                    current.rev,
+                    &[(target.internal_name.clone(), value)],
+                    (automation, name),
+                )
+                .await
+                .map_err(|e| match e.kind {
+                    // Changed meanwhile: another attempt reads it again.
+                    ErrorKind::Conflict => Failure::retry(e.code),
+                    _ => failure(e),
+                })?;
+        }
+        (Action::SendMail { to, mail, .. }, None) => {
+            if printed.pdf.len() > MAILED_PDF_MAX {
+                return Err(Failure::permanent(
+                    "the PDF is too large to be mailed (10 MB)",
+                ));
+            }
+            for mut outgoing in records
+                .automation_mails(&mut tx, to, mail, record)
+                .await
+                .map_err(failure)?
+            {
+                outgoing.attachments = vec![no50kyear_auth::Attachment {
+                    name: file.clone(),
+                    content_type: "application/pdf".into(),
+                    bytes: printed.pdf.clone(),
+                }];
+                no50kyear_jobs::mail::enqueue(&mut tx, workspace, &outgoing)
+                    .await
+                    .map_err(Failure::retry)?;
+            }
+        }
+        _ => {}
+    }
+    sqlx::query("UPDATE meta.job SET result = $2 WHERE id = $1")
+        .bind(job.id)
+        .bind(json!({ "record": record }))
+        .execute(&mut *tx)
+        .await
+        .map_err(Failure::retry)?;
+    tx.commit().await.map_err(Failure::retry)
+}
+
 fn failure(error: Error) -> no50kyear_jobs::Failure {
     if error.kind == ErrorKind::Internal {
         no50kyear_jobs::Failure::retry(error.code)

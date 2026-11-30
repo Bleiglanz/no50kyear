@@ -16,7 +16,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use no50kyear_auth::mail::{Mailer, Outgoing};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use no50kyear_auth::mail::{Attachment, Mailer, Outgoing};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 
@@ -52,6 +54,11 @@ pub async fn enqueue(
         "html": mail.html,
         "sender_name": mail.sender_name.clone().or(name),
         "reply_to": mail.reply_to.clone().or(reply_to),
+        "attachments": mail.attachments.iter().map(|a| json!({
+            "name": a.name,
+            "content_type": a.content_type,
+            "data": STANDARD.encode(&a.bytes),
+        })).collect::<Vec<_>>(),
     });
     crate::enqueue(
         conn,
@@ -111,6 +118,19 @@ async fn send(mailer: Option<&Mailer>, per_hour: u32, job: Job, ctx: Context) ->
         html: text(p, "html"),
         sender_name: text(p, "sender_name"),
         reply_to: text(p, "reply_to"),
+        attachments: p["attachments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| {
+                Some(Attachment {
+                    name: text(a, "name")?,
+                    content_type: text(a, "content_type")?,
+                    bytes: STANDARD.decode(a["data"].as_str()?).ok()?,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| Failure::permanent("an attachment of the payload is not one"))?,
     };
     match mailer.send_mail(&mail).await {
         Ok(()) => Ok(()),

@@ -24,6 +24,7 @@ pub mod history;
 pub mod hooks;
 pub mod import;
 pub mod links;
+pub mod mails;
 pub mod notifications;
 pub mod pages;
 pub mod prints;
@@ -1264,6 +1265,22 @@ impl<'a> Records<'a> {
     ) -> Result<Record, Error> {
         self.update_in(conn, id, rev, changes, &mut Chain::default())
             .await
+    }
+
+    /// [`Self::update`] by the job of an automation after its write (a PDF
+    /// kept in a field, plan 6.5b): that automation counts as running for
+    /// the record, so the change does not set it going again.
+    pub async fn update_for_automation(
+        &self,
+        conn: &mut PgConnection,
+        id: i64,
+        rev: i64,
+        changes: &[(String, Value)],
+        automation: (i64, &str),
+    ) -> Result<Record, Error> {
+        let mut chain = Chain::default();
+        chain.running_for(automation.0, id, automation.1);
+        self.update_in(conn, id, rev, changes, &mut chain).await
     }
 
     /// [`Self::update`] as part of what one write has set going.

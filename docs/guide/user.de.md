@@ -617,8 +617,19 @@ der Sprache dessen, der die Änderung macht.
   Datensatz einer Tabelle anlegen, auf Wunsch mit diesem verknüpft;
   Felder der Datensätze setzen, zu denen eine Verknüpfung führt; den
   Datensatz oder die verknüpften Datensätze löschen; die Änderung mit
-  einer Meldung in beiden Sprachen ablehnen. Ein Feld „wird“ zu einem
-  Wert, oder eine Zahl „wächst um“ bzw. „sinkt um“ einen Wert.
+  einer Meldung in beiden Sprachen ablehnen; **eine Mail senden**; **den
+  Datensatz mit einem Drucklayout in ein Dateifeld drucken**. Ein Feld
+  „wird“ zu einem Wert, oder eine Zahl „wächst um“ bzw. „sinkt um“ einen
+  Wert.
+- **Mails** gehen an die Adresse in einem E-Mail-Feld, an das Mitglied in
+  einem Benutzerfeld, an die Mitglieder mit einer Rolle oder an
+  eingetippte Adressen — jede Adresse einmal. Betreff und Text werden in
+  beiden Sprachen geschrieben; `{feld}` steht für den Wert eines Feldes
+  (`{name}`, `{stock}`). Ein Mitglied bekommt die Mail in seiner Sprache,
+  alle anderen in der des Arbeitsbereichs. Eine Mail kann das PDF des
+  Datensatzes mit einem Drucklayout mitnehmen. Mails gehen erst hinaus,
+  wenn die Änderung gespeichert ist; eine abgelehnte Änderung sendet
+  keine.
 - **Werte** werden durch Zeigen zusammengesetzt, wie die Formel eines
   berechneten Feldes: Felder des Datensatzes, Zahlen, Texte, Daten,
   Summen, „erster mit Wert“, „wenn … dann … sonst“, und jedes Feld noch

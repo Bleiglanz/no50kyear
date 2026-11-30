@@ -16,7 +16,9 @@ calamine = { version = "0.38.0", features = ["dates"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 chrono-tz = "0.10.4"
 csv = "1.4.0"
+no50kyear-auth = { version = "0.4.0", path = "../no50kyear-auth" }
 no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
+no50kyear-jobs = { version = "0.4.0", path = "../no50kyear-jobs" }
 no50kyear-query = { version = "0.4.0", path = "../no50kyear-query" }
 rust_xlsxwriter = { version = "0.104.0", default-features = false, features = ["chrono"] }
 serde_json = "1.0.154"

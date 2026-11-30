@@ -597,3 +597,156 @@ async fn the_role_automations_act_with_is_given_on_the_members_page() {
         .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
 }
+
+#[tokio::test]
+async fn an_automation_keeps_a_pdf_and_mails_it_once_its_write_is_saved() {
+    use no50kyear_jobs::{Options, Registry, Worker};
+    let sink = smtp_sink().await;
+    let site = site_mailing(sink.port).await;
+    let mut olga = lab(&site).await;
+    let items = "/w/4/a/lab/t/items";
+    let made = olga
+        .post(
+            &site,
+            &format!("{items}/fields"),
+            "name=Sheet+PDF&type=file",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    let sheet = olga
+        .post(&site, &format!("{items}/prints"), "name=Sheet")
+        .await;
+    assert_eq!(sheet.status, StatusCode::NO_CONTENT, "{}", sheet.body);
+    let made = olga
+        .post(
+            &site,
+            &format!("{items}/records?view=all"),
+            "_form=1&f.name=Bolt&f.stock=10",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+
+    // Put together in the editor: on any change, keep a PDF, and mail one.
+    let editor = olga
+        .post(
+            &site,
+            &format!("{items}/automation-form"),
+            "ev.update=1&a.0.do=send_mail&a.0.r.0.k=address&a.0.r.0.v=&do=to_more.0",
+        )
+        .await;
+    assert!(
+        editor.body.contains("name=\"a.0.r.1.k\""),
+        "{}",
+        editor.body
+    );
+    assert!(
+        editor.body.contains("{stock}"),
+        "the placeholders are offered"
+    );
+    let saved = olga
+        .post(
+            &site,
+            &format!("{items}/automations"),
+            "name=Paper&ev.update=1\
+             &a.0.do=attach_pdf&a.0.print=sheet&a.0.field=sheet_pdf\
+             &a.1.do=send_mail&a.1.r.0.k=address&a.1.r.0.v=store%40example.org\
+             &a.1.subj=Stock+of+%7Bname%7D&a.1.text=%7Bname%7D%3A+%7Bstock%7D&a.1.print=sheet\
+             &run_as=writer",
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let def = scalar_text(
+        &site.t,
+        "SELECT def::text FROM meta.automation WHERE internal_name = 'paper'",
+    )
+    .await;
+    assert!(def.contains(r#""attach": "sheet""#), "{def}");
+    assert!(def.contains(r#""subject": "Stock of {name}""#), "{def}");
+
+    // A change in the grid: nothing is printed or sent in the write itself.
+    let batch = olga
+        .json(
+            &site,
+            axum::http::Method::PATCH,
+            &format!("{items}/records?view=all"),
+            r#"{"rows":[{"id":1,"rev":1,"set":{"stock":"3"}}]}"#,
+        )
+        .await;
+    assert!(batch.status.is_success(), "{}", batch.body);
+    assert_eq!(sink.mails().len(), 0);
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.job WHERE kind = 'automations.after_commit'")
+            .await,
+        2
+    );
+
+    // The worker does them.
+    let config = no50kyear_core::config::Mail {
+        host: "127.0.0.1".into(),
+        port: sink.port,
+        security: no50kyear_core::config::MailSecurity::Off,
+        login: None,
+        from: "no-reply@example.org".into(),
+        per_hour: 500,
+    };
+    let mailer = no50kyear_auth::Mailer::new(&config, "https://data.example.org").unwrap();
+    let cache = no50kyear_catalog::CatalogCache::new();
+    let worker = Worker::new(
+        site.t.db.clone(),
+        Registry::new()
+            .register(
+                no50kyear_records::hooks::AFTER_COMMIT_JOB,
+                no50kyear_web::view::print::automation_job(site.files.clone(), cache),
+            )
+            .register(
+                no50kyear_jobs::mail::MAIL_JOB,
+                no50kyear_jobs::mail::job(Some(std::sync::Arc::new(mailer)), 500),
+            ),
+        Options {
+            poll: std::time::Duration::from_millis(20),
+            ..Options::default()
+        },
+    );
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let running = tokio::spawn(worker.run(stopped));
+    let kept = || {
+        site.t
+            .count("SELECT count(*) FROM ws_4_v.items WHERE sheet_pdf IS NOT NULL")
+    };
+    for _ in 0..1000 {
+        if sink.mails().len() == 1 && kept().await == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stop.send(true).unwrap();
+    running.await.unwrap().unwrap();
+    let failed = scalar_text(
+        &site.t,
+        "SELECT coalesce(string_agg(kind || ': ' || last_error, '; '), '') FROM meta.job WHERE last_error IS NOT NULL",
+    )
+    .await;
+    assert_eq!(failed, "");
+    assert_eq!(kept().await, 1, "the PDF is kept in the field");
+    let mails = sink.mails();
+    assert_eq!(mails.len(), 1);
+    assert!(mails[0].contains("To: <store@example.org>"), "{}", mails[0]);
+    assert!(
+        mails[0].contains("Content-Type: application/pdf"),
+        "{}",
+        mails[0]
+    );
+    assert!(
+        mails[0].contains("filename=\"Sheet Bolt.pdf\""),
+        "{}",
+        mails[0]
+    );
+    // The change of the field by the PDF set the automation going no more.
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.job WHERE kind = 'automations.after_commit'")
+            .await,
+        2
+    );
+}

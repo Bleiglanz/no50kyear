@@ -4305,3 +4305,159 @@ async fn automations_that_set_going_more_than_allowed_are_refused_with_their_cha
         200
     );
 }
+
+/// The mails put in the queue, as "to | subject | text", in their order.
+async fn queued_mails(lab: &Lab) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT concat_ws(' | ', payload->>'to', payload->>'subject', payload->>'text') \
+         FROM meta.job WHERE kind = 'mail.send' ORDER BY id",
+    )
+    .fetch_all(lab.t.db.owner())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_automation_mails_in_the_recipients_language_only_if_its_write_is_saved() {
+    let lab = lab().await;
+    // Bob reads German.
+    lab.t
+        .owner_sql("UPDATE meta.usr SET locale = 'de' WHERE email = 'bob@example.org'")
+        .await;
+    let field = |n: &str| json!({"op": "field", "name": n});
+    automation(
+        &lab,
+        "items",
+        "Low stock",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["update"], "fields": ["stock"]},
+            "condition": {"op": "lt", "left": field("stock"), "right": {"op": "lit", "type": "number", "value": "5"}},
+            "actions": [{"do": "send_mail",
+                "to": [{"kind": "role", "role": "viewer"}, {"kind": "role", "role": "editor"},
+                       {"kind": "address", "address": "store@example.org"},
+                       {"kind": "address", "address": "Store@example.org"}],
+                "mail": {"subject": "Low stock: {name}", "text": "{name} has {stock} left.",
+                         "other": {"de": {"subject": "Wenig Bestand: {name}", "text": "{name}: noch {stock}."}}}}]
+        }),
+    )
+    .await;
+    automation(
+        &lab,
+        "items",
+        "Never below zero",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["update"]},
+            "condition": {"op": "lt", "left": field("stock"), "right": {"op": "lit", "type": "number", "value": "0"}},
+            "actions": [{"do": "refuse", "message": "Not below zero."}]
+        }),
+    )
+    .await;
+    automation(
+        &lab,
+        "items",
+        "Gone",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["delete"]},
+            "actions": [{"do": "send_mail", "to": [{"kind": "address", "address": "store@example.org"}],
+                         "mail": {"subject": "{name} deleted", "text": "It is gone."}}]
+        }),
+    )
+    .await;
+
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    let bolt = items
+        .create(
+            &mut tx,
+            &named(&[("name", text("Bolt")), ("stock", number("10"))]),
+        )
+        .await
+        .unwrap();
+    let bolt = items
+        .update(
+            &mut tx,
+            bolt.id,
+            bolt.rev,
+            &named(&[("stock", number("2.5"))]),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    // Each address once, members in their language, the others in the
+    // workspace's; the number as each language writes it.
+    assert_eq!(
+        queued_mails(&lab).await,
+        [
+            "bob@example.org | Wenig Bestand: Bolt | Bolt: noch 2,5.",
+            "alice@example.org | Low stock: Bolt | Bolt has 2.5 left.",
+            "store@example.org | Low stock: Bolt | Bolt has 2.5 left.",
+        ]
+    );
+
+    // A write that is refused sends nothing.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    refused(
+        items
+            .update(
+                &mut tx,
+                bolt.id,
+                bolt.rev,
+                &named(&[("stock", number("-1"))]),
+            )
+            .await,
+        ErrorKind::NotValid,
+        "automation.refused",
+    );
+    // A deletion mails what the record was.
+    items.delete(&mut tx, bolt.id, None).await.unwrap();
+    tx.commit().await.unwrap();
+    let mails = queued_mails(&lab).await;
+    assert_eq!(mails.len(), 4, "{mails:?}");
+    assert_eq!(mails[3], "store@example.org | Bolt deleted | It is gone.");
+
+    // What cannot be: a PDF of a record that is deleted, a recipient field
+    // that holds no address, a placeholder of no field.
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    for (wrong, code) in [
+        (
+            json!({"do": "send_mail", "to": [{"kind": "field", "field": "name"}],
+                   "mail": {"subject": "x", "text": "y"}}),
+            "automation.mail_not_valid",
+        ),
+        (
+            json!({"do": "send_mail", "to": [{"kind": "address", "address": "a@example.org"}],
+                   "mail": {"subject": "{nothing}", "text": "y"}}),
+            "automation.field_unknown",
+        ),
+        (
+            json!({"do": "send_mail", "to": [{"kind": "address", "address": "a@example.org"}],
+                   "mail": {"subject": "x", "text": " "}}),
+            "mail.text_not_valid",
+        ),
+        (
+            json!({"do": "attach_pdf", "print": "none", "field": "name"}),
+            "automation.actions_not_valid",
+        ),
+    ] {
+        let def =
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]}, "actions": [wrong]});
+        let e = items
+            .create_automation(
+                &mut tx,
+                &no50kyear_records::automations::AutomationInput {
+                    name: "Wrong".into(),
+                    internal_name: String::new(),
+                    run_as: no50kyear_core::catalog::RunAs::Writer,
+                    def: no50kyear_core::document::validate_for_write(&def).unwrap(),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(e.fields.iter().any(|f| f.code == code), "{code}: {e:?}");
+    }
+}

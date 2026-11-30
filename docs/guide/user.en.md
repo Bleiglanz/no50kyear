@@ -541,8 +541,16 @@ change.
 - **Actions,** one after the other: set fields of the record; make a
   record of a table, linked to this one if wanted; set fields of the
   records a link leads to; delete the record or the records a link leads
-  to; refuse the change with a message in both languages. A field
-  “becomes” a value, or a number “grows by” or “shrinks by” one.
+  to; refuse the change with a message in both languages; **send a
+  mail**; **print the record into a file field** with a print layout. A
+  field “becomes” a value, or a number “grows by” or “shrinks by” one.
+- **Mails** go to the address in an e-mail field, the member a user field
+  names, the members with a role, or addresses you type — each address
+  once. Subject and text are written in both languages; `{field}` stands
+  for the value of a field (`{name}`, `{stock}`). A member gets the mail
+  in their language, everyone else in the workspace's. A mail can carry
+  the PDF of the record through a print layout. Mails go out only after
+  the change is saved; a refused change sends none.
 - **Values** are put together by pointing, as in the formula of a
   calculated field: fields of the record, numbers, texts, dates, sums,
   “first with a value”, “if … then … else”, and every field once more as

@@ -2861,6 +2861,7 @@ dependencies = [
 name = "no50kyear-jobs"
 version = "0.4.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "chrono-tz",
  "croner",
@@ -2916,6 +2917,7 @@ dependencies = [
  "no50kyear-catalog",
  "no50kyear-core",
  "no50kyear-ddl",
+ "no50kyear-jobs",
  "no50kyear-query",
  "rust_xlsxwriter",
  "serde_json",

@@ -26,6 +26,8 @@ pub const ACTIONS_MAX: usize = 20;
 pub const ASSIGNS_MAX: usize = 50;
 /// Longest message of a refusal, in characters.
 pub const MESSAGE_MAX: usize = 500;
+/// Most recipients of a mail an automation sends.
+pub const RECIPIENTS_MAX: usize = 20;
 /// The prefix under which the value before the change is known to the
 /// evaluator: `old:<internal name>`. An internal name has no colon.
 pub const OLD: &str = "old:";
@@ -109,6 +111,33 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         other: BTreeMap<String, String>,
     },
+    /// Sends a mail to each recipient (plan 6.5b), through the queue once
+    /// the write is saved; with `attach`, the PDF of the record through
+    /// that print layout goes with it.
+    SendMail {
+        to: Vec<Recipient>,
+        mail: crate::mail::Template,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attach: Option<String>,
+    },
+    /// Once the write is saved, prints the record with the layout `print`
+    /// and keeps the PDF in its file field `field` (plan 6.5b).
+    AttachPdf { print: String, field: String },
+}
+
+/// Whom a mail of an automation goes to (step6-goal.md Q12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Recipient {
+    /// The address in an e-mail field of the record.
+    Field { field: String },
+    /// The member a user field of the record names.
+    User { field: String },
+    /// The members with a role: `admin`, `editor`, `viewer` or a custom
+    /// role as rules name it (`r<id>`).
+    Role { role: String },
+    /// An address the administrator typed.
+    Address { address: String },
 }
 
 impl Action {
@@ -119,7 +148,14 @@ impl Action {
             Action::UpdateLinked { .. } => "update_linked",
             Action::DeleteRecord { .. } => "delete_record",
             Action::Refuse { .. } => "refuse",
+            Action::SendMail { .. } => "send_mail",
+            Action::AttachPdf { .. } => "attach_pdf",
         }
+    }
+
+    /// Whether it runs after the write is saved, as a job, rather than in it.
+    pub fn after_commit(&self) -> bool {
+        matches!(self, Action::SendMail { .. } | Action::AttachPdf { .. })
     }
 
     /// The fields the action sets.
@@ -128,7 +164,10 @@ impl Action {
             Action::SetField { set }
             | Action::CreateRecord { set, .. }
             | Action::UpdateLinked { set, .. } => set,
-            Action::DeleteRecord { .. } | Action::Refuse { .. } => &[],
+            Action::DeleteRecord { .. }
+            | Action::Refuse { .. }
+            | Action::SendMail { .. }
+            | Action::AttachPdf { .. } => &[],
         }
     }
 }
@@ -233,6 +272,15 @@ impl AutomationDef {
                 }
                 Action::DeleteRecord { link } => out.extend(link.iter().map(|l| own(l))),
                 Action::Refuse { .. } => {}
+                Action::SendMail { to, mail, .. } => {
+                    for recipient in to {
+                        if let Recipient::Field { field } | Recipient::User { field } = recipient {
+                            out.push(own(field));
+                        }
+                    }
+                    out.extend(mail.placeholders().iter().map(|f| own(f)));
+                }
+                Action::AttachPdf { field, .. } => out.push(own(field)),
             }
         }
         out

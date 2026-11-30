@@ -20,6 +20,11 @@
 //!   ([`Chain`]): up to `automations.depth` deep, and no automation for the
 //!   record it is already running for. At most `automations.actions`
 //!   writes for one write from outside and all it sets going.
+//! * Sending a mail renders it here, from the record as it is, and puts
+//!   it in the queue in the write: it goes only if the write is saved. A
+//!   mail with a PDF and keeping a PDF in a field need the print engine:
+//!   they are a job of their own ([`AFTER_COMMIT_JOB`]) put in the queue
+//!   the same way, which does them as the same user once the write is saved.
 //! * Each automation that runs is logged (`meta.automation_run`, plan
 //!   6.1c): a run that was done in the write, so that it stays only if
 //!   the write stays; a refused or failed one — whose write is taken back —
@@ -48,6 +53,11 @@ use std::time::Instant;
 use uuid::Uuid;
 
 static LIMITS: OnceLock<Automations> = OnceLock::new();
+
+/// The job that does what an action does after the write is saved (a mail
+/// with a PDF, a PDF kept in a field): payload `table`, `record`,
+/// `automation` (id), `name` and the `action` itself, as it was then.
+pub const AFTER_COMMIT_JOB: &str = "automations.after_commit";
 
 tokio::task_local! {
     /// Where refused and failed runs are logged: the app pool of the
@@ -113,6 +123,11 @@ impl Chain {
             self.writer = Some(read);
         }
         Ok(())
+    }
+
+    /// An automation that counts as running for `record` from the start.
+    pub(crate) fn running_for(&mut self, automation: i64, record: i64, name: &str) {
+        self.running.push((automation, record, name.to_string()));
     }
 
     fn names(&self, next: Option<&str>) -> String {
@@ -547,6 +562,42 @@ impl<'a> Records<'a> {
                             .await
                             .map_err(|e| attributed(e, name))?;
                     }
+                }
+                Step::SendMail {
+                    to,
+                    mail,
+                    attach: None,
+                } => {
+                    chain.spend()?;
+                    for outgoing in self.automation_mails(conn, to, mail, id).await? {
+                        no50kyear_jobs::mail::enqueue(conn, self.catalog.workspace.id, &outgoing)
+                            .await
+                            .map_err(internal)?;
+                    }
+                }
+                Step::SendMail {
+                    attach: Some(_), ..
+                }
+                | Step::AttachPdf { .. } => {
+                    chain.spend()?;
+                    let payload = serde_json::json!({
+                        "table": self.table.internal_name,
+                        "record": id,
+                        "automation": automation.id,
+                        "name": automation.name,
+                        "action": serde_json::to_value(step).map_err(Error::internal)?,
+                    });
+                    no50kyear_jobs::enqueue(
+                        conn,
+                        &no50kyear_jobs::NewJob::new(
+                            Some(self.catalog.workspace.id),
+                            AFTER_COMMIT_JOB,
+                            payload,
+                        )
+                        .attempts(5),
+                    )
+                    .await
+                    .map_err(internal)?;
                 }
                 Step::DeleteRecord { link: None } => delete_itself = true,
                 Step::DeleteRecord { link: Some(link) } => {

@@ -34,6 +34,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   address with the workspace's sender name and reply-to address (its
   settings, “Mail”); a workspace sends at most `mail.per_hour` (500) an
   hour, more wait. Administration → Mail server sends a test mail.
+- **Automations send mails and print:** “send a mail” (to an e-mail
+  field, a member in a user field, the members of a role or typed
+  addresses, in each member's language, with `{field}` placeholders,
+  optionally with the record's PDF) and “print the record into a file
+  field” (migration 25). Both happen only once the change is saved.
 - **The runs of an automation** are logged: its editor page shows the
   latest, done, refused or failed, with the message, who wrote and how
   long it took (migration 24). Kept 30 days, refused and failed runs 90.

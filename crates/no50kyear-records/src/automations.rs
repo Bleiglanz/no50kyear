@@ -13,7 +13,7 @@ use crate::{Records, forbidden, internal};
 use chrono::{DateTime, Utc};
 use no50kyear_core::automation::{
     ACTIONS_MAX, ASSIGNS_MAX, AUTOMATIONS_MAX, Action, Assign, AutomationDef, Event, MESSAGE_MAX,
-    Mode, OLD, Trigger, expression, reads_old,
+    Mode, OLD, RECIPIENTS_MAX, Recipient, Trigger, expression, reads_old,
 };
 use no50kyear_core::catalog::{
     Automation, Field, FieldState, FieldType, RunAs, Table, internal_name_from, is_internal_name,
@@ -331,6 +331,79 @@ impl<'a> Records<'a> {
                     }
                     None => {}
                 },
+                Action::SendMail { to, mail, attach } => {
+                    let wrong = || bad(FieldError::new("definition", "automation.mail_not_valid"));
+                    if to.is_empty() || to.len() > RECIPIENTS_MAX {
+                        return Err(wrong());
+                    }
+                    for recipient in to {
+                        match recipient {
+                            Recipient::Field { field } | Recipient::User { field } => {
+                                let wanted = match recipient {
+                                    Recipient::Field { .. } => FieldType::Email,
+                                    _ => FieldType::User,
+                                };
+                                let found = Self::active_in(self.table, field)
+                                    .ok_or_else(|| unknown(field))?;
+                                if found.ty != wanted {
+                                    return Err(wrong());
+                                }
+                            }
+                            Recipient::Role { role } => {
+                                let known = matches!(role.as_str(), "admin" | "editor" | "viewer")
+                                    || role.strip_prefix('r').is_some_and(|n| {
+                                        !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+                                    });
+                                if !known {
+                                    return Err(wrong());
+                                }
+                            }
+                            Recipient::Address { address } => {
+                                if !no50kyear_core::value::is_email(address.trim()) {
+                                    return Err(wrong());
+                                }
+                            }
+                        }
+                    }
+                    if let Some(problem) = mail.problems().into_iter().next() {
+                        return Err(bad(problem));
+                    }
+                    if mail
+                        .other
+                        .keys()
+                        .any(|lang| Locale::from_code(lang).is_none())
+                    {
+                        return Err(wrong());
+                    }
+                    for name in mail.placeholders() {
+                        Self::active_in(self.table, &name).ok_or_else(|| unknown(&name))?;
+                    }
+                    if let Some(print) = attach {
+                        // A deleted record has nothing to print.
+                        if events.contains(&Event::Delete) {
+                            return Err(wrong());
+                        }
+                        self.usable_print(print).map_err(|_| {
+                            bad(FieldError::new("definition", "automation.print_unknown")
+                                .param("print", print))
+                        })?;
+                    }
+                }
+                Action::AttachPdf { print, field } => {
+                    let found = Self::active_in(self.table, field).ok_or_else(|| unknown(field))?;
+                    if events.contains(&Event::Delete)
+                        || !matches!(found.ty, FieldType::File | FieldType::Files)
+                    {
+                        return Err(bad(FieldError::new(
+                            "definition",
+                            "automation.actions_not_valid",
+                        )));
+                    }
+                    self.usable_print(print).map_err(|_| {
+                        bad(FieldError::new("definition", "automation.print_unknown")
+                            .param("print", print))
+                    })?;
+                }
                 Action::Refuse { message, other } => {
                     let fine = |t: &str| {
                         !t.trim().is_empty()
