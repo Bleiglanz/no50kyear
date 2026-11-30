@@ -4220,13 +4220,31 @@ async fn automations_that_set_going_more_than_allowed_are_refused_with_their_cha
 
     let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
     let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    // Logged as the web layer does: the failure on a connection of its own.
     let e = refused(
-        moves
-            .create(&mut tx, &named(&[("note", text("echo"))]))
-            .await,
+        no50kyear_records::hooks::logging(
+            lab.t.db.app.clone(),
+            moves.create(&mut tx, &named(&[("note", text("echo"))])),
+        )
+        .await,
         ErrorKind::NotValid,
         "automation.too_deep",
     );
+    // Once, for the automation where it went wrong (the third Echo, whose
+    // write would have set a fourth going); the done runs went with the write.
+    let mut logged = String::new();
+    for _ in 0..100 {
+        logged = scalar_text(
+            &lab.t,
+            "SELECT coalesce(string_agg(outcome || ' ' || code, ','), '') FROM meta.automation_run",
+        )
+        .await;
+        if !logged.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(logged, "failed automation.too_deep");
     assert!(
         e.params
             .iter()

@@ -20,6 +20,11 @@
 //!   ([`Chain`]): up to `automations.depth` deep, and no automation for the
 //!   record it is already running for. At most `automations.actions`
 //!   writes for one write from outside and all it sets going.
+//! * Each automation that runs is logged (`meta.automation_run`, plan
+//!   6.1c): a run that was done in the write, so that it stays only if
+//!   the write stays; a refused or failed one — whose write is taken back —
+//!   afterwards, on a connection of the pool set by [`logging`], in the
+//!   writer's session, once for the automation where it went wrong.
 
 use crate::{Records, internal};
 use no50kyear_core::automation::{
@@ -39,8 +44,23 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::OnceLock;
+use std::time::Instant;
+use uuid::Uuid;
 
 static LIMITS: OnceLock<Automations> = OnceLock::new();
+
+tokio::task_local! {
+    /// Where refused and failed runs are logged: the app pool of the
+    /// process that writes.
+    static LOG: sqlx::PgPool;
+}
+
+/// Runs `work` with `pool` as the place refused and failed runs of
+/// automations are logged. The web layer wraps every request in it, a job
+/// that writes records its work; without it they reach the server log only.
+pub async fn logging<F: Future>(pool: sqlx::PgPool, work: F) -> F::Output {
+    LOG.scope(pool, work).await
+}
 
 /// The limits of the operator configuration (`[automations]`); set once at
 /// start. Without it, the defaults.
@@ -59,6 +79,12 @@ pub(crate) struct Chain {
     running: Vec<(i64, i64, String)>,
     /// The writes automations made so far.
     writes: u32,
+    /// The writer's user and session, read before the first automation
+    /// runs: a failed run is logged with them after the write is gone.
+    writer: Option<(Option<Uuid>, Option<String>)>,
+    /// Whether the failure of this write is logged already: only the
+    /// automation where it went wrong is.
+    failure_logged: bool,
 }
 
 impl Chain {
@@ -72,6 +98,19 @@ impl Chain {
                     .param("actions", most)
                     .param("chain", self.names(None)),
             );
+        }
+        Ok(())
+    }
+
+    async fn writer(&mut self, conn: &mut PgConnection) -> Result<(), Error> {
+        if self.writer.is_none() {
+            let read: (Option<Uuid>, Option<String>) = sqlx::query_as(
+                "SELECT meta.ctx_user(), current_setting('no50kyear.session', true)",
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(internal)?;
+            self.writer = Some(read);
         }
         Ok(())
     }
@@ -261,13 +300,31 @@ impl<'a> Records<'a> {
                     return Err(Error::new(ErrorKind::NotValid, "automation.too_deep")
                         .param("chain", chain.names(Some(&automation.name))));
                 }
+                chain.writer(conn).await?;
                 chain
                     .running
                     .push((automation.id, id, automation.name.clone()));
+                let started = Instant::now();
                 let done = self
                     .run(conn, automation, &def, id, before, now.as_ref(), chain)
                     .await;
                 chain.running.pop();
+                let ran = Ran {
+                    workspace: self.catalog.workspace.id,
+                    automation: automation.id,
+                    version: automation.version,
+                    record: id,
+                    event,
+                    ms: i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX),
+                };
+                match &done {
+                    Ok(()) => ran.done(conn).await?,
+                    Err(error) if !chain.failure_logged => {
+                        chain.failure_logged = true;
+                        ran.went_wrong(error, chain.writer.clone().unwrap_or_default());
+                    }
+                    Err(_) => {}
+                }
                 done?;
             }
             Ok(())
@@ -566,6 +623,98 @@ impl<'a> Records<'a> {
                 .map_err(internal)?
         };
         Ok((theirs, ids))
+    }
+}
+
+/// One run of an automation, for the log.
+struct Ran {
+    workspace: i64,
+    automation: i64,
+    version: i32,
+    record: i64,
+    event: Event,
+    ms: i32,
+}
+
+impl Ran {
+    /// A run that was done, in the write it belongs to.
+    async fn done(&self, conn: &mut PgConnection) -> Result<(), Error> {
+        sqlx::query(
+            "INSERT INTO meta.automation_run \
+               (workspace_id, automation_id, version, record_id, event, outcome, duration_ms, ran_by) \
+             VALUES ($1, $2, $3, $4, $5, 'done', $6, meta.ctx_user())",
+        )
+        .bind(self.workspace)
+        .bind(self.automation)
+        .bind(self.version)
+        .bind(self.record)
+        .bind(self.event.as_str())
+        .bind(self.ms)
+        .execute(conn)
+        .await
+        .map_err(internal)?;
+        Ok(())
+    }
+
+    /// A run that was refused or failed: its write is taken back, so it is
+    /// logged on a connection of its own, in the writer's session, without
+    /// the write waiting for it.
+    fn went_wrong(self, error: &Error, (user, token): (Option<Uuid>, Option<String>)) {
+        let outcome = if error.code == "automation.refused" {
+            "refused"
+        } else {
+            "failed"
+        };
+        tracing::info!(
+            workspace = self.workspace,
+            automation = self.automation,
+            record = self.record,
+            outcome,
+            code = error.code,
+            "automation did not complete"
+        );
+        let (Ok(pool), Some(token)) = (LOG.try_with(Clone::clone), token) else {
+            return;
+        };
+        let code = error.code;
+        let params = serde_json::Value::Object(
+            error
+                .params
+                .iter()
+                .map(|(name, value)| (name.to_string(), serde_json::Value::String(value.clone())))
+                .collect(),
+        );
+        tokio::spawn(async move {
+            let written = async {
+                let mut tx = pool.begin().await?;
+                sqlx::query("SELECT set_config('no50kyear.session', $1, true)")
+                    .bind(&token)
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query(
+                    "INSERT INTO meta.automation_run \
+                       (workspace_id, automation_id, version, record_id, event, outcome, code, params, duration_ms, ran_by) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                )
+                .bind(self.workspace)
+                .bind(self.automation)
+                .bind(self.version)
+                .bind(self.record)
+                .bind(self.event.as_str())
+                .bind(outcome)
+                .bind(code)
+                .bind(params)
+                .bind(self.ms)
+                .bind(user)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await
+            }
+            .await;
+            if let Err(e) = written {
+                tracing::warn!(error = %e, automation = self.automation, "a run of an automation could not be logged");
+            }
+        });
     }
 }
 

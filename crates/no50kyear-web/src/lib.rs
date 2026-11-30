@@ -441,8 +441,22 @@ pub fn router(state: AppState) -> Router {
             .merge(api)
             .merge(browser)
             .route_layer(axum::middleware::from_fn(metrics::record))
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                automation_log,
+            ))
             .layer(axum::middleware::from_fn_with_state(state, csp::layer)),
     )
+}
+
+/// Every request may write records, and so run automations: a run that is
+/// refused or fails is logged on the app pool (`hooks::logging`).
+async fn automation_log(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    no50kyear_records::hooks::logging(state.db.app.clone(), next.run(request)).await
 }
 
 /// Every address no route has. Answered like any other error, in the

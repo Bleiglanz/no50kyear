@@ -38,6 +38,24 @@ pub struct AutomationInput {
     pub def: AutomationDef,
 }
 
+/// One run of an automation, from its execution log (plan 6.1c).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutomationRun {
+    pub version: i32,
+    pub record: Option<i64>,
+    /// `create`, `update` or `delete`.
+    pub event: String,
+    /// `done`, `refused` or `failed`.
+    pub outcome: String,
+    /// Why it was refused or failed: the error code and its parameters.
+    pub code: Option<String>,
+    pub params: Vec<(String, String)>,
+    pub duration_ms: i32,
+    /// Who wrote (or "Automation"); None if they are no longer a member.
+    pub ran_by: Option<String>,
+    pub ran_at: DateTime<Utc>,
+}
+
 /// A saved version of an automation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AutomationVersion {
@@ -599,6 +617,65 @@ impl<'a> Records<'a> {
             .await
             .map_err(internal)?;
         self.announce_automations(conn).await
+    }
+
+    /// The latest runs of an automation, at most `limit`, the latest
+    /// first. Administrators only.
+    pub async fn automation_runs(
+        &self,
+        conn: &mut PgConnection,
+        automation: &str,
+        limit: i64,
+    ) -> Result<Vec<AutomationRun>, Error> {
+        let current = self.own_automation(automation)?;
+        type RunRow = (
+            i32,
+            Option<i64>,
+            String,
+            String,
+            Option<String>,
+            Option<Value>,
+            i32,
+            Option<String>,
+            DateTime<Utc>,
+        );
+        let rows: Vec<RunRow> = sqlx::query_as(
+            "SELECT r.version, r.record_id, r.event, r.outcome, r.code, r.params, r.duration_ms, \
+                    m.display_name, r.ran_at \
+             FROM meta.automation_run r \
+             LEFT JOIN meta.workspace_members($2) m ON m.user_id = r.ran_by \
+             WHERE r.automation_id = $1 ORDER BY r.ran_at DESC, r.id DESC LIMIT $3",
+        )
+        .bind(current.id)
+        .bind(self.catalog.workspace.id)
+        .bind(limit.clamp(1, 1000))
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(internal)?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(version, record, event, outcome, code, params, duration_ms, ran_by, ran_at)| {
+                    AutomationRun {
+                        version,
+                        record,
+                        event,
+                        outcome,
+                        code,
+                        params: params
+                            .as_ref()
+                            .and_then(Value::as_object)
+                            .into_iter()
+                            .flatten()
+                            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                            .collect(),
+                        duration_ms,
+                        ran_by,
+                        ran_at,
+                    }
+                },
+            )
+            .collect())
     }
 
     /// The saved versions of an automation, the latest first.

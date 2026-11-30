@@ -27,7 +27,7 @@ use no50kyear_core::automation::{
 use no50kyear_core::catalog::{Automation, RunAs};
 use no50kyear_core::expr::{Expr, Ty};
 use no50kyear_records::Records;
-use no50kyear_records::automations::{AutomationInput, AutomationVersion};
+use no50kyear_records::automations::{AutomationInput, AutomationRun, AutomationVersion};
 
 /// Most tests of a condition the editor shows.
 const TESTS_MAX: usize = 10;
@@ -919,7 +919,59 @@ impl Editor<'_> {
     }
 }
 
-fn editor_page(place: &Place, draft: &Draft, versions: &[(AutomationVersion, String)]) -> Markup {
+/// The latest runs of an automation, from its execution log (plan 6.1c).
+fn runs_markup(place: &Place, runs: &[AutomationRun]) -> Markup {
+    let l = place.inside.visitor.locale;
+    let zone = zone(place.inside);
+    html! {
+        section.nx-automation-runs {
+            h2 { (i18n::t(l, "automation.runs")) }
+            @if runs.is_empty() {
+                p.nx-note { (i18n::t(l, "automation.no_runs")) }
+            } @else {
+                table.nx-table {
+                    thead { tr {
+                        th { (i18n::t(l, "automation.run_when")) }
+                        th { (i18n::t(l, "automation.run_who")) }
+                        th { (i18n::t(l, "automation.run_record")) }
+                        th { (i18n::t(l, "automation.run_outcome")) }
+                        th { (i18n::t(l, "automation.run_duration")) }
+                    } }
+                    tbody {
+                        @for run in runs {
+                            tr data-outcome=(run.outcome) data-version=(run.version) {
+                                td { (format::instant(l, run.ran_at, zone)) }
+                                td { (run.ran_by.clone().unwrap_or_else(|| i18n::t(l, "automation.someone"))) }
+                                td { @if let Some(record) = run.record { "#" (record) } }
+                                td {
+                                    span.nx-tag {
+                                        @match run.outcome.as_str() {
+                                            "done" => (i18n::t(l, "automation.outcome_done")),
+                                            "refused" => (i18n::t(l, "automation.outcome_refused")),
+                                            _ => (i18n::t(l, "automation.outcome_failed")),
+                                        }
+                                    }
+                                    @if let Some(code) = &run.code {
+                                        @let params: Vec<(&str, String)> = run.params.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+                                        " " (i18n::message(l, &format!("error.{code}"), &params).unwrap_or_else(|| code.clone()))
+                                    }
+                                }
+                                td { (i18n::t_with(l, "automation.duration", &[("ms", format::integer(l, i64::from(run.duration_ms)))])) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn editor_page(
+    place: &Place,
+    draft: &Draft,
+    versions: &[(AutomationVersion, String)],
+    runs: Option<&[AutomationRun]>,
+) -> Markup {
     let l = place.inside.visitor.locale;
     let title = if draft.editing.is_empty() {
         i18n::t(l, "automation.new")
@@ -930,6 +982,7 @@ fn editor_page(place: &Place, draft: &Draft, versions: &[(AutomationVersion, Str
         h1 { (title) }
         p { a href={ (place.base()) "/automations" } { (i18n::t_with(l, "automation.title", &[("table", place.table.name.clone())])) } }
         (Editor { place, l, wrong: None }.form(draft, None, versions))
+        @if let Some(runs) = runs { (runs_markup(place, runs)) }
     }
 }
 
@@ -948,12 +1001,15 @@ pub async fn list(
         &[("table", place.table.name.clone())],
     );
     let content = if sent(&query, "new").is_some() {
-        editor_page(&place, &Draft::new(), &[])
+        editor_page(&place, &Draft::new(), &[], None)
     } else {
         list_content(&place)
     };
     inside.page(&title, Some(&app), content, None)
 }
+
+/// How many runs the editor shows.
+const RUNS_SHOWN: i64 = 50;
 
 /// The versions of an automation, with the names of who saved them.
 async fn versions(
@@ -1007,10 +1063,20 @@ pub async fn show(
         Ok(v) => v,
         Err(e) => return respond(&e, &inside.visitor),
     };
+    let runs = async {
+        let mut tx = inside.principal.begin(&state.db).await?;
+        let records = Records::open(&mut tx, &inside.plain, &table).await?;
+        records.automation_runs(&mut tx, &name, RUNS_SHOWN).await
+    }
+    .await;
+    let runs = match runs {
+        Ok(runs) => runs,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
     inside.page(
         &automation.name,
         Some(&app),
-        editor_page(&place, &draft, &versions),
+        editor_page(&place, &draft, &versions, Some(&runs)),
         None,
     )
 }

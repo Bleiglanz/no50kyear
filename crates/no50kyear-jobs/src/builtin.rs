@@ -9,6 +9,9 @@ use sqlx::PgPool;
 pub const PURGE_JOBS: &str = "jobs.purge";
 /// Deletes sessions that expired more than a day ago.
 pub const PURGE_SESSIONS: &str = "sessions.purge";
+/// Deletes the log of automations (plan 6.1c, step6-goal.md Q9): runs that
+/// were done after 30 days, refused and failed ones after 90.
+pub const PURGE_AUTOMATION_RUNS: &str = "automations.purge_runs";
 
 async fn purge_jobs(job: Job, ctx: Context) -> Outcome {
     let days = job
@@ -47,17 +50,37 @@ async fn purge_sessions(_job: Job, ctx: Context) -> Outcome {
     Ok(())
 }
 
+async fn purge_automation_runs(_job: Job, ctx: Context) -> Outcome {
+    let removed = sqlx::query(
+        "DELETE FROM meta.automation_run WHERE ran_at < now() - interval '90 days' \
+            OR (outcome = 'done' AND ran_at < now() - interval '30 days')",
+    )
+    .execute(ctx.db.owner())
+    .await
+    .map_err(Failure::retry)?;
+    tracing::info!(
+        removed = removed.rows_affected(),
+        "runs of automations purged"
+    );
+    Ok(())
+}
+
 /// The handlers of the built-in kinds.
 pub fn registry() -> Registry {
     Registry::new()
         .register(PURGE_JOBS, purge_jobs)
         .register(PURGE_SESSIONS, purge_sessions)
+        .register(PURGE_AUTOMATION_RUNS, purge_automation_runs)
 }
 
-/// Makes sure the built-in schedules exist: both purges once a night. An
+/// Makes sure the built-in schedules exist: the purges once a night. An
 /// administrator may change or disable them; existing entries are left alone.
 pub async fn ensure_schedules(owner: &PgPool) -> Result<(), sqlx::Error> {
-    for (kind, cron) in [(PURGE_JOBS, "17 3 * * *"), (PURGE_SESSIONS, "47 3 * * *")] {
+    for (kind, cron) in [
+        (PURGE_JOBS, "17 3 * * *"),
+        (PURGE_SESSIONS, "47 3 * * *"),
+        (PURGE_AUTOMATION_RUNS, "37 3 * * *"),
+    ] {
         sqlx::query(
             "INSERT INTO meta.job_schedule (workspace_id, kind, cron, time_zone) VALUES (NULL, $1, $2, 'UTC') \
              ON CONFLICT (kind) WHERE workspace_id IS NULL DO NOTHING",

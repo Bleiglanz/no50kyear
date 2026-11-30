@@ -542,7 +542,12 @@ pub fn job(
 + 'static {
     move |job, ctx| {
         let (files, catalog) = (files.clone(), catalog.clone());
-        Box::pin(async move { run_job(&files, &catalog, job, ctx).await })
+        // Automations run for the rows; one that is refused or fails is
+        // logged on the app pool.
+        Box::pin(async move {
+            let pool = ctx.db.app.clone();
+            no50kyear_records::hooks::logging(pool, run_job(&files, &catalog, job, ctx)).await
+        })
     }
 }
 

@@ -891,6 +891,10 @@ async fn the_built_in_schedules_are_created_once_and_their_jobs_purge() {
     assert_eq!(
         rows,
         [
+            (
+                "automations.purge_runs".to_string(),
+                "37 3 * * *".to_string()
+            ),
             ("jobs.purge".to_string(), "0 1 * * *".to_string()),
             ("sessions.purge".to_string(), "47 3 * * *".to_string())
         ]
@@ -906,6 +910,15 @@ async fn the_built_in_schedules_are_created_once_and_their_jobs_purge() {
            (sha256('long-gone'), '00000000-0000-7000-8000-00000000000a', 'browser', now() - interval '3 days')",
     )
     .await;
+    // Runs of an automation: done ones stay 30 days, the others 90.
+    t.owner_sql(
+        "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, def) \
+           SELECT workspace_id, id, 'A', 'a', '{\"v\": 1}' FROM meta.tbl ORDER BY id LIMIT 1; \
+         INSERT INTO meta.automation_run (workspace_id, automation_id, version, event, outcome, duration_ms, ran_at) \
+           SELECT workspace_id, id, 1, 'create', o, 1, now() - make_interval(days => d) FROM meta.automation, \
+             (VALUES ('done', 40), ('done', 2), ('failed', 40), ('refused', 100)) v(o, d)",
+    )
+    .await;
     let mut conn = t.db.owner().acquire().await.unwrap();
     let purge = enqueue(
         &mut conn,
@@ -916,6 +929,12 @@ async fn the_built_in_schedules_are_created_once_and_their_jobs_purge() {
     let sessions = enqueue(
         &mut conn,
         &NewJob::new(None, builtin::PURGE_SESSIONS, json!({})),
+    )
+    .await
+    .unwrap();
+    let runs = enqueue(
+        &mut conn,
+        &NewJob::new(None, builtin::PURGE_AUTOMATION_RUNS, json!({})),
     )
     .await
     .unwrap();
@@ -935,6 +954,14 @@ async fn the_built_in_schedules_are_created_once_and_their_jobs_purge() {
 
     assert_eq!(job(&t, purge).await.0, "done");
     assert_eq!(job(&t, sessions).await.0, "done");
+    assert_eq!(job(&t, runs).await.0, "done");
+    let kept: Vec<String> = sqlx::query_scalar(
+        "SELECT outcome || ' ' || extract(day FROM now() - ran_at)::int FROM meta.automation_run ORDER BY ran_at DESC",
+    )
+    .fetch_all(t.db.owner())
+    .await
+    .unwrap();
+    assert_eq!(kept, ["done 2", "failed 40"]);
     assert_eq!(
         job(&t, bad).await,
         (

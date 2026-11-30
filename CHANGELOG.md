@@ -28,6 +28,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   grid, bulk changes, imports, the REST API and page scripts. An
   administrator can import without them (noted in the audit log). The
   role of “Automation” is given on the members page.
+- **The runs of an automation** are logged: its editor page shows the
+  latest, done, refused or failed, with the message, who wrote and how
+  long it took (migration 24). Kept 30 days, refused and failed runs 90.
 
 ## 0.4.0 — 2026-11-29
 

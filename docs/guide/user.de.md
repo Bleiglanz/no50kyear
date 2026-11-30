@@ -643,6 +643,11 @@ der Sprache dessen, der die Änderung macht.
 - Ein Feld oder eine Tabelle, die eine Automatisierung nennt, lässt sich
   weder umbenennen noch entfernen, solange sie das tut: zuerst die
   Automatisierung ändern.
+- **Läufe:** Der Editor einer Automatisierung listet ihre letzten Läufe
+  auf — wann, wer die Änderung gemacht hat, der Datensatz, ob sie erledigt,
+  abgelehnt oder fehlgeschlagen ist (mit der Meldung) und wie lange sie
+  gedauert hat. Läufe werden 30 Tage aufbewahrt, abgelehnte und
+  fehlgeschlagene 90.
 - **Die Rolle von „Automation“** wird auf der Seite **Mitglieder** des
   Arbeitsbereichs unter „Automatisierungen“ vergeben: eine Grundrolle und
   Rollen der Organisation, wie bei einem Mitglied. Solange sie keine hat,

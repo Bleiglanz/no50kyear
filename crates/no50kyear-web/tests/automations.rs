@@ -529,6 +529,50 @@ async fn an_automation_runs_the_same_on_every_way_records_are_written() {
         refused.body
     );
     assert_eq!(stock(&site).await, -594.0);
+
+    // The log (plan 6.1c): every run that was done, in its write; the
+    // refusals afterwards, on a connection of their own — a moment later.
+    let mut refusals = 0;
+    for _ in 0..100 {
+        refusals = site
+            .t
+            .count("SELECT count(*) FROM meta.automation_run WHERE outcome = 'refused' AND code = 'automation.refused'")
+            .await;
+        if refusals >= 6 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    // Form, grid, REST, nx, bulk, and the import's refused row.
+    assert!(refusals >= 6, "{refusals} refusals logged");
+    assert!(
+        site.t
+            .count("SELECT count(*) FROM meta.automation_run r JOIN meta.automation a ON a.id = r.automation_id WHERE a.internal_name = 'stock_follows' AND r.outcome = 'done'")
+            .await
+            >= 10
+    );
+    let editor = olga
+        .get(&site, &format!("{MOVES}/automations/too_much"))
+        .await;
+    assert!(
+        editor.body.contains("nx-automation-runs"),
+        "{}",
+        editor.body
+    );
+    assert!(
+        editor.body.contains("data-outcome=\"refused\""),
+        "{}",
+        editor.body
+    );
+    assert!(
+        editor.body.contains("Too much"),
+        "the message of the refusal"
+    );
+    // Not for Bob, an editor now.
+    let theirs = bob
+        .get(&site, &format!("{MOVES}/automations/too_much"))
+        .await;
+    assert_eq!(theirs.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

@@ -563,6 +563,10 @@ change.
   (“↑” moves one earlier).
 - A field or table an automation names can be neither renamed nor
   removed while it does: change the automation first.
+- **Runs:** the editor of an automation lists its latest runs — when,
+  who made the change, the record, whether it was done, refused or failed
+  (with the message), and how long it took. Runs are kept 30 days,
+  refused and failed ones 90.
 - **The role of “Automation”** is given on the page **Members** of the
   workspace, under “Automations”: a base role and roles of the
   organization, like a member's. Until it has one, automations that run

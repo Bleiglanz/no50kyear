@@ -319,6 +319,11 @@ workspace (`meta.usr` of kind `system`, `meta.automation_principal`,
 migration 23) through a session of five minutes that ends with the
 write. Its role is not in backups: set it again after a restore.
 
+Each run of an automation is logged in `meta.automation_run` (not in
+backups). The nightly maintenance job `automations.purge_runs` (03:37 UTC)
+keeps runs 30 days and refused or failed ones 90. A refused or failed run
+is also a line `automation did not complete` in the server log.
+
 ## Database access for reporting tools
 
 An administrator of a workspace can make a read-only login to the
