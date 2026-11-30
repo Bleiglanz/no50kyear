@@ -54,6 +54,23 @@ declare namespace nx {
     readonly button: HTMLElement;
   }
 
+  /** Where a custom component is shown (plan 7.3). */
+  interface ComponentContext {
+    readonly app: string;
+    /** Holds the template: the shadow root of the component, or the body of its frame. */
+    readonly root: ShadowRoot | HTMLElement;
+    /** The values the page or the form gives the props the component declares. */
+    readonly props: { readonly [prop: string]: string };
+    /** The parameters of the page (its query string). */
+    readonly params: { readonly [param: string]: string };
+    /** The table of the form; null on a page. */
+    readonly table: Name | null;
+    /** The record of the form as you may read it; null on a page or for a new record. */
+    readonly record: Record<Name> | null;
+    /** The same as the global nx; in a sandbox only reading records, toast and openRecord. */
+    readonly nx: Api;
+  }
+
   /** The page of the app that was opened. */
   interface OpenContext {
     readonly app: string;

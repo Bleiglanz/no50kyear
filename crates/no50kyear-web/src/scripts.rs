@@ -32,7 +32,7 @@ use no50kyear_core::error::{Error, ErrorKind};
 use no50kyear_core::format;
 use no50kyear_core::i18n::{self, Locale};
 use no50kyear_records::Records;
-use no50kyear_script::{self as script, Draft, Kind, Module, Version};
+use no50kyear_script::{self as script, Draft, Kind, Module, Parts, Version};
 use serde::Deserialize;
 
 fn kind_label(l: Locale, kind: Kind) -> String {
@@ -41,6 +41,7 @@ fn kind_label(l: Locale, kind: Kind) -> String {
         Kind::Globals => i18n::t(l, "script.kind_globals"),
         Kind::OnOpen => i18n::t(l, "script.kind_on_open"),
         Kind::Server => i18n::t(l, "script.kind_server"),
+        Kind::Component => i18n::t(l, "script.kind_component"),
     }
 }
 
@@ -221,6 +222,51 @@ pub struct Edited {
     source: String,
     #[serde(default)]
     rev: i64,
+    /// A component's other parts; the props one per line.
+    #[serde(default)]
+    template: String,
+    #[serde(default)]
+    style: String,
+    #[serde(default)]
+    props: String,
+    #[serde(default)]
+    sandboxed: Option<String>,
+}
+
+impl Edited {
+    fn parts(&self) -> Parts {
+        Parts {
+            template: self.template.clone(),
+            style: self.style.clone(),
+            props: self.props.lines().map(|p| p.trim().to_string()).collect(),
+            sandboxed: self.sandboxed.is_some(),
+        }
+    }
+}
+
+/// A plain text area for code: a component's template and CSS.
+fn code_area(
+    l: Locale,
+    label: &str,
+    name: &str,
+    text: &str,
+    rows: u32,
+    problems: &Problems,
+) -> Markup {
+    let problem = problems.field(name);
+    html! {
+        label.nx-field.nx-code {
+            span.nx-field-label { (label) }
+            textarea.nx-code-plain name=(name) rows=(rows) spellcheck="false" autocapitalize="off"
+              aria-invalid=[problem.map(|_| "true")] { (text) }
+            @if let Some(problem) = problem {
+                span.nx-field-error role="alert" { (problem) }
+            }
+        }
+        @if name == "props" {
+            p.nx-note { (i18n::t(l, "script.props_hint")) }
+        }
+    }
 }
 
 fn editor(
@@ -248,7 +294,7 @@ fn editor(
             p.nx-note #nx-script-state { (kind_label(l, module.kind)) " · " (state) }
             div.nx-row {
                 (field(&i18n::t(l, "form.name"), "name", "text", &edited.name, true, problems))
-                @if module.kind == Kind::Button {
+                @if matches!(module.kind, Kind::Button | Kind::Component) {
                     (field(&i18n::t(l, "form.internal_name"), "internal_name", "text", &edited.internal_name, true, problems))
                 }
             }
@@ -271,6 +317,16 @@ fn editor(
                 }
             }
             p.nx-editor-status #nx-editor-status aria-live="polite" {}
+            @if module.kind == Kind::Component {
+                (code_area(l, &i18n::t(l, "script.template"), "template", &edited.template, 10, problems))
+                (code_area(l, &i18n::t(l, "script.style"), "style", &edited.style, 8, problems))
+                (code_area(l, &i18n::t(l, "script.props"), "props", &edited.props, 4, problems))
+                label.nx-check {
+                    input type="checkbox" name="sandboxed" value="1" checked[edited.sandboxed.is_some()];
+                    span { (i18n::t(l, "script.sandboxed")) }
+                }
+                p.nx-note { (i18n::t(l, "script.sandboxed_hint")) }
+            }
             div.nx-row {
                 button type="button" hx-put=(address) { (i18n::t(l, "form.save")) }
                 button type="button" hx-post={ (address) "/publish" } { (i18n::t(l, "script.publish")) }
@@ -314,6 +370,10 @@ async fn editor_page(
         internal_name: module.internal_name.clone(),
         source: draft.source.clone(),
         rev: draft.rev,
+        template: draft.parts.template.clone(),
+        style: draft.parts.style.clone(),
+        props: draft.parts.props.join("\n"),
+        sandboxed: draft.parts.sandboxed.then(|| "1".to_string()),
     });
     Ok(editor(
         inside, app, module, &edited, &state, &versions, problems,
@@ -389,6 +449,7 @@ async fn store(
             &edited.name,
             &edited.internal_name,
             &edited.source,
+            &edited.parts(),
         )
         .await?;
         if publish {
@@ -506,6 +567,14 @@ pub async fn version(
             @if !version.published_by.is_empty() { " · " (version.published_by) }
         }
         pre.nx-script-source { code { (version.source) } }
+        @if module.kind == Kind::Component {
+            h2 { (i18n::t(l, "script.template")) }
+            pre.nx-script-source { code { (version.parts.template) } }
+            h2 { (i18n::t(l, "script.style")) }
+            pre.nx-script-source { code { (version.parts.style) } }
+            p { (i18n::t(l, "script.props")) ": " (version.parts.props.join(", ")) }
+            @if version.parts.sandboxed { p { (i18n::t(l, "script.sandboxed")) } }
+        }
         form method="post" action={ (address) "/versions/" (version.version) } {
             (form_start(&inside.principal.csrf(), &Problems::none()))
             button type="submit" { (i18n::t(l, "script.back_to")) }
@@ -597,6 +666,10 @@ pub async fn module(
             return Ok::<_, Error>((draft.source, format!("\"d{}\"", draft.rev), "no-store"));
         }
         let version = script::version(&mut tx, &module, None).await?;
+        // A sandboxed component runs in its frame only, never in the page.
+        if version.parts.sandboxed {
+            return Err(Error::new(ErrorKind::NotFound, "script.not_found").param("script", name));
+        }
         // Under the address of the version that runs, it is kept for good;
         // under any other (`./globals.js` imported), asked again every time.
         let cache = if wanted.v == Some(version.version) {

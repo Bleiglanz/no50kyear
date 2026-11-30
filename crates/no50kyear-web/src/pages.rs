@@ -58,6 +58,7 @@ pub(crate) fn kind_label(l: Locale, kind: Kind) -> String {
         Kind::Container => i18n::t(l, "component.kind_container"),
         Kind::Tabs => i18n::t(l, "component.kind_tabs"),
         Kind::Accordion => i18n::t(l, "component.kind_accordion"),
+        Kind::Custom => i18n::t(l, "component.kind_custom"),
     }
 }
 
@@ -347,6 +348,15 @@ fn body(ctx: &Ctx, c: &Component) -> Markup {
             "",
             &c.def.label,
             &c.def.script,
+            None,
+            None,
+        ),
+        Kind::Custom if c.def.script.is_empty() => unset(),
+        Kind::Custom => crate::components::custom(
+            &opened.inside,
+            &opened.app,
+            &c.def.script,
+            &c.def.props,
             None,
             None,
         ),
@@ -1152,11 +1162,49 @@ fn component_panel(
                     (textarea(&i18n::t(l, "component.sections"), "sections", &given.sections.join("\n"), true, problems))
                     p.nx-note { (i18n::t(l, "component.sections_hint")) }
                 }
+                Kind::Custom => {
+                    (select(&i18n::t(l, "component.custom"), "script",
+                        &std::iter::once((String::new(), String::new())).chain(
+                            catalog.scripts(opened.app.id).filter(|s| s.kind == "component")
+                                .map(|s| (s.internal_name.clone(), s.name.clone()))).collect::<Vec<_>>(),
+                        &given.script, problems))
+                    @let names = prop_names(catalog.script(opened.app.id, &given.script), &given.props);
+                    @if names.is_empty() {
+                        p.nx-note { (i18n::t(l, "component.props_none")) }
+                    } @else {
+                        fieldset.nx-view-part {
+                            legend { (i18n::t(l, "component.props")) }
+                            @for name in &names {
+                                (field(name, &format!("prop.{name}"), "text",
+                                    given.props.get(name).map_or("", String::as_str), false, problems))
+                            }
+                        }
+                    }
+                    @if let Some(problem) = problems.field("props") {
+                        span.nx-field-error role="alert" { (problem) }
+                    }
+                    p.nx-note { (i18n::t(l, "component.props_hint")) }
+                }
                 Kind::Container => {}
             }
             button type="submit" { (i18n::t(l, "form.save")) }
         }
     }
+}
+
+/// The props a custom component's settings show: those its published
+/// version declares, then any others a value is kept for.
+fn prop_names(
+    found: Option<&no50kyear_core::catalog::Script>,
+    given: &std::collections::BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut names: Vec<String> = found.map(|s| s.props.clone()).unwrap_or_default();
+    for k in given.keys() {
+        if !names.contains(k) {
+            names.push(k.clone());
+        }
+    }
+    names
 }
 
 /// The settings as the form sent them.
@@ -1203,6 +1251,12 @@ fn sent_def(kind: Kind, pairs: &[(String, String)]) -> ComponentDef {
                 def.table = table.to_string();
                 def.field = field.to_string();
             }
+        }
+        Kind::Custom => {
+            def.props = pairs
+                .iter()
+                .filter_map(|(k, v)| Some((k.strip_prefix("prop.")?.to_string(), v.clone())))
+                .collect();
         }
         Kind::Tabs | Kind::Accordion => {
             def.sections = pair(pairs, "sections")

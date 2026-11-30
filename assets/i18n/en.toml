@@ -556,6 +556,8 @@ filter_not_valid = "A filter needs a field of the table, a test and the name of 
 param_not_valid = "The name of a parameter has small letters, digits and _, and starts with a letter."
 field_not_valid = "Choose a field with choices, links, people or yes and no."
 sections_not_valid = "Give between 1 and 12 names, one per line."
+custom_not_valid = "Choose a custom component of this app."
+props_not_valid = "Props have names of small letters, digits and _, at most 20 of them, each value at most 4000 characters."
 
 [error.automation]
 script_unknown = "The script “{script}” is no published server script of this app."
@@ -1342,6 +1344,8 @@ button = "Button"
 button_label = "Label of the button"
 button_script = "Script it runs"
 add_button = "Button: {script}"
+component = "Custom component"
+add_component = "Component: {component}"
 
 [error.form]
 condition_not_valid = "A condition of the field “{field}” is not complete or does not fit its field."
@@ -1352,6 +1356,7 @@ field_not_valid = "The field “{field}” is wider than its section, or its lab
 field_unknown = "The table has no field “{field}” that could stand here."
 field_twice = "The field “{field}” is in the form twice."
 button_not_valid = "A button needs a label and a script."
+component_not_valid = "A custom component needs its name, and its props names of small letters, digits and _ with values of at most 4000 characters."
 
 [bulk]
 link = "Change all …"
@@ -1617,6 +1622,13 @@ offer = "Offers"
 typed = "typed text"
 sections = "Names of the tabs or sections"
 sections_hint = "One per line, in order. A tab or section taken away takes its components along."
+kind_custom = "Custom component"
+custom = "Custom component"
+custom_missing = "This custom component is not there or not published."
+custom_failed = "The component failed:"
+props = "Props"
+props_none = "The published version of this component takes no props."
+props_hint = "Values are text. Choose another component and save to see its props."
 
 [script]
 kind_server = "On the server (automations, schedules, webhooks)"
@@ -1650,6 +1662,13 @@ ok = "OK"
 cancel = "Cancel"
 failed = "The script failed:"
 missing = "This button's script is not there or not published."
+kind_component = "Custom component"
+template = "Template (HTML)"
+style = "Style (CSS)"
+props = "Props"
+props_hint = "The names of the props it takes, one per line (small letters, digits and _). Pages and forms that show it give each a value."
+sandboxed = "Sandboxed"
+sandboxed_hint = "For code from elsewhere: it runs in a frame of its own that cannot reach the page, the session or the network, and may only read records (as whoever looks at it), show a message and open a record. Otherwise it runs in the page with all of nx, as whoever looks at it."
 
 [error.script]
 server_off = "Scripts do not run on the server of this installation; “{script}” cannot run (the operator switches them on with scripts.server)."
@@ -1669,6 +1688,8 @@ not_text = "The source contains a character that is not text."
 kind_taken = "The app has a script of this kind already."
 too_many = "An app can have at most 100 scripts."
 stale = "Someone saved this script in the meantime. Load it again to see their changes."
+props_not_valid = "“{prop}” cannot be the name of a prop: small letters, digits and _, starting with a letter, each once."
+too_many_props = "A component can take at most {most} props."
 
 [error.link]
 not_found = "This link does not exist, has ended or was revoked."

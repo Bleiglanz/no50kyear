@@ -59,6 +59,7 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/signature.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/conditions.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/nx.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/components.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/editor.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/pages.js")) {}
         }

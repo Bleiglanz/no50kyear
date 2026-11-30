@@ -556,6 +556,8 @@ filter_not_valid = "Ein Filter braucht ein Feld der Tabelle, einen Test und den 
 param_not_valid = "Der Name eines Parameters hat kleine Buchstaben, Ziffern und _ und beginnt mit einem Buchstaben."
 field_not_valid = "Wählen Sie ein Feld mit Auswahl, Verknüpfungen, Personen oder Ja und Nein."
 sections_not_valid = "Geben Sie zwischen 1 und 12 Namen an, einen je Zeile."
+custom_not_valid = "Wählen Sie eine eigene Komponente dieser App."
+props_not_valid = "Eigenschaften haben Namen aus kleinen Buchstaben, Ziffern und _, höchstens 20, jeder Wert höchstens 4000 Zeichen."
 
 [error.automation]
 script_unknown = "Das Skript „{script}“ ist kein veröffentlichtes Server-Skript dieser App."
@@ -1342,6 +1344,8 @@ button = "Schaltfläche"
 button_label = "Beschriftung der Schaltfläche"
 button_script = "Skript, das sie ausführt"
 add_button = "Schaltfläche: {script}"
+component = "Eigene Komponente"
+add_component = "Komponente: {component}"
 
 [error.form]
 condition_not_valid = "Eine Bedingung des Feldes „{field}“ ist unvollständig oder passt nicht zu ihrem Feld."
@@ -1352,6 +1356,7 @@ field_not_valid = "Das Feld „{field}“ ist breiter als sein Abschnitt, oder s
 field_unknown = "Die Tabelle hat kein Feld „{field}“, das hier stehen könnte."
 field_twice = "Das Feld „{field}“ steht zweimal im Formular."
 button_not_valid = "Eine Schaltfläche braucht eine Beschriftung und ein Skript."
+component_not_valid = "Eine eigene Komponente braucht ihren Namen, und ihre Eigenschaften Namen aus kleinen Buchstaben, Ziffern und _ mit Werten von höchstens 4000 Zeichen."
 
 [bulk]
 link = "Alle ändern …"
@@ -1617,6 +1622,13 @@ offer = "Bietet an"
 typed = "getippten Text"
 sections = "Namen der Reiter oder Abschnitte"
 sections_hint = "Einer je Zeile, in ihrer Reihenfolge. Ein weggenommener Reiter oder Abschnitt nimmt seine Bausteine mit."
+kind_custom = "Eigene Komponente"
+custom = "Eigene Komponente"
+custom_missing = "Diese eigene Komponente ist nicht da oder nicht veröffentlicht."
+custom_failed = "Die Komponente ist fehlgeschlagen:"
+props = "Eigenschaften"
+props_none = "Die veröffentlichte Version dieser Komponente nimmt keine Eigenschaften."
+props_hint = "Werte sind Text. Wählen Sie eine andere Komponente und speichern Sie, um ihre Eigenschaften zu sehen."
 
 [script]
 kind_server = "Auf dem Server (Automatisierungen, Zeitpläne, Webhooks)"
@@ -1650,6 +1662,13 @@ ok = "OK"
 cancel = "Abbrechen"
 failed = "Das Skript ist fehlgeschlagen:"
 missing = "Das Skript dieser Schaltfläche ist nicht da oder nicht veröffentlicht."
+kind_component = "Eigene Komponente"
+template = "Vorlage (HTML)"
+style = "Stil (CSS)"
+props = "Eigenschaften"
+props_hint = "Die Namen der Eigenschaften, die sie nimmt, einer je Zeile (kleine Buchstaben, Ziffern und _). Seiten und Formulare, die sie zeigen, geben jeder einen Wert."
+sandboxed = "Abgeschottet"
+sandboxed_hint = "Für Code von anderswo: Sie läuft in einem eigenen Rahmen, der weder die Seite noch die Sitzung noch das Netz erreicht, und darf nur Datensätze lesen (als wer sie ansieht), eine Meldung zeigen und einen Datensatz öffnen. Sonst läuft sie in der Seite mit ganz nx, als wer sie ansieht."
 
 [error.script]
 server_off = "Skripte laufen auf dem Server dieser Installation nicht; „{script}“ kann nicht laufen (der Betreiber schaltet sie mit scripts.server ein)."
@@ -1669,6 +1688,8 @@ not_text = "Der Quelltext enthält ein Zeichen, das kein Text ist."
 kind_taken = "Die App hat schon ein Skript dieser Art."
 too_many = "Eine App kann höchstens 100 Skripte haben."
 stale = "Jemand hat dieses Skript inzwischen gespeichert. Laden Sie es neu, um die Änderungen zu sehen."
+props_not_valid = "„{prop}“ kann nicht der Name einer Eigenschaft sein: kleine Buchstaben, Ziffern und _, mit einem Buchstaben vorn, jeder einmal."
+too_many_props = "Eine Komponente nimmt höchstens {most} Eigenschaften."
 
 [error.link]
 not_found = "Diesen Link gibt es nicht, er ist abgelaufen oder wurde widerrufen."

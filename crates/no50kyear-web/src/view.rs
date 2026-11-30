@@ -2770,6 +2770,7 @@ fn arrange(
     controls: &[(String, Markup)],
     lists: &[(String, Markup)],
     button: &dyn Fn(&str, &str) -> Markup,
+    component: &dyn Fn(&str, &std::collections::BTreeMap<String, String>) -> Markup,
 ) -> Markup {
     let Some(def) = layout else {
         return html! {
@@ -2808,6 +2809,9 @@ fn arrange(
                                     FormItem::Separator => hr.nx-form-separator data-span=(section.columns);,
                                     FormItem::Button { label, script } => {
                                         div.nx-form-item data-span="1" { (button(label, script)) }
+                                    }
+                                    FormItem::Component { script, props } => {
+                                        div.nx-form-item data-span=(section.columns) { (component(script, props)) }
                                     }
                                 }
                             }
@@ -3597,7 +3601,23 @@ fn record_panel(
             None,
         )
     };
-    let inputs = arrange(layout.as_ref(), &controls, &list_controls, &button);
+    let component = |script: &str, props: &std::collections::BTreeMap<String, String>| {
+        crate::components::custom(
+            grid.inside(),
+            grid.place.app,
+            script,
+            props,
+            Some(&grid.place.table.internal_name),
+            record.map(|r| r.id),
+        )
+    };
+    let inputs = arrange(
+        layout.as_ref(),
+        &controls,
+        &list_controls,
+        &button,
+        &component,
+    );
     html! {
         section.nx-panel-body #nx-record {
             header.nx-panel-head {

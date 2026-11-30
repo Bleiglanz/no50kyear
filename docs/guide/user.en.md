@@ -574,6 +574,39 @@ through the pages.
   everyone who uses the app can see and send too: a key for another
   server written into a script is not a secret.
 
+### Custom components (since 0.7)
+
+A **custom component** is a script of the kind “Custom component”: a
+JavaScript module with an **HTML template**, **CSS** and the **props** it
+takes (names, one per line). Administrators write it under **Scripts**
+like the others, with a draft and published versions; a version is the
+whole component.
+
+- **Where it is shown:** on a page, as the component “Custom component”
+  of the palette, whose settings choose it and give each prop a value
+  (text); in a form layout, as “Component: …” across a section, with the
+  record of the form. Until it is published, or when it is deleted, its
+  place says so.
+- **What it gets:** its default export is called once with `ctx`:
+  `ctx.root` holds the template (its CSS applies there only),
+  `ctx.props` the values, `ctx.params` the parameters of the page,
+  `ctx.table` and `ctx.record` the record of a form (as the visitor reads
+  it; nothing on a page or for a new record), and `ctx.nx`.
+- **In the page (the default):** it runs in a shadow root of its own,
+  with all of `nx`, as whoever looks at it — like a button script, it can
+  do nothing they could not do through the pages. For code the
+  administrators wrote or read.
+- **Sandboxed:** for code from elsewhere, tick “Sandboxed”. It then runs
+  in a frame of its own that cannot reach the page, the session, cookies
+  or the network. Its `nx` only reads records (`nx.table(…)…all()`,
+  `first()`, `get(id)`, `nx.record(…)`, as whoever looks at it), shows a
+  message (`nx.ui.toast`) and opens a record (`nx.ui.openRecord`); the
+  frame grows to the height of what it shows. What it has read it can
+  still show or carry away by leaving its frame — give it no data its
+  viewers should not see anyway.
+- **When it fails:** the error is shown in its place; the rest of the
+  page goes on.
+
 ### Automations (since 0.5)
 
 An **automation** of a table does something whenever a record of the

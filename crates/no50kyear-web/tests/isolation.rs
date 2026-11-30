@@ -793,6 +793,20 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/_nx/w/{ws}/a/{app}/components/{file}",
+        "GET",
+        "/_nx/w/4/a/lab/components/badge.json",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/_nx/w/{ws}/a/{app}/components/{name}/frame",
+        "GET",
+        "/_nx/w/4/a/lab/components/outside/frame",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/prints",
         "GET",
         "/w/4/a/lab/t/items/prints",
@@ -1452,6 +1466,34 @@ async fn world(site: &Site) -> Browser {
         "{}",
         published.body
     );
+    // Two published custom components, a trusted one and a sandboxed one,
+    // for the addresses of components (plan 7.3).
+    for (name, sandboxed) in [("Badge", ""), ("Outside", "&sandboxed=1")] {
+        let lower = name.to_lowercase();
+        let made = olga
+            .post(
+                site,
+                "/w/4/a/lab/scripts",
+                &format!("name={name}&kind=component"),
+            )
+            .await;
+        assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+        let published = olga
+            .post(
+                site,
+                &format!("/w/4/a/lab/scripts/{lower}/publish"),
+                &format!(
+                    "name={name}&internal_name={lower}&rev=1&source=export default () => 1;&template=Secret bolt{sandboxed}"
+                ),
+            )
+            .await;
+        assert_eq!(
+            published.status,
+            StatusCode::NO_CONTENT,
+            "{}",
+            published.body
+        );
+    }
     // A comment on the record, for the addresses of comments (plan 5.6).
     let said = olga
         .post(

@@ -656,6 +656,41 @@ die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
   die App benutzt: Ein Schlüssel für einen anderen Server im Skript ist
   kein Geheimnis.
 
+### Eigene Komponenten (ab 0.7)
+
+Eine **eigene Komponente** ist ein Skript der Art „Eigene Komponente“:
+ein JavaScript-Modul mit einer **HTML-Vorlage**, **CSS** und den
+**Eigenschaften**, die es nimmt (Namen, einer je Zeile). Administratoren
+schreiben sie unter **Skripte** wie die anderen, mit Entwurf und
+veröffentlichten Versionen; eine Version ist die ganze Komponente.
+
+- **Wo sie erscheint:** auf einer Seite als Baustein „Eigene Komponente“
+  der Palette, dessen Einstellungen sie wählen und jeder Eigenschaft einen
+  Wert (Text) geben; in einem Formularlayout als „Komponente: …“ über
+  einen ganzen Abschnitt, mit dem Datensatz des Formulars. Solange sie
+  nicht veröffentlicht oder wenn sie gelöscht ist, sagt ihr Platz das.
+- **Was sie bekommt:** ihr Standardexport wird einmal mit `ctx`
+  aufgerufen: `ctx.root` enthält die Vorlage (ihr CSS gilt nur dort),
+  `ctx.props` die Werte, `ctx.params` die Parameter der Seite,
+  `ctx.table` und `ctx.record` den Datensatz eines Formulars (so, wie ihn
+  lesen darf, wer sie ansieht; nichts auf einer Seite oder bei einem neuen
+  Datensatz) und `ctx.nx`.
+- **In der Seite (der Normalfall):** Sie läuft in einer eigenen Shadow
+  Root mit ganz `nx`, als wer sie ansieht — wie ein Schaltflächen-Skript
+  kann sie nichts, was diese Person nicht auch über die Seiten könnte.
+  Für Code, den die Administratoren geschrieben oder gelesen haben.
+- **Abgeschottet:** Für Code von anderswo „Abgeschottet“ ankreuzen. Dann
+  läuft sie in einem eigenen Rahmen, der weder die Seite noch die Sitzung,
+  Cookies oder das Netz erreicht. Ihr `nx` liest nur Datensätze
+  (`nx.table(…)…all()`, `first()`, `get(id)`, `nx.record(…)`, als wer sie
+  ansieht), zeigt eine Meldung (`nx.ui.toast`) und öffnet einen
+  Datensatz (`nx.ui.openRecord`); der Rahmen wächst auf die Höhe dessen,
+  was sie zeigt. Was sie gelesen hat, kann sie trotzdem zeigen oder beim
+  Verlassen ihres Rahmens mitnehmen — geben Sie ihr keine Daten, die ihre
+  Betrachter nicht ohnehin sehen dürften.
+- **Wenn sie fehlschlägt:** steht der Fehler an ihrem Platz; der Rest der
+  Seite läuft weiter.
+
 ### Automatisierungen (ab 0.5)
 
 Eine **Automatisierung** einer Tabelle tut etwas, wann immer ein

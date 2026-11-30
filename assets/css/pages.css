@@ -67,3 +67,9 @@
 }
 .nx-resize:hover { background: var(--nx-accent); opacity: 0.4; }
 .sortable-ghost { opacity: 0.4; }
+
+/* Custom components (plan 7.3): a trusted one is its own shadow root, a
+   sandboxed one a frame whose height its document tells. */
+nx-component.nx-custom { display: block; }
+.nx-custom-frame { display: block; width: 100%; height: 150px; border: 0; }
+.nx-code-plain { font-family: var(--nx-mono, monospace); font-size: 0.9rem; width: 100%; }

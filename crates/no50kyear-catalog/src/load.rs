@@ -331,8 +331,11 @@ pub async fn load(
     }
 
     for r in sqlx::query(
-        "SELECT id, app_id, kind, name, internal_name::text, published \
-         FROM meta.js_module WHERE workspace_id = $1 ORDER BY id",
+        "SELECT m.id, m.app_id, m.kind, m.name, m.internal_name::text, m.published, \
+                coalesce(v.props, '{}') AS props, coalesce(v.sandboxed, false) AS sandboxed \
+         FROM meta.js_module m \
+         LEFT JOIN meta.js_version v ON v.module_id = m.id AND v.version = m.published \
+         WHERE m.workspace_id = $1 ORDER BY m.id",
     )
     .bind(workspace_id)
     .fetch_all(&mut *conn)
@@ -345,6 +348,8 @@ pub async fn load(
             name: r.get("name"),
             internal_name: r.get("internal_name"),
             published: r.get("published"),
+            props: r.get("props"),
+            sandboxed: r.get("sandboxed"),
         });
     }
 

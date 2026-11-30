@@ -18,6 +18,7 @@
 use crate::catalog::Measure;
 use crate::document::Document;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The columns of the grid of a page and of every container.
 pub const COLUMNS: i32 = 12;
@@ -59,15 +60,18 @@ pub enum Kind {
     Tabs,
     /// Holds components in sections that open and close.
     Accordion,
+    /// A custom component of the app (plan 7.3).
+    Custom,
 }
 
 impl Kind {
     /// In the order of the palette.
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Text,
         Kind::View,
         Kind::Metric,
         Kind::Button,
+        Kind::Custom,
         Kind::Input,
         Kind::Container,
         Kind::Tabs,
@@ -84,6 +88,7 @@ impl Kind {
             Kind::Container => "container",
             Kind::Tabs => "tabs",
             Kind::Accordion => "accordion",
+            Kind::Custom => "custom",
         }
     }
 
@@ -181,7 +186,8 @@ pub struct ComponentDef {
     /// A button or an input: what it is labelled.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
-    /// A button: the internal name of a button script of the app.
+    /// A button: the internal name of a button script of the app; a custom
+    /// component: the internal name of the component.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub script: String,
     /// A view, a metric or an input with choices: a table of the app.
@@ -210,6 +216,9 @@ pub struct ComponentDef {
     /// Tabs and accordion: the names of the tabs or sections, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<String>,
+    /// A custom component: the values of the props it declares, as text.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub props: BTreeMap<String, String>,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -221,7 +230,7 @@ impl Document for ComponentDef {
     const VERSION: u32 = 1;
     const KEYS: &'static [&'static str] = &[
         "title", "text", "style", "label", "script", "table", "view", "rows", "filters", "measure",
-        "param", "field", "sections",
+        "param", "field", "sections", "props",
     ];
 }
 

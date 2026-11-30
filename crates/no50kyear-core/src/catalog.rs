@@ -980,6 +980,14 @@ pub enum FormItem {
     /// A button that runs a button script of the app, by its internal name
     /// (plan 5.5), with the record of the form.
     Button { label: String, script: String },
+    /// A custom component of the app (plan 7.3), by its internal name, with
+    /// the record of the form and the values of its props; across the
+    /// whole section.
+    Component {
+        script: String,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        props: std::collections::BTreeMap<String, String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1048,12 +1056,16 @@ impl FormLayout {
 pub struct Script {
     pub id: i64,
     pub app_id: i64,
-    /// `globals`, `on_open` or `button`.
+    /// `globals`, `on_open`, `button`, `server` or `component`.
     pub kind: String,
     pub name: String,
     pub internal_name: String,
     /// The number of the version that runs; 0: none published.
     pub published: i32,
+    /// A component: the props the version that runs declares.
+    pub props: Vec<String>,
+    /// A component: whether the version that runs is sandboxed.
+    pub sandboxed: bool,
 }
 
 /// A page of an app (`meta.page`, plan 5.4), as the navigation and the

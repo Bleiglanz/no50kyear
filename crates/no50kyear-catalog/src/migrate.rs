@@ -175,6 +175,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "map_view",
         sql: include_str!("../../../migrations/0032_map_view.sql"),
     },
+    Migration {
+        version: 33,
+        name: "custom_components",
+        sql: include_str!("../../../migrations/0033_custom_components.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

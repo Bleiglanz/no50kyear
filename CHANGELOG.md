@@ -4,6 +4,19 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Custom components** (plan 7.3): a script of the kind “Custom
+  component” is a JavaScript module with an HTML template, CSS and the
+  props it takes, written and published like the other scripts. A page
+  shows one as the component “Custom component”, a form layout across a
+  section with the record of the form. It runs in a shadow root of its
+  own with `nx` as whoever looks at it, or — ticked “Sandboxed”, for code
+  from elsewhere — in a frame of its own with no way to the page, the
+  session or the network and an `nx` that only reads records, shows a
+  message and opens a record. A component that fails shows that in its
+  place. Migration 33.
+
 ## 0.6.0 — 2026-11-30
 
 Two more kinds of view: the Gantt chart and the map. The sample has a

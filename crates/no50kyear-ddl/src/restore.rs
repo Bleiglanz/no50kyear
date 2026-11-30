@@ -64,6 +64,19 @@ fn flag(row: &Value, key: &str) -> bool {
     row.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 
+/// A list of texts (`props` of a component); none in older backups.
+fn texts(row: &Value, key: &str) -> Vec<String> {
+    row.get(key)
+        .and_then(Value::as_array)
+        .map(|all| {
+            all.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn list<'v>(catalog: &'v Value, key: &str) -> &'v [Value] {
     catalog
         .get(key)
@@ -1519,13 +1532,18 @@ pub async fn load<R: Read + Seek>(
             .filter(|d| number(d, "module_id") == old)
         {
             sqlx::query(
-                "INSERT INTO meta.js_draft (module_id, workspace_id, source, rev, updated_by) VALUES ($1, $2, $3, $4, $5)",
+                "INSERT INTO meta.js_draft (module_id, workspace_id, source, rev, updated_by, template, style, props, sandboxed) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
             )
             .bind(id)
             .bind(prepared.workspace)
             .bind(text(draft, "source"))
             .bind(number(draft, "rev").max(1))
             .bind(user(draft, "updated_by"))
+            .bind(text(draft, "template"))
+            .bind(text(draft, "style"))
+            .bind(texts(draft, "props"))
+            .bind(flag(draft, "sandboxed"))
             .execute(&mut *tx)
             .await
             .map_err(internal)?;
@@ -1535,8 +1553,9 @@ pub async fn load<R: Read + Seek>(
             .filter(|v| number(v, "module_id") == old)
         {
             sqlx::query(
-                "INSERT INTO meta.js_version (module_id, workspace_id, version, source, published_by, published_at) \
-                 VALUES ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()))",
+                "INSERT INTO meta.js_version (module_id, workspace_id, version, source, published_by, published_at, \
+                                              template, style, props, sandboxed) \
+                 VALUES ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()), $7, $8, $9, $10)",
             )
             .bind(id)
             .bind(prepared.workspace)
@@ -1544,6 +1563,10 @@ pub async fn load<R: Read + Seek>(
             .bind(text(version, "source"))
             .bind(user(version, "published_by"))
             .bind(version.get("published_at").and_then(Value::as_str))
+            .bind(text(version, "template"))
+            .bind(text(version, "style"))
+            .bind(texts(version, "props"))
+            .bind(flag(version, "sandboxed"))
             .execute(&mut *tx)
             .await
             .map_err(internal)?;

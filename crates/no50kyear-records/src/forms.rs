@@ -71,6 +71,20 @@ impl Records<'_> {
                             }
                             continue;
                         }
+                        // Like a button, a component that is gone shows that
+                        // it is; its props are checked as on a page.
+                        FormItem::Component { script, props } => {
+                            let fits = no50kyear_core::catalog::is_internal_name(script)
+                                && crate::pages::checked_props(props)
+                                    .is_ok_and(|checked| checked.len() == props.len());
+                            if !fits {
+                                return Err(problem(FieldError::new(
+                                    "layout",
+                                    "form.component_not_valid",
+                                )));
+                            }
+                            continue;
+                        }
                         FormItem::Field {
                             field,
                             label,

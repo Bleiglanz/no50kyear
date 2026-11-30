@@ -208,6 +208,22 @@ fn read(pairs: &[(String, String)]) -> Option<FormDef> {
                         label: text(format!("{item}label")),
                         script: text(format!("{item}script")),
                     },
+                    "component" => {
+                        let prefix = format!("{item}p.");
+                        FormItem::Component {
+                            script: text(format!("{item}script")),
+                            props: pairs
+                                .iter()
+                                .filter_map(|(k, v)| {
+                                    Some((
+                                        k.strip_prefix(&prefix)?.to_string(),
+                                        v.trim().to_string(),
+                                    ))
+                                })
+                                .filter(|(_, v)| !v.is_empty())
+                                .collect(),
+                        }
+                    }
                     _ => FormItem::Field {
                         field,
                         label: Some(text(format!("{item}label"))).filter(|l| !l.is_empty()),
@@ -326,6 +342,10 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
                     label: String::new(),
                     script: script.to_string(),
                 }),
+                Some(("component", script)) => Some(FormItem::Component {
+                    script: script.to_string(),
+                    props: Default::default(),
+                }),
                 _ => None,
             };
             if let (Some(item), Some(section)) = (
@@ -409,6 +429,12 @@ fn editor(
         .catalog
         .scripts(place.app.id)
         .filter(|s| s.kind == "button")
+        .collect();
+    // And its custom components (plan 7.3).
+    let components: Vec<&no50kyear_core::catalog::Script> = inside
+        .catalog
+        .scripts(place.app.id)
+        .filter(|s| s.kind == "component")
         .collect();
     let left: Vec<&&Field> = fields
         .iter()
@@ -530,6 +556,18 @@ fn editor(
                                                 }
                                             }
                                         }
+                                        FormItem::Component { script, props } => {
+                                            input type="hidden" name={ (it) ".kind" } value="component";
+                                            input type="hidden" name={ (it) ".script" } value=(script);
+                                            @let found = components.iter().find(|s| &s.internal_name == script);
+                                            span.nx-row-name { (found.map_or(script.as_str(), |s| s.name.as_str())) }
+                                            span.nx-note { (i18n::t(l, "form_layout.component")) }
+                                            @let declared: Vec<&String> = found.map(|s| s.props.iter().collect()).unwrap_or_default();
+                                            @for name in declared.iter().copied().chain(props.keys().filter(|k| !declared.contains(k))) {
+                                                input type="text" name={ (it) ".p." (name) } value=(props.get(name).map_or("", String::as_str))
+                                                  placeholder=(name) aria-label=(name);
+                                            }
+                                        }
                                     }
                                     (moves(format!("{i}.{j}.{k}")))
                                 }
@@ -547,6 +585,11 @@ fn editor(
                                     @for s in &scripts {
                                         option value={ "button:" (s.internal_name) } {
                                             (i18n::t_with(l, "form_layout.add_button", &[("script", s.name.clone())]))
+                                        }
+                                    }
+                                    @for s in &components {
+                                        option value={ "component:" (s.internal_name) } {
+                                            (i18n::t_with(l, "form_layout.add_component", &[("component", s.name.clone())]))
                                         }
                                     }
                                 }

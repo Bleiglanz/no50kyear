@@ -729,6 +729,19 @@ pub fn check(
                 }
             }
         }
+        Kind::Custom => {
+            def.script = given.script.trim().to_string();
+            let found = catalog
+                .script(app_id, &def.script)
+                .is_some_and(|s| s.kind == "component");
+            if !found {
+                problems.push(FieldError::new("script", "component.custom_not_valid"));
+            }
+            match checked_props(&given.props) {
+                Ok(props) => def.props = props,
+                Err(problem) => problems.push(problem),
+            }
+        }
         Kind::Container => {}
         Kind::Tabs | Kind::Accordion => {
             def.sections = given
@@ -748,5 +761,27 @@ pub fn check(
         Ok(def)
     } else {
         Err(Error::not_valid(problems))
+    }
+}
+
+/// The values a page or a form gives the props of a custom component:
+/// names a prop can have, at most [`no50kyear_script::PROPS_MAX`] of them,
+/// text of at most [`TEXT_MAX`] characters; empty ones are left out.
+pub fn checked_props(
+    given: &std::collections::BTreeMap<String, String>,
+) -> Result<std::collections::BTreeMap<String, String>, FieldError> {
+    let props: std::collections::BTreeMap<String, String> = given
+        .iter()
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
+    let fits = props.len() <= no50kyear_script::PROPS_MAX
+        && props
+            .iter()
+            .all(|(k, v)| is_internal_name(k) && text_ok(v, TEXT_MAX, true));
+    if fits {
+        Ok(props)
+    } else {
+        Err(FieldError::new("props", "component.props_not_valid"))
     }
 }

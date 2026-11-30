@@ -14,6 +14,12 @@
 //! decides (migration 18): members read what is published, administrators
 //! the rest. The checks here say so first, with a message.
 //!
+//! A custom component (plan 7.3) is a script of the kind `component`: an
+//! ES module with three more parts — an HTML template, CSS and the names of
+//! the props it takes ([`Parts`]) — and whether it runs in a sandboxed
+//! frame. Draft and versions carry the parts with the source, so a version
+//! is the whole component.
+//!
 //! [`declarations`] writes the `nx.d.ts` of an app: the `nx` API and the
 //! tables and fields of the app as the visitor may use them, for the
 //! completion and the checking of the editor. [`http`] is `nx.http`: the
@@ -34,6 +40,8 @@ use sqlx::{PgConnection, Row};
 
 /// Longest source of a script, in bytes.
 pub const SOURCE_MAX: usize = 256 * 1024;
+/// Most props a custom component can declare.
+pub const PROPS_MAX: usize = 20;
 /// Most scripts an app can have.
 pub const SCRIPTS_MAX: i64 = 100;
 
@@ -49,10 +57,19 @@ pub enum Kind {
     /// Runs on the server (plan 6.3b): the action "run a script" of an
     /// automation, a schedule, the calls of an inbound webhook.
     Server,
+    /// A custom component (plan 7.3): shown where a page or a form layout
+    /// names it, with a template and CSS of its own.
+    Component,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Button, Kind::Globals, Kind::OnOpen, Kind::Server];
+    pub const ALL: [Kind; 5] = [
+        Kind::Button,
+        Kind::Globals,
+        Kind::OnOpen,
+        Kind::Server,
+        Kind::Component,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -60,6 +77,7 @@ impl Kind {
             Kind::OnOpen => "on_open",
             Kind::Button => "button",
             Kind::Server => "server",
+            Kind::Component => "component",
         }
     }
 
@@ -72,7 +90,7 @@ impl Kind {
         match self {
             Kind::Globals => Some("globals"),
             Kind::OnOpen => Some("on_open"),
-            Kind::Button | Kind::Server => None,
+            Kind::Button | Kind::Server | Kind::Component => None,
         }
     }
 
@@ -83,8 +101,42 @@ impl Kind {
             Kind::OnOpen => include_str!("templates/on_open.js"),
             Kind::Button => include_str!("templates/button.js"),
             Kind::Server => include_str!("templates/server.js"),
+            Kind::Component => include_str!("templates/component.js"),
         }
     }
+
+    /// The other parts a new script of this kind starts with.
+    pub fn starting_parts(self) -> Parts {
+        match self {
+            Kind::Component => Parts {
+                template: include_str!("templates/component.html").into(),
+                style: include_str!("templates/component.css").into(),
+                props: vec!["text".into()],
+                sandboxed: false,
+            },
+            _ => Parts::default(),
+        }
+    }
+
+    /// Whether its internal name is chosen (not fixed by its kind).
+    fn named(self) -> bool {
+        matches!(self, Kind::Button | Kind::Component)
+    }
+}
+
+/// What a custom component has besides its module; empty for the other
+/// kinds.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Parts {
+    /// HTML, put into the component's root before the module runs.
+    pub template: String,
+    /// CSS of the component's root alone.
+    pub style: String,
+    /// The internal names of the props it takes, in order.
+    pub props: Vec<String>,
+    /// Runs in a sandboxed frame with a reduced `nx` (for code from
+    /// elsewhere), not in the page.
+    pub sandboxed: bool,
 }
 
 /// A script as members see it.
@@ -103,6 +155,7 @@ pub struct Module {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Draft {
     pub source: String,
+    pub parts: Parts,
     pub rev: i64,
     pub updated_at: DateTime<Utc>,
     /// Whether it differs from the published version (or nothing is).
@@ -114,6 +167,7 @@ pub struct Draft {
 pub struct Version {
     pub version: i32,
     pub source: String,
+    pub parts: Parts,
     pub published_at: DateTime<Utc>,
     /// Who published it, by name; empty if they are no member any more.
     pub published_by: String,
@@ -225,6 +279,59 @@ fn checked_source(source: &str) -> Result<String, Error> {
     Ok(source.replace("\r\n", "\n"))
 }
 
+fn checked_parts(kind: Kind, parts: &Parts) -> Result<Parts, Error> {
+    if kind != Kind::Component {
+        return Ok(Parts::default());
+    }
+    let mut problems = Vec::new();
+    for (name, text) in [("template", &parts.template), ("style", &parts.style)] {
+        if text.len() > SOURCE_MAX {
+            problems.push(
+                FieldError::new(name, "script.too_long")
+                    .param("most", (SOURCE_MAX / 1024).to_string()),
+            );
+        } else if text.contains('\0') {
+            problems.push(FieldError::new(name, "script.not_text"));
+        }
+    }
+    let mut props: Vec<String> = Vec::new();
+    for prop in parts
+        .props
+        .iter()
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+    {
+        if !is_internal_name(prop) || props.iter().any(|p| p == prop) {
+            problems.push(FieldError::new("props", "script.props_not_valid").param("prop", prop));
+            break;
+        }
+        props.push(prop.to_string());
+    }
+    if props.len() > PROPS_MAX {
+        problems.push(
+            FieldError::new("props", "script.too_many_props").param("most", PROPS_MAX.to_string()),
+        );
+    }
+    if !problems.is_empty() {
+        return Err(Error::not_valid(problems));
+    }
+    Ok(Parts {
+        template: parts.template.replace("\r\n", "\n"),
+        style: parts.style.replace("\r\n", "\n"),
+        props,
+        sandboxed: parts.sandboxed,
+    })
+}
+
+fn parts_of(row: &sqlx::postgres::PgRow) -> Parts {
+    Parts {
+        template: row.get("template"),
+        style: row.get("style"),
+        props: row.get("props"),
+        sandboxed: row.get("sandboxed"),
+    }
+}
+
 async fn name_taken(
     conn: &mut PgConnection,
     app_id: i64,
@@ -243,8 +350,9 @@ async fn name_taken(
     .map_err(internal)
 }
 
-/// The internal name a button script gets: the one given, checked, or one
-/// made from its name. `globals` and `on_open` are not for buttons.
+/// The internal name a button script or a component gets: the one given,
+/// checked, or one made from its name. `globals` and `on_open` are not for
+/// them.
 async fn button_name(
     conn: &mut PgConnection,
     app_id: i64,
@@ -314,6 +422,7 @@ pub async fn create(
         }
         None => button_name(conn, app_id, "", &name, None).await?,
     };
+    let parts = kind.starting_parts();
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO meta.js_module (workspace_id, app_id, kind, name, internal_name) \
          VALUES ($1, $2, $3, $4, $5) RETURNING id",
@@ -327,12 +436,15 @@ pub async fn create(
     .await
     .map_err(internal)?;
     sqlx::query(
-        "INSERT INTO meta.js_draft (module_id, workspace_id, source, updated_by) \
-         VALUES ($1, $2, $3, (SELECT meta.ctx_user()))",
+        "INSERT INTO meta.js_draft (module_id, workspace_id, source, template, style, props, updated_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, (SELECT meta.ctx_user()))",
     )
     .bind(id)
     .bind(workspace)
     .bind(kind.template())
+    .bind(&parts.template)
+    .bind(&parts.style)
+    .bind(&parts.props)
     .execute(&mut *conn)
     .await
     .map_err(internal)?;
@@ -348,8 +460,9 @@ pub async fn draft(
 ) -> Result<Draft, Error> {
     only_admins(conn, workspace).await?;
     let row = sqlx::query(
-        "SELECT d.source, d.rev, d.updated_at, \
-                v.source IS DISTINCT FROM d.source AS unpublished \
+        "SELECT d.source, d.template, d.style, d.props, d.sandboxed, d.rev, d.updated_at, \
+                (v.source, v.template, v.style, v.props, v.sandboxed) \
+                IS DISTINCT FROM (d.source, d.template, d.style, d.props, d.sandboxed) AS unpublished \
          FROM meta.js_draft d \
          LEFT JOIN meta.js_version v ON v.module_id = d.module_id AND v.version = $2 \
          WHERE d.module_id = $1",
@@ -362,6 +475,7 @@ pub async fn draft(
     .ok_or_else(|| no_script(&module.internal_name))?;
     Ok(Draft {
         source: row.get("source"),
+        parts: parts_of(&row),
         rev: row.get("rev"),
         updated_at: row.get("updated_at"),
         unpublished: row.get("unpublished"),
@@ -369,8 +483,10 @@ pub async fn draft(
 }
 
 /// Saves the draft of a script that still has the revision `rev`, with its
-/// name (and for a button its internal name; empty: as it is). Returns the
-/// script afterwards. For administrators of the workspace.
+/// name (and for a button or a component its internal name; empty: as it
+/// is) and, for a component, its other parts. Returns the script
+/// afterwards. For administrators of the workspace.
+#[allow(clippy::too_many_arguments)]
 pub async fn save(
     conn: &mut PgConnection,
     workspace: i64,
@@ -379,12 +495,14 @@ pub async fn save(
     name: &str,
     internal_name: &str,
     source: &str,
+    parts: &Parts,
 ) -> Result<Module, Error> {
     only_admins(conn, workspace).await?;
     let name = checked_name(name)?;
     let source = checked_source(source)?;
+    let parts = checked_parts(module.kind, parts)?;
     let internal_name = match module.kind {
-        Kind::Button => {
+        kind if kind.named() => {
             button_name(
                 conn,
                 module.app_id,
@@ -397,12 +515,17 @@ pub async fn save(
         _ => module.internal_name.clone(),
     };
     let saved = sqlx::query(
-        "UPDATE meta.js_draft SET source = $3, rev = rev + 1, updated_by = (SELECT meta.ctx_user()), \
+        "UPDATE meta.js_draft SET source = $3, template = $4, style = $5, props = $6, sandboxed = $7, \
+                rev = rev + 1, updated_by = (SELECT meta.ctx_user()), \
                 updated_at = now() WHERE module_id = $1 AND rev = $2",
     )
     .bind(module.id)
     .bind(rev)
     .bind(&source)
+    .bind(&parts.template)
+    .bind(&parts.style)
+    .bind(&parts.props)
+    .bind(parts.sandboxed)
     .execute(&mut *conn)
     .await
     .map_err(internal)?;
@@ -452,13 +575,18 @@ pub async fn publish(
             .map_err(internal)?;
     let next = current + 1;
     sqlx::query(
-        "INSERT INTO meta.js_version (module_id, workspace_id, version, source, published_by) \
-         VALUES ($1, $2, $3, $4, (SELECT meta.ctx_user()))",
+        "INSERT INTO meta.js_version (module_id, workspace_id, version, source, template, style, props, \
+                                      sandboxed, published_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT meta.ctx_user()))",
     )
     .bind(module.id)
     .bind(workspace)
     .bind(next)
     .bind(&draft.source)
+    .bind(&draft.parts.template)
+    .bind(&draft.parts.style)
+    .bind(&draft.parts.props)
+    .bind(draft.parts.sandboxed)
     .execute(&mut *conn)
     .await
     .map_err(internal)?;
@@ -475,7 +603,8 @@ pub async fn publish(
 /// The published versions of a script, newest first, without their source.
 pub async fn versions(conn: &mut PgConnection, module: &Module) -> Result<Vec<Version>, Error> {
     let rows = sqlx::query(
-        "SELECT v.version, ''::text AS source, v.published_at, \
+        "SELECT v.version, ''::text AS source, ''::text AS template, ''::text AS style, \
+                '{}'::text[] AS props, v.sandboxed, v.published_at, \
                 coalesce((SELECT m.display_name FROM meta.workspace_members(v.workspace_id) m \
                           WHERE m.user_id = v.published_by), '') AS published_by \
          FROM meta.js_version v WHERE v.module_id = $1 ORDER BY v.version DESC",
@@ -491,6 +620,7 @@ fn version_of(row: &sqlx::postgres::PgRow) -> Version {
     Version {
         version: row.get("version"),
         source: row.get("source"),
+        parts: parts_of(row),
         published_at: row.get("published_at"),
         published_by: row.get("published_by"),
     }
@@ -504,7 +634,7 @@ pub async fn version(
 ) -> Result<Version, Error> {
     let number = number.unwrap_or(module.published);
     let row = sqlx::query(
-        "SELECT v.version, v.source, v.published_at, \
+        "SELECT v.version, v.source, v.template, v.style, v.props, v.sandboxed, v.published_at, \
                 coalesce((SELECT m.display_name FROM meta.workspace_members(v.workspace_id) m \
                           WHERE m.user_id = v.published_by), '') AS published_by \
          FROM meta.js_version v WHERE v.module_id = $1 AND v.version = $2",
@@ -529,11 +659,16 @@ pub async fn back_to(
     only_admins(conn, workspace).await?;
     let old = version(conn, module, Some(number)).await?;
     sqlx::query(
-        "UPDATE meta.js_draft SET source = $2, rev = rev + 1, updated_by = (SELECT meta.ctx_user()), \
-                updated_at = now() WHERE module_id = $1",
+        "UPDATE meta.js_draft SET source = $2, template = $3, style = $4, props = $5, sandboxed = $6, \
+                rev = rev + 1, updated_by = (SELECT meta.ctx_user()), updated_at = now() \
+         WHERE module_id = $1",
     )
     .bind(module.id)
     .bind(&old.source)
+    .bind(&old.parts.template)
+    .bind(&old.parts.style)
+    .bind(&old.parts.props)
+    .bind(old.parts.sandboxed)
     .execute(conn)
     .await
     .map_err(internal)?;

@@ -6,6 +6,7 @@ mod account;
 mod admin;
 pub mod assets;
 mod collab;
+mod components;
 pub mod cookie;
 mod csp;
 pub mod database;
@@ -234,6 +235,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/_nx/w/{ws}/a/{app}/scripts/{file}", get(scripts::module))
         .route("/_nx/w/{ws}/a/{app}/nx.d.ts", get(scripts::declarations))
+        .route(
+            "/_nx/w/{ws}/a/{app}/components/{file}",
+            get(components::parts),
+        )
+        .route(
+            "/_nx/w/{ws}/a/{app}/components/{name}/frame",
+            get(components::frame),
+        )
         .route("/w/{ws}/a/{app}/tables", post(table::create))
         .route(
             "/w/{ws}/a/{app}/t/{table}",
