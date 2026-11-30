@@ -121,6 +121,7 @@ impl<'a> Records<'a> {
             tokens: Vec::new(),
             search: None,
             link_table: Some(table.id),
+            automate: false,
         })
     }
 }

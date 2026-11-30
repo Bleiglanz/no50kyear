@@ -2784,6 +2784,7 @@ dependencies = [
  "no50kyear-ddl",
  "no50kyear-files",
  "no50kyear-jobs",
+ "no50kyear-records",
  "no50kyear-script",
  "no50kyear-web",
  "sqlx",

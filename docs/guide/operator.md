@@ -302,6 +302,23 @@ account. There is nothing to set up. What to know:
   the view's table decides; in the database it reads nothing else. Links
   are not in backups.
 
+## Automations
+
+Automations of tables (since 0.5) run inside the write that sets them
+going, in the web or worker process that makes it; there is no service
+of their own. Two limits in the configuration bound what one write may
+set going:
+
+    [automations]
+    depth = 3      # automations setting one another going (1–10)
+    actions = 200  # changes for one write and all it sets going (1–10000)
+
+or `NO50KYEAR_AUTOMATIONS_DEPTH` / `NO50KYEAR_AUTOMATIONS_ACTIONS`. An
+automation that runs “as automation” acts as a principal of its
+workspace (`meta.usr` of kind `system`, `meta.automation_principal`,
+migration 23) through a session of five minutes that ends with the
+write. Its role is not in backups: set it again after a restore.
+
 ## Database access for reporting tools
 
 An administrator of a workspace can make a read-only login to the

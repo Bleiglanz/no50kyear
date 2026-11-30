@@ -21,6 +21,7 @@ pub mod export;
 pub mod files;
 pub mod forms;
 pub mod history;
+pub mod hooks;
 pub mod import;
 pub mod links;
 pub mod notifications;
@@ -32,6 +33,8 @@ pub mod views;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
+use hooks::Chain;
+use no50kyear_core::automation::Event;
 use no50kyear_core::catalog::Aggregate;
 use no50kyear_core::catalog::{
     Action, Field, FieldState, FieldType, Labelled, Table, WorkspaceCatalog,
@@ -113,6 +116,9 @@ pub struct Records<'a> {
     /// For a public link (plan 5.7): the id of its table, the one table
     /// it reads; nothing else may it do. None for everyone else.
     link_table: Option<i64>,
+    /// Whether the automations of a table run on its writes (plan 6.2a):
+    /// always, but for an import an administrator runs without them.
+    automate: bool,
 }
 
 fn internal(e: sqlx::Error) -> Error {
@@ -220,6 +226,7 @@ impl<'a> Records<'a> {
             tokens,
             search: None,
             link_table: None,
+            automate: true,
         };
         if !records.may(Action::Read) {
             return Err(forbidden());
@@ -229,6 +236,13 @@ impl<'a> Records<'a> {
 
     pub fn table(&self) -> &'a Table {
         self.table
+    }
+
+    /// The writes through this value run no automations: for an import
+    /// an administrator asked to run without them (step6-goal.md Q7),
+    /// which the caller logs.
+    pub fn without_automations(&mut self) {
+        self.automate = false;
     }
 
     pub(crate) fn is_admin(&self) -> bool {
@@ -1176,6 +1190,16 @@ impl<'a> Records<'a> {
         conn: &mut PgConnection,
         input: &[(String, Value)],
     ) -> Result<Record, Error> {
+        self.create_in(conn, input, &mut Chain::default()).await
+    }
+
+    /// [`Self::create`] as part of what one write has set going.
+    pub(crate) async fn create_in(
+        &self,
+        conn: &mut PgConnection,
+        input: &[(String, Value)],
+        chain: &mut Chain,
+    ) -> Result<Record, Error> {
         if !self.may(Action::Create) {
             return Err(forbidden());
         }
@@ -1198,8 +1222,16 @@ impl<'a> Records<'a> {
             .fetch_one(&mut *point)
             .await
             .map_err(|e| self.refused(e))?;
+        if !self.automated(Event::Create) {
+            point.commit().await.map_err(internal)?;
+            return self.get(conn, id).await;
+        }
+        let made = self.get(&mut point, id).await?;
+        self.automate(&mut point, Event::Create, id, None, chain)
+            .await?;
         point.commit().await.map_err(internal)?;
-        self.get(conn, id).await
+        // An automation may have deleted it again: then as it was made.
+        Ok(self.find(conn, id).await?.unwrap_or(made))
     }
 
     /// Why a write that named an id and a revision touched no row.
@@ -1224,6 +1256,19 @@ impl<'a> Records<'a> {
         rev: i64,
         changes: &[(String, Value)],
     ) -> Result<Record, Error> {
+        self.update_in(conn, id, rev, changes, &mut Chain::default())
+            .await
+    }
+
+    /// [`Self::update`] as part of what one write has set going.
+    pub(crate) async fn update_in(
+        &self,
+        conn: &mut PgConnection,
+        id: i64,
+        rev: i64,
+        changes: &[(String, Value)],
+        chain: &mut Chain,
+    ) -> Result<Record, Error> {
         if !self.may(Action::Edit) {
             return Err(forbidden());
         }
@@ -1240,17 +1285,29 @@ impl<'a> Records<'a> {
             return Ok(current);
         }
         self.offered(conn, &changed, Some(&current)).await?;
+        // The record as it was, for the automations that look at it.
+        let before = match self.automated(Event::Update) {
+            true => self.row(conn, id).await?,
+            false => None,
+        };
         let (sql, bound) = no50kyear_query::update(self.target(), id, rev, &changed);
         let mut point = conn.begin().await.map_err(internal)?;
         let done: Option<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), bound)
             .fetch_optional(&mut *point)
             .await
             .map_err(|e| self.refused(e))?;
+        let Some(before) = before.filter(|_| done.is_some()) else {
+            point.commit().await.map_err(internal)?;
+            return match done {
+                Some(_) => self.get(conn, id).await,
+                None => Err(self.why_not(conn, id, Some(rev)).await),
+            };
+        };
+        let written = self.get(&mut point, id).await?;
+        self.automate(&mut point, Event::Update, id, Some(&before), chain)
+            .await?;
         point.commit().await.map_err(internal)?;
-        match done {
-            Some(_) => self.get(conn, id).await,
-            None => Err(self.why_not(conn, id, Some(rev)).await),
-        }
+        Ok(self.find(conn, id).await?.unwrap_or(written))
     }
 
     /// Deletes a record; with `rev`, only if it still has that revision.
@@ -1267,7 +1324,19 @@ impl<'a> Records<'a> {
         id: i64,
         rev: Option<i64>,
     ) -> Result<(), Error> {
-        self.delete_with(conn, id, rev, &mut Vec::new()).await
+        self.delete_in(conn, id, rev, &mut Chain::default()).await
+    }
+
+    /// [`Self::delete`] as part of what one write has set going.
+    pub(crate) async fn delete_in(
+        &self,
+        conn: &mut PgConnection,
+        id: i64,
+        rev: Option<i64>,
+        chain: &mut Chain,
+    ) -> Result<(), Error> {
+        self.delete_with(conn, id, rev, &mut Vec::new(), chain)
+            .await
     }
 
     /// The link fields of other tables (and this one) whose records go
@@ -1301,6 +1370,7 @@ impl<'a> Records<'a> {
         id: i64,
         rev: Option<i64>,
         going: &'s mut Vec<(i64, i64)>,
+        chain: &'s mut Chain,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 's>> {
         Box::pin(async move {
             if !self.may(Action::Delete) {
@@ -1308,6 +1378,24 @@ impl<'a> Records<'a> {
             }
             let cascade_forbidden = || Error::new(ErrorKind::Forbidden, "record.cascade_forbidden");
             let mut point = conn.begin().await.map_err(internal)?;
+            // The automations of a deletion run first, on the whole record.
+            if self.automated(Event::Delete) {
+                let Some(before) = self.row(&mut point, id).await? else {
+                    drop(point);
+                    return Err(self.why_not(conn, id, rev).await);
+                };
+                if rev.is_some_and(|rev| rev != before.rev) {
+                    drop(point);
+                    return Err(conflict(before.rev));
+                }
+                self.automate(&mut point, Event::Delete, id, Some(&before), chain)
+                    .await?;
+                // One of them deleted it already.
+                if self.row(&mut point, id).await?.is_none() {
+                    point.commit().await.map_err(internal)?;
+                    return Ok(());
+                }
+            }
             let cascading = self.cascading();
             let mut cascaded = false;
             if !cascading.is_empty() {
@@ -1347,7 +1435,7 @@ impl<'a> Records<'a> {
                             continue;
                         }
                         linking
-                            .delete_with(&mut point, child, None, going)
+                            .delete_with(&mut point, child, None, going, chain)
                             .await
                             .map_err(|e| match e.kind {
                                 ErrorKind::Forbidden | ErrorKind::NotFound => cascade_forbidden(),

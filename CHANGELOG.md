@@ -15,7 +15,15 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   are put together by pointing on the page “Automations” of a table —
   conditions as tests of fields, values as in the formula builder, with
   every field also as it was before the change — and listed there to
-  switch off, order and delete. The running itself follows.
+  switch off, order and delete.
+- **Automations run** in the write that sets them going: what they do is
+  saved with it, and a refusal or an action that fails saves nothing of
+  it. They act as whoever writes, under their rules, or — chosen per
+  automation — as the workspace's automation user with a role an
+  administrator gives it (migration 23); history names it. They set one
+  another going at most 3 deep and make at most 200 changes for one
+  write (`[automations]` in the configuration). A refusal is shown in
+  the reader's language.
 
 ## 0.4.0 — 2026-11-29
 

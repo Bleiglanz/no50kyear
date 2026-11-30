@@ -119,7 +119,8 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
              ALTER TABLE meta.job DROP COLUMN result; \
              DROP FUNCTION meta.linking_count(bigint, bigint); \
              DROP TABLE meta.print_layout; \
-             DROP TABLE meta.automation_version, meta.automation, meta.public_link, meta.notification, meta.bookmark, ws_4.comment, meta.component, meta.page, meta.js_version, meta.js_draft, meta.js_module; \
+             DROP FUNCTION meta.automation_session(bigint), meta.automation_session_end(); \
+             DROP TABLE meta.automation_principal, meta.automation_version, meta.automation, meta.public_link, meta.notification, meta.bookmark, ws_4.comment, meta.component, meta.page, meta.js_version, meta.js_draft, meta.js_module; \
              DROP TYPE meta.location; \
              DROP TABLE meta.second_factor, meta.recovery_code, meta.login_challenge; \
              ALTER TABLE meta.session DROP COLUMN user_agent, DROP COLUMN address; \
@@ -146,7 +147,9 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     drop(conn);
     assert_eq!(
         before.pending,
-        [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+        [
+            7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+        ]
     );
 
     // `migrate` writes a backup first, with this program, of the old database.
@@ -160,7 +163,9 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     let applied = migrate::run(site.t.db.owner(), MIGRATIONS).await.unwrap();
     assert_eq!(
         applied,
-        [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+        [
+            7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+        ]
     );
 
     // The records are there and are found, also inside a word.

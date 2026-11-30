@@ -525,8 +525,8 @@ table is made, changed or deleted: **Automations** on the page of the
 table's fields. It runs on the server, in the same step as the change —
 for a change made in a form, the grid, an import or the REST API alike —
 and if one of its actions fails or refuses, the change is not made.
-*In this version automations can be put together and saved; they run
-from the next one on.*
+The message of a refusal is shown in the language of whoever made the
+change.
 
 - **When:** when a record is made, changed or deleted, any of these;
   for a change, optionally only when one of the fields you tick changes.
@@ -545,7 +545,13 @@ from the next one on.*
   (before the change)” keeps a stock right when a movement is changed.
 - **Acts as** whoever makes the change, with their rights (what they
   may not do, the automation may not do either), or as the automation of
-  the workspace.
+  the workspace, with the role an administrator gives it; the history
+  of a record then names “Automation”.
+- **Limits:** automations may set one another going — a change one makes
+  runs the automations of that record — at most 3 deep, and one change
+  sets at most 200 changes going; past that nothing is saved and the
+  message names the automations in the chain. An automation never runs
+  again for the record it is already running for.
 - **Versions:** every save is a version, listed under the editor with who
   saved it and when. An automation can be switched off without being
   deleted, and the automations of a table run in the order of the list

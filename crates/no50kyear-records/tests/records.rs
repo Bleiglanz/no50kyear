@@ -3846,3 +3846,444 @@ async fn automations_are_made_by_administrators_checked_kept_as_versions_and_hol
         2
     );
 }
+
+/// Movements of stock in "Lab": a quantity, a note, the item it moves.
+async fn movements(lab: &Lab) {
+    apply(
+        &lab.t,
+        &lab.root,
+        lab.ws,
+        Change::CreateTable {
+            app: "lab".into(),
+            table: TableInput {
+                name: "Movements".into(),
+                ..TableInput::default()
+            },
+        },
+    )
+    .await;
+    for field in [
+        FieldInput::new("Qty", FieldType::Number),
+        FieldInput::new("Note", FieldType::Text),
+        FieldInput {
+            link: Some(LinkInput {
+                reverse_name: "Movements".into(),
+                ..LinkInput::to("items")
+            }),
+            ..FieldInput::new("Item", FieldType::LinkOne)
+        },
+    ] {
+        apply(
+            &lab.t,
+            &lab.root,
+            lab.ws,
+            Change::AddField {
+                table: "movements".into(),
+                field,
+            },
+        )
+        .await;
+    }
+    no50kyear_ddl::followup::run_pending(&lab.t.db, lab.ws)
+        .await
+        .unwrap();
+}
+
+/// Makes an automation of a table as Root.
+async fn automation(lab: &Lab, table: &str, name: &str, def: serde_json::Value) {
+    use no50kyear_core::catalog::RunAs;
+    use no50kyear_records::automations::AutomationInput;
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    Records::open(&mut tx, &catalog, table)
+        .await
+        .unwrap()
+        .create_automation(
+            &mut tx,
+            &AutomationInput {
+                name: name.into(),
+                internal_name: String::new(),
+                run_as: RunAs::Writer,
+                def: no50kyear_core::document::validate_for_write(&def).unwrap(),
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    tx.commit().await.unwrap();
+}
+
+impl Lab {
+    async fn stock(&self, item: &str) -> String {
+        scalar_text(
+            &self.t,
+            &format!(
+                "SELECT coalesce(stock::text, '-') FROM ws_{}_v.items WHERE name = '{item}'",
+                self.ws
+            ),
+        )
+        .await
+    }
+
+    async fn movement_count(&self) -> i64 {
+        self.t
+            .count(&format!("SELECT count(*) FROM ws_{}_v.movements", self.ws))
+            .await
+    }
+}
+
+#[tokio::test]
+async fn automations_run_in_the_write_and_a_refusal_or_a_failure_takes_it_back() {
+    let lab = lab().await;
+    movements(&lab).await;
+    let lit = |n: &str| json!({"op": "lit", "type": "number", "value": n});
+    let field = |n: &str| json!({"op": "field", "name": n});
+    // The stock of the item moves by the quantity, less what it was before.
+    automation(
+        &lab,
+        "movements",
+        "Stock follows",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["create", "update"], "fields": ["qty"]},
+            "condition": {"op": "not", "arg": {"op": "is_empty", "arg": field("item")}},
+            "actions": [{"do": "update_linked", "link": "item", "set": [{"field": "stock", "mode": "add", "value":
+                {"op": "sub", "left": {"op": "coalesce", "args": [field("qty"), lit("0")]},
+                 "right": {"op": "coalesce", "args": [{"op": "old", "name": "qty"}, lit("0")]}}}]}]
+        }),
+    )
+    .await;
+    // A deleted movement gives its quantity back.
+    automation(
+        &lab,
+        "movements",
+        "Stock back",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["delete"]},
+            "actions": [{"do": "update_linked", "link": "item", "set": [{"field": "stock", "mode": "subtract",
+                "value": {"op": "coalesce", "args": [field("qty"), lit("0")]}}]}]
+        }),
+    )
+    .await;
+    // Too much is refused, in the reader's language.
+    automation(
+        &lab,
+        "movements",
+        "Not that much",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["create", "update"]},
+            "condition": {"op": "gt", "left": field("qty"), "right": lit("100")},
+            "actions": [{"do": "refuse", "message": "Too much.", "other": {"de": "Zu viel."}}]
+        }),
+    )
+    .await;
+    // A movement without a note gets one.
+    automation(
+        &lab,
+        "movements",
+        "Note it",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["create"]},
+            "condition": {"op": "is_empty", "arg": field("note")},
+            "actions": [{"do": "set_field", "set": [{"field": "note", "value": {"op": "lit", "type": "text", "value": "moved"}}]}]
+        }),
+    )
+    .await;
+
+    // Alice, an editor, writes; the automations act as her.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let bolt = items
+        .create(
+            &mut tx,
+            &named(&[("name", text("Bolt")), ("stock", number("10"))]),
+        )
+        .await
+        .unwrap();
+    let moved = moves
+        .create(
+            &mut tx,
+            &named(&[("qty", number("5")), ("item", Value::Link(bolt.id))]),
+        )
+        .await
+        .unwrap();
+    // What the automation set is in the record the write gives back.
+    let note = catalog
+        .table("movements")
+        .unwrap()
+        .field("note")
+        .unwrap()
+        .id;
+    assert_eq!(moved.value(note), &text("moved"));
+    let moved = moves
+        .update(
+            &mut tx,
+            moved.id,
+            moved.rev,
+            &named(&[("qty", number("7"))]),
+        )
+        .await
+        .unwrap();
+    // A change of what is not watched moves nothing.
+    let moved = moves
+        .update(
+            &mut tx,
+            moved.id,
+            moved.rev,
+            &named(&[("note", text("again"))]),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(lab.stock("Bolt").await, "17");
+
+    // Refused: nothing of the write stays, and the transaction goes on.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let e = refused(
+        moves
+            .create(
+                &mut tx,
+                &named(&[("qty", number("500")), ("item", Value::Link(bolt.id))]),
+            )
+            .await,
+        ErrorKind::NotValid,
+        "automation.refused",
+    );
+    let shown = |locale| no50kyear_core::i18n::message(locale, &e.message_key(), &e.params);
+    assert_eq!(
+        shown(no50kyear_core::i18n::Locale::En).as_deref(),
+        Some("Too much.")
+    );
+    assert_eq!(
+        shown(no50kyear_core::i18n::Locale::De).as_deref(),
+        Some("Zu viel.")
+    );
+    refused(
+        moves
+            .update(
+                &mut tx,
+                moved.id,
+                moved.rev,
+                &named(&[("qty", number("101"))]),
+            )
+            .await,
+        ErrorKind::NotValid,
+        "automation.refused",
+    );
+    moves
+        .create(
+            &mut tx,
+            &named(&[("qty", number("1")), ("item", Value::Link(bolt.id))]),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(lab.stock("Bolt").await, "18");
+    assert_eq!(lab.movement_count().await, 2);
+
+    // A deletion gives back; its automation runs before the record goes.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    moves.delete(&mut tx, moved.id, None).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(lab.stock("Bolt").await, "11");
+
+    // The writer's rules: Alice may not change the stock any more, so the
+    // automation that acts as her may not either, and her write is refused.
+    lab.t
+        .owner_sql(&format!(
+            "UPDATE meta.field SET writable_roles = '{{}}' WHERE workspace_id = {} AND internal_name = 'stock'",
+            lab.ws
+        ))
+        .await;
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let e = refused(
+        moves
+            .create(
+                &mut tx,
+                &named(&[("qty", number("2")), ("item", Value::Link(bolt.id))]),
+            )
+            .await,
+        ErrorKind::Forbidden,
+        "automation.not_allowed",
+    );
+    assert!(e.params.iter().any(|(_, v)| v == "Stock follows"), "{e:?}");
+    drop(tx);
+
+    // Run as automation: without a principal it cannot run …
+    lab.t
+        .owner_sql("UPDATE meta.automation SET run_as = 'automation' WHERE internal_name = 'stock_follows'")
+        .await;
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    refused(
+        moves
+            .create(
+                &mut tx,
+                &named(&[("qty", number("2")), ("item", Value::Link(bolt.id))]),
+            )
+            .await,
+        ErrorKind::Conflict,
+        "automation.no_principal",
+    );
+    drop(tx);
+    // … with one, it acts with its role, and the history names it.
+    let auth = Auth::new(lab.t.db.clone(), Settings::default());
+    refused(
+        auth.set_automation_role(&lab.alice, lab.ws, "admin", &[])
+            .await,
+        ErrorKind::Forbidden,
+        "structure.forbidden",
+    );
+    auth.set_automation_role(&lab.root, lab.ws, "admin", &[])
+        .await
+        .unwrap();
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    moves
+        .create(
+            &mut tx,
+            &named(&[("qty", number("2")), ("item", Value::Link(bolt.id))]),
+        )
+        .await
+        .unwrap();
+    // The writer is herself again after it.
+    let me: String = sqlx::query_scalar("SELECT meta.ctx_user()::text")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(me, lab.alice.user_id.to_string());
+    tx.commit().await.unwrap();
+    assert_eq!(lab.stock("Bolt").await, "13");
+    assert_eq!(
+        scalar_text(
+            &lab.t,
+            &format!(
+                "SELECT u.kind || ' ' || u.display_name FROM ws_{}_v.items i JOIN meta.usr u ON u.id = i.updated_by WHERE i.name = 'Bolt'",
+                lab.ws
+            )
+        )
+        .await,
+        "system Automation"
+    );
+    // No session of it outlives the write.
+    assert_eq!(
+        lab.t
+            .count("SELECT count(*) FROM meta.session WHERE label = 'automation'")
+            .await,
+        0
+    );
+    // Not among the members, and no administrator who keeps the workspace managed.
+    let members = auth.members(&lab.root, lab.ws).await.unwrap();
+    assert!(members.iter().all(|m| m.display_name != "Automation"));
+    assert_eq!(
+        auth.automation_role(&lab.root, lab.ws).await.unwrap(),
+        Some(("admin".to_string(), Vec::new()))
+    );
+}
+
+#[tokio::test]
+async fn automations_that_set_going_more_than_allowed_are_refused_with_their_chain() {
+    let lab = lab().await;
+    movements(&lab).await;
+    // Every movement makes another: a chain without end, cut at depth 3.
+    automation(
+        &lab,
+        "movements",
+        "Echo",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["create"]},
+            "condition": {"op": "eq", "left": {"op": "field", "name": "note"}, "right": {"op": "lit", "type": "text", "value": "echo"}},
+            "actions": [{"do": "create_record", "table": "movements", "set": [
+                {"field": "note", "value": {"op": "lit", "type": "text", "value": "echo"}}]}]
+        }),
+    )
+    .await;
+    // A change of an item notes it on all its movements.
+    automation(
+        &lab,
+        "items",
+        "Tell the movements",
+        json!({
+            "v": 1,
+            "trigger": {"on": "record", "events": ["update"], "fields": ["stock"]},
+            "actions": [{"do": "update_linked", "link": "movements", "set": [
+                {"field": "note", "value": {"op": "lit", "type": "text", "value": "changed"}}]}]
+        }),
+    )
+    .await;
+
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let e = refused(
+        moves
+            .create(&mut tx, &named(&[("note", text("echo"))]))
+            .await,
+        ErrorKind::Conflict,
+        "automation.too_deep",
+    );
+    assert!(
+        e.params
+            .iter()
+            .any(|(n, v)| *n == "chain" && v == "Echo → Echo → Echo → Echo"),
+        "{e:?}"
+    );
+    // One that does not echo is made, and nothing of the refused one stayed.
+    moves
+        .create(&mut tx, &named(&[("note", text("once"))]))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(lab.movement_count().await, 1);
+
+    // 201 movements of one item: changing it would make 201 writes.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    let moves = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let nut = items
+        .create(&mut tx, &named(&[("name", text("Nut"))]))
+        .await
+        .unwrap();
+    for _ in 0..201 {
+        moves
+            .create(&mut tx, &named(&[("item", Value::Link(nut.id))]))
+            .await
+            .unwrap();
+    }
+    refused(
+        items
+            .update(&mut tx, nut.id, nut.rev, &named(&[("stock", number("1"))]))
+            .await,
+        ErrorKind::Conflict,
+        "automation.too_many_actions",
+    );
+    // With 200 it is done.
+    let last: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT max(id) FROM ws_{}.{}",
+        lab.ws,
+        catalog.table("movements").unwrap().physical_name
+    )))
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    moves.delete(&mut tx, last, None).await.unwrap();
+    items
+        .update(&mut tx, nut.id, nut.rev, &named(&[("stock", number("1"))]))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        lab.t
+            .count(&format!(
+                "SELECT count(*) FROM ws_{}_v.movements WHERE note = 'changed'",
+                lab.ws
+            ))
+            .await,
+        200
+    );
+}

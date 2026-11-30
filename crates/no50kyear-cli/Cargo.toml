@@ -30,6 +30,7 @@ no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
 no50kyear-ddl = { version = "0.4.0", path = "../no50kyear-ddl" }
 no50kyear-files = { version = "0.4.0", path = "../no50kyear-files" }
 no50kyear-jobs = { version = "0.4.0", path = "../no50kyear-jobs" }
+no50kyear-records = { version = "0.4.0", path = "../no50kyear-records" }
 no50kyear-script = { version = "0.4.0", path = "../no50kyear-script" }
 no50kyear-web = { version = "0.4.0", path = "../no50kyear-web" }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }

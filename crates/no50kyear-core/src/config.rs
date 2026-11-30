@@ -48,6 +48,26 @@ pub struct Config {
     /// an installation without internet works as it is).
     pub map: Option<Map>,
     pub scripts: Scripts,
+    pub automations: Automations,
+}
+
+/// How far the automations of one write go (plan 6.2, step6-goal.md Q6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Automations {
+    /// How many writes deep a change made by an automation triggers
+    /// automations again; one deeper is refused.
+    pub depth: u32,
+    /// Most actions one write and what it triggers run.
+    pub actions: u32,
+}
+
+impl Default for Automations {
+    fn default() -> Self {
+        Automations {
+            depth: 3,
+            actions: 200,
+        }
+    }
 }
 
 /// What the scripts of apps may reach outside (plan 5.5, `nx.http`).
@@ -290,6 +310,15 @@ struct RawFile {
     map: RawMap,
     #[serde(default)]
     scripts: RawScripts,
+    #[serde(default)]
+    automations: RawAutomations,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawAutomations {
+    depth: Option<i64>,
+    actions: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -807,6 +836,24 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             ));
         }
     }
+    let automations = Automations {
+        depth: l.number(
+            "NO50KYEAR_AUTOMATIONS_DEPTH",
+            raw.automations.depth,
+            "automations.depth",
+            3,
+            1,
+            10,
+        ),
+        actions: l.number(
+            "NO50KYEAR_AUTOMATIONS_ACTIONS",
+            raw.automations.actions,
+            "automations.actions",
+            200,
+            1,
+            10_000,
+        ),
+    };
     let backup_keep = l.number(
         "NO50KYEAR_BACKUP_KEEP",
         raw.backup.keep,
@@ -1121,6 +1168,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             },
             map,
             scripts: Scripts { http_allow },
+            automations,
         }),
         _ => Err(ConfigError {
             problems: l.problems,

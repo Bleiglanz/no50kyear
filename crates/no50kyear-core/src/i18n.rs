@@ -313,10 +313,24 @@ pub fn has(key: &str) -> bool {
 
 /// The text for a key that is only known at run time, with its placeholders
 /// filled. `None` when there is no such key.
+///
+/// A placeholder `{x}` without a parameter `x` takes `x.<code>` of the
+/// language it is rendered in: a text given in every language (the
+/// refusal of an automation) travels as one parameter per language.
 pub fn message(locale: Locale, key: &str, params: &[(&str, String)]) -> Option<String> {
-    catalogue(locale)
-        .render(key, params)
-        .or_else(|| catalogue(Locale::En).render(key, params))
+    let render = |locale: Locale| {
+        let suffix = format!(".{}", locale.code());
+        let mut all = params.to_vec();
+        for (name, value) in params {
+            if let Some(plain) = name.strip_suffix(suffix.as_str())
+                && params.iter().all(|(n, _)| *n != plain)
+            {
+                all.push((plain, value.clone()));
+            }
+        }
+        catalogue(locale).render(key, &all)
+    };
+    render(locale).or_else(|| render(Locale::En))
 }
 
 /// The text for a key. A missing key is a defect; it shows as the key.
@@ -352,6 +366,19 @@ mod tests {
 
     fn p(pairs: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
         pairs.iter().map(|(n, v)| (*n, v.to_string())).collect()
+    }
+
+    #[test]
+    fn a_text_in_every_language_is_given_in_the_readers() {
+        let params = p(&[("message.en", "No"), ("message.de", "Nein")]);
+        assert_eq!(
+            message(Locale::De, "error.automation.refused", &params).as_deref(),
+            Some("Nein")
+        );
+        assert_eq!(
+            message(Locale::En, "error.automation.refused", &params).as_deref(),
+            Some("No")
+        );
     }
 
     #[test]

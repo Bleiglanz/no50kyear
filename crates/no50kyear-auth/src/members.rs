@@ -302,7 +302,7 @@ async fn write_membership(
 async fn keeps_an_admin(conn: &mut PgConnection, workspace: i64) -> Result<(), Error> {
     let admins: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM meta.membership m JOIN meta.usr u ON u.id = m.user_id \
-         WHERE m.workspace_id = $1 AND m.base_role = 'admin' AND u.state = 'active'",
+         WHERE m.workspace_id = $1 AND m.base_role = 'admin' AND u.state = 'active' AND u.kind <> 'system'",
     )
     .bind(workspace)
     .fetch_one(conn)
@@ -476,6 +476,89 @@ impl Auth {
                 disabled: r.get("disabled"),
             })
             .collect())
+    }
+
+    /// The role the automations of a workspace act with when they run as
+    /// automation (plan 6.2): its base role and custom roles; None if it
+    /// was never given one. For its administrators.
+    pub async fn automation_role(
+        &self,
+        who: &Principal,
+        workspace: i64,
+    ) -> Result<Option<(String, Vec<i64>)>, Error> {
+        let mut conn = self.pool().acquire().await.map_err(internal)?;
+        managed(&mut conn, who, workspace).await?;
+        let row = sqlx::query(
+            "SELECT m.base_role, coalesce((SELECT array_agg(a.role_id ORDER BY a.role_id) FROM meta.role_assignment a \
+                              WHERE a.workspace_id = m.workspace_id AND a.user_id = m.user_id), '{}') AS roles \
+             FROM meta.automation_principal p \
+             JOIN meta.membership m ON m.workspace_id = p.workspace_id AND m.user_id = p.user_id \
+             WHERE p.workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(internal)?;
+        Ok(row.map(|r| (r.get("base_role"), r.get("roles"))))
+    }
+
+    /// Gives the automations of a workspace the role they act with when
+    /// they run as automation: the base role and custom roles of the
+    /// workspace's automation principal, a user of kind `system` that is
+    /// made the first time (migration 23). It is no person: it does not
+    /// count as an administrator who keeps the workspace managed, and
+    /// is not among the members on their page.
+    pub async fn set_automation_role(
+        &self,
+        who: &Principal,
+        workspace: i64,
+        base_role: &str,
+        roles: &[i64],
+    ) -> Result<(), Error> {
+        let mut tx = self.pool().begin().await.map_err(internal)?;
+        let standing = managed(&mut tx, who, workspace).await?;
+        let roles = checked_roles(&mut tx, standing.organization, base_role, roles).await?;
+        let known: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM meta.automation_principal WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(internal)?;
+        let principal = match known {
+            Some(principal) => principal,
+            None => {
+                let made: Uuid = sqlx::query_scalar(
+                    "INSERT INTO meta.usr (kind, display_name, locale, time_zone) VALUES ('system', 'Automation', $1, $2) \
+                     RETURNING id",
+                )
+                .bind(if who.locale == "de" { "de" } else { "en" })
+                .bind(&who.time_zone)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(internal)?;
+                sqlx::query(
+                    "INSERT INTO meta.automation_principal (workspace_id, user_id) VALUES ($1, $2)",
+                )
+                .bind(workspace)
+                .bind(made)
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+                made
+            }
+        };
+        write_membership(&mut tx, workspace, principal, base_role, &roles).await?;
+        audit(
+            &mut tx,
+            who.user_id,
+            standing.organization,
+            Some(workspace),
+            "automation.role",
+            json!({ "role": base_role, "roles": roles }),
+        )
+        .await?;
+        tx.commit().await.map_err(internal)
     }
 
     /// Changes the base role and the custom roles of a member.

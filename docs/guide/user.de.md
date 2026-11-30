@@ -598,9 +598,8 @@ Datensatz der Tabelle angelegt, geändert oder gelöscht wird:
 dem Server, im selben Schritt wie die Änderung — gleich, ob die Änderung
 in einem Formular, im Raster, durch einen Import oder über die REST-API
 gemacht wird —, und schlägt eine ihrer Aktionen fehl oder lehnt ab, wird
-die Änderung nicht gemacht. *In dieser Version lassen sich
-Automatisierungen zusammenstellen und speichern; laufen werden sie ab der
-nächsten.*
+die Änderung nicht gemacht. Die Meldung einer Ablehnung erscheint in
+der Sprache dessen, der die Änderung macht.
 
 - **Wann:** wenn ein Datensatz angelegt, geändert oder gelöscht wird,
   beliebig kombiniert; bei einer Änderung auf Wunsch nur, wenn sich eines
@@ -622,7 +621,15 @@ nächsten.*
   eine Bewegung geändert wird.
 - **Handelt als** wer die Änderung macht, mit dessen Rechten (was diese
   Person nicht darf, darf auch die Automatisierung nicht), oder als die
-  Automatisierung des Arbeitsbereichs.
+  Automatisierung des Arbeitsbereichs, mit der Rolle, die ein
+  Administrator ihr gibt; der Verlauf eines Datensatzes nennt dann
+  „Automation“.
+- **Grenzen:** Automatisierungen dürfen einander auslösen — eine
+  Änderung, die eine macht, lässt die Automatisierungen dieses Datensatzes
+  laufen — höchstens 3 tief, und eine Änderung löst höchstens 200
+  Änderungen aus; darüber hinaus wird nichts gespeichert, und die Meldung
+  nennt die Automatisierungen der Kette. Eine Automatisierung läuft nie
+  ein zweites Mal für den Datensatz, für den sie gerade läuft.
 - **Versionen:** jedes Speichern ist eine Version, unter dem Editor
   aufgeführt mit wer und wann. Eine Automatisierung lässt sich
   ausschalten, ohne sie zu löschen, und die Automatisierungen einer

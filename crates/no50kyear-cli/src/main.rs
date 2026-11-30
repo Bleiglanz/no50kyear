@@ -218,6 +218,8 @@ async fn migration_state(db: &Db) -> Result<migrate::Status, Failure> {
 
 /// Connects and makes sure the database fits this release.
 async fn ready(config: &Config) -> Result<(Db, migrate::Status), Failure> {
+    // The limits of automations, for every write this process makes.
+    no50kyear_records::hooks::configure(config.automations);
     let db = connect(database(config)?).await?;
     let state = migration_state(&db).await?;
     if !state.up_to_date() {
