@@ -33,10 +33,14 @@ pub const BODY_MAX: usize = 1024 * 1024;
 #[serde(deny_unknown_fields)]
 pub struct InboundDef {
     /// `create`: every call makes a record; `upsert`: a call changes the
-    /// record whose `key` field has the value it brings, or makes one.
+    /// record whose `key` field has the value it brings, or makes one;
+    /// `script`: a server script of the app gets the call (plan 6.3b).
     pub mode: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// The server script of mode `script` (internal name).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
     /// Field (internal name) → JSON Pointer of its value in the body.
     pub map: BTreeMap<String, String>,
 }
@@ -92,6 +96,18 @@ impl Records<'_> {
     /// What is wrong with a definition for this table.
     pub fn check_inbound(&self, def: &InboundDef) -> Result<(), Error> {
         let mut problems = Vec::new();
+        if def.mode == "script" {
+            let known = def.script.as_ref().is_some_and(|name| {
+                self.catalog
+                    .scripts(self.table.app_id)
+                    .any(|s| s.kind == "server" && &s.internal_name == name && s.published > 0)
+            });
+            if !known || !def.map.is_empty() || def.key.is_some() {
+                problems.push(FieldError::new("script", "inbound.script_not_valid"));
+                return Err(Error::not_valid(problems));
+            }
+            return Ok(());
+        }
         let importable = self.importable();
         if def.map.is_empty()
             || def.map.iter().any(|(field, pointer)| {
@@ -308,8 +324,30 @@ pub async fn receive(
     .map_err(internal)?;
     let found = row.map(hook_of).ok_or_else(not_found)?;
     let table = catalog.table_by_id(found.tbl_id).ok_or_else(not_found)?;
-    let records = Records::open(conn, catalog, &table.internal_name).await?;
     let def = &found.def;
+    if def.mode == "script" {
+        let script = def.script.clone().unwrap_or_default();
+        let locale =
+            Locale::from_code(&catalog.workspace.settings.main_locale).unwrap_or(Locale::En);
+        let mut host = crate::scripts::ScriptHost {
+            conn: &mut *conn,
+            catalog,
+            chain: None,
+            locale,
+        };
+        let input = json!({ "hook": found.internal_name, "body": body });
+        crate::scripts::run(&mut host, table.app_id, &script, &script, input).await?;
+        sqlx::query(
+            "INSERT INTO meta.inbound_call (workspace_id, hook_id, outcome) VALUES ($1, $2, 'ran')",
+        )
+        .bind(catalog.workspace.id)
+        .bind(hook)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+        return Ok("ran");
+    }
+    let records = Records::open(conn, catalog, &table.internal_name).await?;
     let header: Vec<String> = def.map.keys().cloned().collect();
     let values: Vec<String> = def
         .map

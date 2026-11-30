@@ -29,6 +29,7 @@ pub mod mails;
 pub mod notifications;
 pub mod pages;
 pub mod prints;
+pub mod scripts;
 pub mod shares;
 pub mod views;
 pub mod webhooks;

@@ -160,6 +160,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "key_scopes",
         sql: include_str!("../../../migrations/0029_key_scopes.sql"),
     },
+    Migration {
+        version: 30,
+        name: "server_scripts",
+        sql: include_str!("../../../migrations/0030_server_scripts.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

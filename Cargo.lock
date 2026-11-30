@@ -2944,6 +2944,7 @@ dependencies = [
  "no50kyear-ddl",
  "no50kyear-jobs",
  "no50kyear-query",
+ "no50kyear-script",
  "rust_xlsxwriter",
  "serde",
  "serde_json",

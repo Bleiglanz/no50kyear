@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// `nx` of server scripts (plan 6.3b): the shape of the browser's
+// (assets/js/nx.js) for records, served by the host in the transaction
+// of whatever set the script going. No `ui`, no `http`.
+const call = async (op, argument) =>
+  JSON.parse(await __host(op, JSON.stringify(argument ?? null)));
+
+class Failure extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+class NxRecord {
+  constructor(table, json) {
+    this.table = table;
+    this.id = json.id;
+    this.rev = json.rev;
+    this.created_at = json.created_at;
+    this.updated_at = json.updated_at;
+    this.fields = Object.freeze({ ...json.fields });
+    Object.freeze(this);
+  }
+
+  async update(changes) {
+    return new NxRecord(this.table, await call('records.update', { table: this.table, id: this.id, rev: this.rev, fields: changes }));
+  }
+
+  async delete() {
+    await call('records.delete', { table: this.table, id: this.id, rev: this.rev });
+  }
+
+  async reload() {
+    return new NxRecord(this.table, await call('records.get', { table: this.table, id: this.id }));
+  }
+}
+
+class Query {
+  constructor(table, parts = {}) {
+    this.table = table;
+    this.parts = Object.freeze(parts);
+  }
+
+  with(part) {
+    return new Query(this.table, { ...this.parts, ...part });
+  }
+
+  where(equal) {
+    return this.with({ where: { ...(this.parts.where || {}), ...equal } });
+  }
+
+  filter(expression) {
+    return this.with({ filter: expression });
+  }
+
+  search(words) {
+    return this.with({ q: String(words) });
+  }
+
+  orderBy(...keys) {
+    return this.with({ sort: keys.join(',') });
+  }
+
+  limit(count) {
+    return this.with({ limit: count });
+  }
+
+  async all() {
+    const found = await call('records.list', { table: this.table, ...this.parts });
+    return found.map((r) => new NxRecord(this.table, r));
+  }
+
+  async first() {
+    const found = await call('records.list', { table: this.table, ...this.parts, limit: 1 });
+    return found.length ? new NxRecord(this.table, found[0]) : null;
+  }
+
+  async get(id) {
+    return new NxRecord(this.table, await call('records.get', { table: this.table, id: Number(id) }));
+  }
+
+  async create(fields) {
+    return new NxRecord(this.table, await call('records.create', { table: this.table, fields }));
+  }
+}
+
+globalThis.nx = Object.freeze({
+  table: (name) => new Query(name),
+  record: (table, id) => new Query(table).get(id),
+  mail: Object.freeze({ send: (mail) => call('mail.send', mail) }),
+  Failure,
+});

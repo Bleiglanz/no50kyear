@@ -25,7 +25,7 @@ no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 # QuickJS (rquickjs, FINAL-project §4.2; spike S4).
-rquickjs = { version = "0.15.0", features = ["futures", "parallel"], optional = true }
+rquickjs = { version = "0.15.0", features = ["futures", "parallel", "loader"], optional = true }
 serde_json = { version = "1.0.154", optional = true }
 tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"], optional = true }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono"] }

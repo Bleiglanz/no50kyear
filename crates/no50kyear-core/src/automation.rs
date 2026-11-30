@@ -141,6 +141,9 @@ pub enum Action {
     /// 6.4b): the record as the actor reads it, signed, once the write is
     /// saved.
     CallWebhook { webhook: String },
+    /// Runs a published server script of the table's app (plan 6.3b) in
+    /// the write, with what set it going; what it throws refuses the write.
+    RunScript { script: String },
 }
 
 /// Whom a mail of an automation goes to (step6-goal.md Q12).
@@ -169,6 +172,7 @@ impl Action {
             Action::SendMail { .. } => "send_mail",
             Action::AttachPdf { .. } => "attach_pdf",
             Action::CallWebhook { .. } => "call_webhook",
+            Action::RunScript { .. } => "run_script",
         }
     }
 
@@ -187,7 +191,8 @@ impl Action {
             | Action::Refuse { .. }
             | Action::SendMail { .. }
             | Action::AttachPdf { .. }
-            | Action::CallWebhook { .. } => &[],
+            | Action::CallWebhook { .. }
+            | Action::RunScript { .. } => &[],
         }
     }
 }
@@ -303,7 +308,7 @@ impl AutomationDef {
                     out.extend(mail.placeholders().iter().map(|f| own(f)));
                 }
                 Action::AttachPdf { field, .. } => out.push(own(field)),
-                Action::CallWebhook { .. } => {}
+                Action::CallWebhook { .. } | Action::RunScript { .. } => {}
             }
         }
         out

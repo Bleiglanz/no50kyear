@@ -35,7 +35,7 @@ const TESTS_MAX: usize = 10;
 /// What a test of the condition can ask.
 const TESTS: [&str; 8] = ["eq", "ne", "lt", "le", "gt", "ge", "empty", "filled"];
 /// What an action can be, as the select names it.
-const KINDS: [&str; 8] = [
+const KINDS: [&str; 9] = [
     "set_field",
     "create_record",
     "update_linked",
@@ -44,6 +44,7 @@ const KINDS: [&str; 8] = [
     "send_mail",
     "attach_pdf",
     "call_webhook",
+    "run_script",
 ];
 /// Whom a mail can go to, as the select names it.
 const RECIPIENT_KINDS: [&str; 4] = ["field", "user", "role", "address"];
@@ -104,6 +105,8 @@ struct StepDraft {
     field: String,
     /// The webhook called (internal name).
     webhook: String,
+    /// The server script run (internal name).
+    script: String,
 }
 
 impl StepDraft {
@@ -123,6 +126,7 @@ impl StepDraft {
             print: String::new(),
             field: String::new(),
             webhook: String::new(),
+            script: String::new(),
         }
     }
 }
@@ -331,6 +335,7 @@ fn draft_of(automation: &Automation, def: &AutomationDef, l: Locale) -> Draft {
                     d.field = field.clone();
                 }
                 Step::CallWebhook { webhook } => d.webhook = webhook.clone(),
+                Step::RunScript { script } => d.script = script.clone(),
             }
             d
         })
@@ -405,6 +410,7 @@ fn read(pairs: &[(String, String)]) -> Draft {
         step.print = text("print");
         step.field = text("field");
         step.webhook = text("webhook");
+        step.script = text("script");
         for j in 0..RECIPIENTS_MAX {
             let Some(kind) = sent(pairs, &format!("a.{k}.r.{j}.k")) else {
                 break;
@@ -608,6 +614,14 @@ fn def_of(draft: &Draft, l: Locale, other_language: &str) -> Result<AutomationDe
                     attach: link(&step.print),
                 }
             }
+            "run_script" => {
+                if step.script.is_empty() {
+                    return Err(format!("a.{k}.script"));
+                }
+                Step::RunScript {
+                    script: step.script.clone(),
+                }
+            }
             "call_webhook" => {
                 if step.webhook.is_empty() {
                     return Err(format!("a.{k}.webhook"));
@@ -695,6 +709,7 @@ fn kind_label(l: Locale, kind: &str) -> String {
         "send_mail" => i18n::t(l, "automation.send_mail"),
         "attach_pdf" => i18n::t(l, "automation.attach_pdf"),
         "call_webhook" => i18n::t(l, "automation.call_webhook"),
+        "run_script" => i18n::t(l, "automation.run_script"),
         _ => i18n::t(l, "automation.refuse"),
     }
 }
@@ -1044,6 +1059,23 @@ impl Editor<'_> {
                         }
                     }
                     "send_mail" => (self.mail(k, step)),
+                    "run_script" => {
+                        @let scripts: Vec<_> = inside.catalog.scripts(self.place.table.app_id)
+                            .filter(|s| s.kind == "server" && s.published > 0)
+                            .collect();
+                        label.nx-field {
+                            span.nx-field-label { (i18n::t(l, "automation.script")) }
+                            select name={ (at) ".script" } aria-invalid=[(self.wrong == Some(&format!("{at}.script"))).then_some("true")] {
+                                option value="" {}
+                                @for script in &scripts {
+                                    option value=(script.internal_name) selected[script.internal_name == step.script] { (script.name) }
+                                }
+                            }
+                        }
+                        @if scripts.is_empty() {
+                            p.nx-note { (i18n::t(l, "automation.no_scripts")) }
+                        }
+                    }
                     "call_webhook" => {
                         label.nx-field {
                             span.nx-field-label { (i18n::t(l, "automation.webhook")) }

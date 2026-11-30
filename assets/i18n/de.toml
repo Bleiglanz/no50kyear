@@ -95,6 +95,8 @@ answered = "der Empfänger antwortete {status}"
 redeliver = "Erneut aufrufen"
 
 [inbound]
+mode_script = "geht an ein Server-Skript der App"
+ran = "ein Skript lief"
 link = "Eingehende Webhooks dieser Tabelle"
 title = "Eingehende Webhooks von „{table}“"
 hint = "Ein eingehender Webhook ist eine Adresse, die ein anderes System mit JSON aufruft: Jeder Aufruf legt einen Datensatz dieser Tabelle an oder ändert den, den sein Schlüssel nennt. Er handelt als die Automatisierung des Arbeitsbereichs, die dazu eine Rolle braucht (Mitglieder)."
@@ -548,6 +550,7 @@ field_not_valid = "Wählen Sie ein Feld mit Auswahl, Verknüpfungen, Personen od
 sections_not_valid = "Geben Sie zwischen 1 und 12 Namen an, einen je Zeile."
 
 [error.automation]
+script_unknown = "Das Skript „{script}“ ist kein veröffentlichtes Server-Skript dieser App."
 webhook_unknown = "Den Webhook „{webhook}“ gibt es nicht."
 schedule_not_valid = "Diese Zeiten sind kein Cron-Ausdruck mit fünf Feldern in einer bekannten Zeitzone."
 schedule_runs_as_automation = "Eine Automatisierung nach Zeitplan läuft als die Automatisierung des Arbeitsbereichs."
@@ -584,6 +587,7 @@ used = "Die Automatisierung „{automation}“ ruft diesen Webhook auf; ändern 
 delivery_not_found = "Diesen Aufruf gibt es nicht."
 
 [error.inbound]
+script_not_valid = "Für ein Skript wählen Sie ein veröffentlichtes Server-Skript der App; die Felder nimmt sich dann das Skript."
 not_found = "Diese Adresse gibt es nicht, oder der Aufruf trägt ihr Geheimnis nicht."
 forbidden = "Nur Administratoren des Arbeitsbereichs verwalten eingehende Webhooks."
 map_not_valid = "Nehmen Sie mindestens ein Feld aus einer Stelle im JSON; jede Stelle beginnt mit „/“."
@@ -619,6 +623,9 @@ run_failed = "Die Dokumente konnten nicht erstellt werden."
 run_done = "{n} Datensätze gedruckt:"
 
 [automation]
+run_script = "Ein Skript auf dem Server ausführen"
+script = "Skript"
+no_scripts = "Die App hat noch kein veröffentlichtes Skript, das auf dem Server läuft (Skripte, Art „Auf dem Server“); der Betreiber muss Server-Skripte außerdem einschalten."
 call_webhook = "Einen Webhook aufrufen"
 webhook = "Webhook"
 no_webhooks = "Der Arbeitsbereich hat noch keine Webhooks: Sie werden in seinen Einstellungen unter „Webhooks“ angelegt."
@@ -1568,6 +1575,7 @@ sections = "Namen der Reiter oder Abschnitte"
 sections_hint = "Einer je Zeile, in ihrer Reihenfolge. Ein weggenommener Reiter oder Abschnitt nimmt seine Bausteine mit."
 
 [script]
+kind_server = "Auf dem Server (Automatisierungen, Zeitpläne, Webhooks)"
 list = "Skripte"
 list_title = "Skripte von {app}"
 hint = "Skripte sind JavaScript-Module, die im Browser derer laufen, die die App benutzen: ein Schaltflächen-Skript, wenn seine Schaltfläche gedrückt wird, das Skript „Beim Öffnen“, wenn eine Seite der App geöffnet wird. Globale Funktionen werden von den anderen importiert. Es läuft die veröffentlichte Version; den Entwurf sieht man nur hier."
@@ -1600,6 +1608,12 @@ failed = "Das Skript ist fehlgeschlagen:"
 missing = "Das Skript dieser Schaltfläche ist nicht da oder nicht veröffentlicht."
 
 [error.script]
+server_off = "Skripte laufen auf dem Server dieser Installation nicht; „{script}“ kann nicht laufen (der Betreiber schaltet sie mit scripts.server ein)."
+server_not_found = "Es gibt kein veröffentlichtes Server-Skript „{script}“."
+server_failed = "Das Skript „{script}“ wurde angehalten: {message}"
+server_limit = "Das Skript „{script}“ hat länger gebraucht oder mehr verbraucht, als es darf, und wurde angehalten. Es wurde nichts gespeichert."
+call_not_valid = "Ein Skript hat etwas verlangt, das der Server nicht versteht: „{part}“."
+call_unknown = "Ein Skript hat „{call}“ verlangt, das Server-Skripte nicht haben."
 http_not_allowed = "Dieser Server darf {url} nicht aufrufen. Welche Adressen Skripte erreichen, legt der Betreiber fest."
 http_not_valid = "Diese Anfrage kann der Server nicht stellen: eine http(s)-Adresse, GET, POST, PUT, PATCH, DELETE oder HEAD und keine Kopfzeilen der Verbindung."
 http_failed = "Der andere Server hat nicht geantwortet."

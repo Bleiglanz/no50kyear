@@ -46,16 +46,20 @@ pub enum Kind {
     OnOpen,
     /// Runs when a button that names it is pressed.
     Button,
+    /// Runs on the server (plan 6.3b): the action "run a script" of an
+    /// automation, a schedule, the calls of an inbound webhook.
+    Server,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Button, Kind::Globals, Kind::OnOpen];
+    pub const ALL: [Kind; 4] = [Kind::Button, Kind::Globals, Kind::OnOpen, Kind::Server];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Kind::Globals => "globals",
             Kind::OnOpen => "on_open",
             Kind::Button => "button",
+            Kind::Server => "server",
         }
     }
 
@@ -68,7 +72,7 @@ impl Kind {
         match self {
             Kind::Globals => Some("globals"),
             Kind::OnOpen => Some("on_open"),
-            Kind::Button => None,
+            Kind::Button | Kind::Server => None,
         }
     }
 
@@ -78,6 +82,7 @@ impl Kind {
             Kind::Globals => include_str!("templates/globals.js"),
             Kind::OnOpen => include_str!("templates/on_open.js"),
             Kind::Button => include_str!("templates/button.js"),
+            Kind::Server => include_str!("templates/server.js"),
         }
     }
 }

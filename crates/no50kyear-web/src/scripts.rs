@@ -40,6 +40,7 @@ fn kind_label(l: Locale, kind: Kind) -> String {
         Kind::Button => i18n::t(l, "script.kind_button"),
         Kind::Globals => i18n::t(l, "script.kind_globals"),
         Kind::OnOpen => i18n::t(l, "script.kind_on_open"),
+        Kind::Server => i18n::t(l, "script.kind_server"),
     }
 }
 

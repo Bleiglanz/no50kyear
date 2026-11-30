@@ -88,7 +88,7 @@ fn limits() -> Automations {
 
 /// What one write from outside has set going.
 #[derive(Debug, Default)]
-pub(crate) struct Chain {
+pub struct Chain {
     /// The automations running, outermost first: (automation, record, name).
     running: Vec<(i64, i64, String)>,
     /// The writes automations made so far.
@@ -103,7 +103,7 @@ pub(crate) struct Chain {
 
 impl Chain {
     /// One write more by an automation; refused past the limit.
-    fn spend(&mut self) -> Result<(), Error> {
+    pub(crate) fn spend(&mut self) -> Result<(), Error> {
         self.writes += 1;
         let most = limits().actions;
         if self.writes > most {
@@ -735,6 +735,27 @@ impl<'a> Records<'a> {
                         id,
                     )
                     .await?;
+                }
+                Step::RunScript { script } => {
+                    chain.spend()?;
+                    let record = self.get(conn, id).await?;
+                    let input = serde_json::json!({
+                        "event": seen.event,
+                        "table": self.table.internal_name,
+                        "automation": automation.internal_name,
+                        "record": crate::webhooks::shown(self, &record),
+                    });
+                    let locale = no50kyear_core::i18n::Locale::from_code(
+                        &self.catalog.workspace.settings.main_locale,
+                    )
+                    .unwrap_or(no50kyear_core::i18n::Locale::En);
+                    let mut host = crate::scripts::ScriptHost {
+                        conn: &mut *conn,
+                        catalog: self.catalog,
+                        chain: Some(&mut *chain),
+                        locale,
+                    };
+                    crate::scripts::run(&mut host, self.table.app_id, script, name, input).await?;
                 }
                 Step::DeleteRecord { link: None } => delete_itself = true,
                 Step::DeleteRecord { link: Some(link) } => {

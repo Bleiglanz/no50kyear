@@ -220,6 +220,16 @@ async fn migration_state(db: &Db) -> Result<migrate::Status, Failure> {
 async fn ready(config: &Config) -> Result<(Db, migrate::Status), Failure> {
     // The limits of automations, for every write this process makes.
     no50kyear_records::hooks::configure(config.automations);
+    // The runtimes of server scripts (plan 6.3), if the operator wants them.
+    if config.scripts.server && no50kyear_records::scripts::pool().is_none() {
+        let pool = no50kyear_script::server::Pool::new(
+            config.scripts.pool as usize,
+            no50kyear_script::server::Limits::of(&config.scripts),
+        )
+        .await
+        .map_err(|problem| Failure(EXIT_CONFIG, problem))?;
+        no50kyear_records::scripts::configure(std::sync::Arc::new(pool));
+    }
     let db = connect(database(config)?).await?;
     let state = migration_state(&db).await?;
     if !state.up_to_date() {

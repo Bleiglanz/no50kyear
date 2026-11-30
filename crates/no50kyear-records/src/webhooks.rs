@@ -350,7 +350,7 @@ async fn enqueue(conn: &mut PgConnection, workspace: i64, delivery: i64) -> Resu
 
 /// A record as a call carries it: the REST API's shape, the fields the
 /// caller reads.
-fn shown(records: &Records, record: &Record) -> Value {
+pub(crate) fn shown(records: &Records, record: &Record) -> Value {
     let mut fields = Map::new();
     for field in records.readable() {
         fields.insert(

@@ -27,9 +27,10 @@ use std::future::Future;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
+use rquickjs::loader::{BuiltinLoader, BuiltinResolver};
 use rquickjs::{
-    AsyncContext, AsyncRuntime, CatchResultExt, CaughtError, Ctx, Exception, Function, Promise,
-    Value, prelude::Async,
+    AsyncContext, AsyncRuntime, CatchResultExt, CaughtError, Ctx, Exception, Function, Module,
+    Promise, Value, prelude::Async,
 };
 use serde_json::Value as Json;
 use tokio::sync::{Mutex, Semaphore, mpsc, oneshot};
@@ -83,6 +84,10 @@ pub enum Outcome {
     CpuLimit,
     /// The invocation took longer than its wall time.
     WallLimit,
+    /// It ran out of memory. (QuickJS may not even have the memory for the
+    /// error then and throw `null`: a script that fails with its runtime
+    /// near the limit counts as this.)
+    MemoryLimit,
 }
 
 /// Why the host refused a call: becomes an exception in the script.
@@ -92,6 +97,22 @@ pub struct Refused {
     pub code: String,
     /// The message, in the language of whoever the script runs for.
     pub message: String,
+}
+
+/// A script as apps write it (plan 6.3b): an ES module whose default
+/// export is called with the input; it may import the app's global
+/// functions as `./globals.js`, and nothing else.
+#[derive(Debug, Clone, Copy)]
+pub struct Script<'a> {
+    pub source: &'a str,
+    /// The published `globals` module of the app, if it has one.
+    pub globals: Option<&'a str>,
+}
+
+/// What runs: the body of an async function, or a module and its input.
+enum Code<'a> {
+    Body(&'a str),
+    Module(Script<'a>, Json),
 }
 
 /// What a script may ask for: one operation with a JSON argument, its
@@ -195,6 +216,24 @@ impl Pool {
     /// (what the host makes of `__host`, such as `nx`), serving its calls
     /// with `host`. Waits for a free runtime first.
     pub async fn invoke<H: Host>(&self, prelude: &str, source: &str, host: &mut H) -> Outcome {
+        self.with_runtime(prelude, Code::Body(source), host).await
+    }
+
+    /// Runs a script ([`Script`]): its module is evaluated after `prelude`
+    /// and its default export called with `input`; what that returns (or
+    /// its promise settles to) is the outcome.
+    pub async fn run<H: Host>(
+        &self,
+        prelude: &str,
+        script: Script<'_>,
+        input: Json,
+        host: &mut H,
+    ) -> Outcome {
+        self.with_runtime(prelude, Code::Module(script, input), host)
+            .await
+    }
+
+    async fn with_runtime<H: Host>(&self, prelude: &str, code: Code<'_>, host: &mut H) -> Outcome {
         let Ok(_permit) = self.free.acquire().await else {
             return Outcome::Thrown("the script runtime is shut down".into());
         };
@@ -202,7 +241,7 @@ impl Pool {
         let Some(runtime) = runtime else {
             return Outcome::Thrown("no script runtime is free".into());
         };
-        let outcome = invoke(&runtime, self.limits, prelude, source, host).await;
+        let outcome = invoke(&runtime, self.limits, prelude, code, host).await;
         self.runtimes.lock().await.push(runtime);
         outcome
     }
@@ -269,9 +308,23 @@ async fn invoke<H: Host>(
     runtime: &AsyncRuntime,
     limits: Limits,
     prelude: &str,
-    source: &str,
+    code: Code<'_>,
     host: &mut H,
 ) -> Outcome {
+    // The only module a script may import: the app's global functions.
+    let (mut resolver, mut loader) = (BuiltinResolver::default(), BuiltinLoader::default());
+    if let Code::Module(
+        Script {
+            globals: Some(globals),
+            ..
+        },
+        _,
+    ) = &code
+    {
+        resolver.add_module("globals.js");
+        loader.add_module("globals.js", globals.to_string());
+    }
+    runtime.set_loader(resolver, loader).await;
     let clock = Clock::start(limits.cpu);
     let watch = clock.clone();
     runtime
@@ -281,12 +334,38 @@ async fn invoke<H: Host>(
         return Outcome::Thrown("no script context".into());
     };
     let prelude = prelude.to_string();
-    let body = format!("(async () => {{\n{source}\n}})()");
+    let (body, module) = match code {
+        Code::Body(source) => (format!("(async () => {{\n{source}\n}})()"), None),
+        Code::Module(script, input) => (
+            "(async () => { const main = globalThis.__main; delete globalThis.__main; \
+             return typeof main === 'function' ? await main(JSON.parse(globalThis.__input)) : undefined; })()"
+                .to_string(),
+            Some((script.source.to_string(), input.to_string())),
+        ),
+    };
     let (send, mut calls) = mpsc::unbounded_channel::<Call>();
     let installed = clock.clone();
     let run = ctx.async_with(async move |ctx| {
         install(&ctx, send, installed).map_err(|e| format!("Error: {e}"))?;
         ctx.eval::<(), _>(prelude).catch(&ctx).map_err(describe)?;
+        if let Some((source, input)) = module {
+            let declared = Module::declare(ctx.clone(), "script.js", source)
+                .catch(&ctx)
+                .map_err(describe)?;
+            let (module, evaluated) = declared.eval().catch(&ctx).map_err(describe)?;
+            evaluated
+                .into_future::<()>()
+                .await
+                .catch(&ctx)
+                .map_err(describe)?;
+            let main: Value = module.get("default").catch(&ctx).map_err(describe)?;
+            ctx.globals()
+                .set("__main", main)
+                .map_err(|e| format!("Error: {e}"))?;
+            ctx.globals()
+                .set("__input", input)
+                .map_err(|e| format!("Error: {e}"))?;
+        }
         let promise: Promise = ctx.eval(body).catch(&ctx).map_err(describe)?;
         let value = promise
             .into_future::<Value>()
@@ -347,8 +426,17 @@ async fn invoke<H: Host>(
         }
         result
     };
+    // Measured before anything of the script is collected.
+    let full = match &result {
+        Some(Ok(Err(thrown))) => {
+            let used = runtime.memory_usage().await.malloc_size;
+            thrown.contains("out of memory") || used >= (limits.memory as i64) / 4 * 3
+        }
+        _ => false,
+    };
     let outcome = match result {
         None => Outcome::WallLimit,
+        Some(Ok(Err(_))) if full => Outcome::MemoryLimit,
         Some(Ok(Ok(value))) => Outcome::Done(value),
         Some(_) if clock.stopped() => Outcome::CpuLimit,
         Some(Ok(Err(thrown))) => Outcome::Thrown(thrown),

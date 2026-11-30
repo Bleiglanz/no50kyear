@@ -486,6 +486,16 @@ through the pages.
   opened; **global functions** are a module the other scripts import
   with `import { … } from './globals.js';`. An app has one of each of the
   last two and any number of button scripts.
+- **On the server** (since 0.5, where the operator has switched server
+  scripts on): a script that runs on the server, not in a browser — as
+  the automation action “run a script on the server” (it gets the event,
+  the table and the record; what it throws refuses the change), on a
+  schedule, or for the calls of an inbound webhook (it gets the body).
+  Its `nx` works in the same transaction: `nx.table(…).where(…).all()`,
+  `nx.record(…)`, `.create(…)`, `record.update(…)`, `record.delete()`,
+  `nx.mail.send({ to, subject, text })`; no `nx.ui`, no `nx.http`. It
+  imports the global functions like the others, and is stopped if it
+  runs too long or uses too much.
 - **The editor** checks while you type: a table or field the app does
   not have, a value of the wrong kind, a mistyped function are
   underlined, with the reason when you point at them; completion offers

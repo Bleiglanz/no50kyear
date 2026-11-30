@@ -128,10 +128,7 @@ async fn every_limit_stops_a_script_and_the_runtime_goes_on() {
     )
     .await
     .0;
-    assert!(
-        matches!(&memory, Outcome::Thrown(t) if t.contains("out of memory")),
-        "{memory:?}"
-    );
+    assert_eq!(memory, Outcome::MemoryLimit);
     let stack = run(
         &pool,
         "function down(n) { return down(n + 1) + 1; } return down(0);",
@@ -202,16 +199,32 @@ async fn a_script_has_no_file_process_network_or_timer() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pool_runs_as_many_scripts_at_once_as_it_has_runtimes() {
-    let pool = std::sync::Arc::new(Pool::new(2, limits()).await.unwrap());
-    let started = Instant::now();
-    let runs: Vec<_> = (0..4)
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    /// Counts the scripts inside a host call at the same moment.
+    struct Counting {
+        now: Arc<AtomicUsize>,
+        most: Arc<AtomicUsize>,
+    }
+    impl Host for Counting {
+        async fn call(&mut self, _: &str, _: Value) -> Result<Value, Refused> {
+            let here = self.now.fetch_add(1, Ordering::SeqCst) + 1;
+            self.most.fetch_max(here, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            self.now.fetch_sub(1, Ordering::SeqCst);
+            Ok(Value::Null)
+        }
+    }
+    let pool = Arc::new(Pool::new(2, limits()).await.unwrap());
+    let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let runs: Vec<_> = (0..6)
         .map(|n| {
-            let pool = pool.clone();
+            let (pool, now, most) = (pool.clone(), now.clone(), most.clone());
             tokio::spawn(async move {
-                let mut host = Recorder::default();
+                let mut host = Counting { now, most };
                 pool.invoke(
                     PRELUDE,
-                    &format!("await nx.call('sleep', 300); return {n};"),
+                    &format!("await nx.call('wait'); return {n};"),
                     &mut host,
                 )
                 .await
@@ -224,12 +237,50 @@ async fn a_pool_runs_as_many_scripts_at_once_as_it_has_runtimes() {
     }
     assert_eq!(
         done,
-        (0..4).map(|n| Outcome::Done(json!(n))).collect::<Vec<_>>()
+        (0..6).map(|n| Outcome::Done(json!(n))).collect::<Vec<_>>()
     );
-    // Two at a time: two rounds of 300 ms, not one, not four.
-    let took = started.elapsed();
-    assert!(
-        took >= Duration::from_millis(550) && took < Duration::from_millis(1150),
-        "{took:?}"
+    // Two at a time, never more.
+    assert_eq!(most.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_script_is_a_module_whose_default_export_gets_the_input() {
+    use no50kyear_script::server::Script;
+    let pool = Pool::new(1, limits()).await.unwrap();
+    let globals = "export const twice = (n) => n * 2;";
+    let mut host = Recorder::default();
+    let script = Script {
+        source: "import { twice } from './globals.js';\n\
+                 export default async function (input) { return { got: twice(input.n), echo: await nx.call('echo', input.n) }; }",
+        globals: Some(globals),
+    };
+    assert_eq!(
+        pool.run(PRELUDE, script, json!({ "n": 21 }), &mut host)
+            .await,
+        Outcome::Done(json!({ "got": 42, "echo": 21 }))
     );
+    // Without a default export, nothing to call.
+    let quiet = Script {
+        source: "export const x = 1;",
+        globals: None,
+    };
+    assert_eq!(
+        pool.run(PRELUDE, quiet, json!(null), &mut host).await,
+        Outcome::Done(Value::Null)
+    );
+    // No other module: the globals only, and only for this script.
+    for source in [
+        "import { readFile } from 'os'; export default () => 1;",
+        "import { twice } from './globals.js'; export default () => twice(1);",
+    ] {
+        let script = Script {
+            source,
+            globals: None,
+        };
+        let outcome = pool.run(PRELUDE, script, json!(null), &mut host).await;
+        assert!(
+            matches!(outcome, Outcome::Thrown(_)),
+            "{source}: {outcome:?}"
+        );
+    }
 }

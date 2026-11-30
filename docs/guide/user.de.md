@@ -554,6 +554,17 @@ die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
   Modul, das die anderen Skripte mit `import { … } from './globals.js';`
   importieren. Eine App hat von den letzten beiden je eines und beliebig
   viele Schaltflächen-Skripte.
+- **Auf dem Server** (ab 0.5, wo der Betreiber Server-Skripte
+  eingeschaltet hat): ein Skript, das auf dem Server läuft, nicht im
+  Browser — als Aktion „Ein Skript auf dem Server ausführen“ einer
+  Automatisierung (es bekommt das Ereignis, die Tabelle und den
+  Datensatz; was es wirft, lehnt die Änderung ab), nach Zeitplan oder für
+  die Aufrufe eines eingehenden Webhooks (es bekommt den Inhalt). Sein
+  `nx` arbeitet in derselben Transaktion: `nx.table(…).where(…).all()`,
+  `nx.record(…)`, `.create(…)`, `record.update(…)`, `record.delete()`,
+  `nx.mail.send({ to, subject, text })`; kein `nx.ui`, kein `nx.http`. Es
+  importiert die globalen Funktionen wie die anderen und wird angehalten,
+  wenn es zu lange läuft oder zu viel verbraucht.
 - **Der Editor** prüft beim Tippen: Eine Tabelle oder ein Feld, das die
   App nicht hat, ein Wert der falschen Art, eine vertippte Funktion
   werden unterstrichen, mit dem Grund, wenn Sie darauf zeigen; die

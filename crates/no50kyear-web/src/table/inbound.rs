@@ -27,17 +27,24 @@ fn def_of(pairs: &[(String, String)]) -> InboundDef {
         .filter_map(|(n, v)| Some((n.strip_prefix("map.")?.to_string(), v.trim().to_string())))
         .filter(|(_, v)| !v.is_empty())
         .collect();
-    let mode = if given(pairs, "mode") == "upsert" {
-        "upsert"
-    } else {
-        "create"
+    let mode = match given(pairs, "mode") {
+        "upsert" => "upsert",
+        "script" => "script",
+        _ => "create",
     };
     InboundDef {
         mode: mode.to_string(),
         key: (mode == "upsert")
             .then(|| given(pairs, "key").to_string())
             .filter(|k| !k.is_empty()),
-        map,
+        script: (mode == "script")
+            .then(|| given(pairs, "script").to_string())
+            .filter(|k| !k.is_empty()),
+        map: if mode == "script" {
+            BTreeMap::new()
+        } else {
+            map
+        },
     }
 }
 
@@ -79,7 +86,18 @@ fn form(
             select name="mode" {
                 option value="create" selected[def.mode != "upsert"] { (i18n::t(l, "inbound.mode_create")) }
                 option value="upsert" selected[def.mode == "upsert"] { (i18n::t(l, "inbound.mode_upsert")) }
+                option value="script" selected[def.mode == "script"] { (i18n::t(l, "inbound.mode_script")) }
             }
+        }
+        label.nx-field {
+            span.nx-field-label { (i18n::t(l, "automation.script")) }
+            select name="script" aria-invalid=[problems.field("script").is_some().then_some("true")] {
+                option value="" {}
+                @for s in place.inside.catalog.scripts(place.table.app_id).filter(|s| s.kind == "server" && s.published > 0) {
+                    option value=(s.internal_name) selected[def.script.as_deref() == Some(s.internal_name.as_str())] { (s.name) }
+                }
+            }
+            @if let Some(problem) = problems.field("script") { span.nx-field-error role="alert" { (problem) } }
         }
         label.nx-field {
             span.nx-field-label { (i18n::t(l, "inbound.key")) }
@@ -151,6 +169,7 @@ fn outcome_text(l: Locale, call: &Call) -> String {
         "created" => i18n::t(l, "inbound.created"),
         "changed" => i18n::t(l, "inbound.changed"),
         "unchanged" => i18n::t(l, "inbound.unchanged"),
+        "ran" => i18n::t(l, "inbound.ran"),
         _ => i18n::t(l, "inbound.refused"),
     };
     match &call.code {

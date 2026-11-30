@@ -95,6 +95,8 @@ answered = "the receiver answered {status}"
 redeliver = "Call again"
 
 [inbound]
+mode_script = "goes to a server script of the app"
+ran = "a script ran"
 link = "Inbound webhooks of this table"
 title = "Inbound webhooks of “{table}”"
 hint = "An inbound webhook is an address another system calls with JSON: each call makes a record of this table, or changes the one its key names. It acts as the automation of the workspace, which needs a role (Members)."
@@ -548,6 +550,7 @@ field_not_valid = "Choose a field with choices, links, people or yes and no."
 sections_not_valid = "Give between 1 and 12 names, one per line."
 
 [error.automation]
+script_unknown = "The script “{script}” is no published server script of this app."
 webhook_unknown = "The webhook “{webhook}” is not there."
 schedule_not_valid = "These times are not a cron expression of five fields in a known time zone."
 schedule_runs_as_automation = "An automation on a schedule runs as the automation of the workspace."
@@ -584,6 +587,7 @@ used = "The automation “{automation}” calls this webhook; change it first."
 delivery_not_found = "This call does not exist."
 
 [error.inbound]
+script_not_valid = "For a script, choose a published server script of the app; fields are then the script's to take."
 not_found = "There is no such address, or the call does not carry its secret."
 forbidden = "Only administrators of the workspace manage inbound webhooks."
 map_not_valid = "Take at least one field from a place in the JSON; each place begins with “/”."
@@ -619,6 +623,9 @@ run_failed = "The documents could not be made."
 run_done = "{n} records printed:"
 
 [automation]
+run_script = "Run a script on the server"
+script = "Script"
+no_scripts = "The app has no published script that runs on the server yet (Scripts, kind “On the server”); the operator must also switch server scripts on."
 call_webhook = "Call a webhook"
 webhook = "Webhook"
 no_webhooks = "The workspace has no webhooks yet: they are made in its settings, “Webhooks”."
@@ -1568,6 +1575,7 @@ sections = "Names of the tabs or sections"
 sections_hint = "One per line, in order. A tab or section taken away takes its components along."
 
 [script]
+kind_server = "On the server (automations, schedules, webhooks)"
 list = "Scripts"
 list_title = "Scripts of {app}"
 hint = "Scripts are JavaScript modules that run in the browser of whoever uses the app: a button script when its button is pressed, the “on open” script when a page of the app is opened. Global functions are imported by the others. What runs is the published version; the draft is seen only here."
@@ -1600,6 +1608,12 @@ failed = "The script failed:"
 missing = "This button's script is not there or not published."
 
 [error.script]
+server_off = "Scripts do not run on the server of this installation; “{script}” cannot run (the operator switches them on with scripts.server)."
+server_not_found = "There is no published server script “{script}”."
+server_failed = "The script “{script}” stopped: {message}"
+server_limit = "The script “{script}” took longer or used more than it may and was stopped. Nothing was saved."
+call_not_valid = "A script asked for something the server does not understand: “{part}”."
+call_unknown = "A script asked for “{call}”, which server scripts do not have."
 http_not_allowed = "This server may not call {url}. The operator decides which addresses scripts may reach."
 http_not_valid = "This is not a request the server can make: an http(s) address, GET, POST, PUT, PATCH, DELETE or HEAD, and no headers of the connection."
 http_failed = "The other server did not answer."

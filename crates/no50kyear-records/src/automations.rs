@@ -433,6 +433,18 @@ impl<'a> Records<'a> {
                             .param("print", print))
                     })?;
                 }
+                Action::RunScript { script } => {
+                    let known = self.catalog.scripts(self.table.app_id).any(|s| {
+                        s.kind == "server" && s.internal_name == *script && s.published > 0
+                    });
+                    if !known {
+                        return Err(bad(FieldError::new(
+                            "definition",
+                            "automation.script_unknown",
+                        )
+                        .param("script", script)));
+                    }
+                }
                 Action::CallWebhook { webhook } => {
                     if self.catalog.webhook(webhook).is_none() {
                         return Err(bad(FieldError::new(
