@@ -134,6 +134,9 @@ pub struct Mail {
     pub login: Option<(String, Secret)>,
     /// The address mails come from.
     pub from: String,
+    /// The most mails one workspace sends in an hour (step6-goal.md Q10);
+    /// more wait in the queue.
+    pub per_hour: u32,
 }
 
 /// How the connection to the mail server is protected.
@@ -364,6 +367,7 @@ struct RawMail {
     password: Option<String>,
     password_file: Option<String>,
     from: Option<String>,
+    per_hour: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -876,6 +880,14 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
         "mail.password",
     );
     let mail_from = l.plain("NO50KYEAR_SMTP_FROM", m.from);
+    let per_hour = l.number(
+        "NO50KYEAR_SMTP_PER_HOUR",
+        m.per_hour,
+        "mail.per_hour",
+        500,
+        1,
+        100_000,
+    );
     let mut mail = None;
     if mail_host.is_some()
         || mail_port.is_some()
@@ -956,6 +968,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 security,
                 login,
                 from,
+                per_hour,
             });
         }
     }

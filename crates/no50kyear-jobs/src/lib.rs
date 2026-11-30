@@ -13,6 +13,7 @@
 
 pub mod admin;
 pub mod builtin;
+pub mod mail;
 pub mod schedule;
 pub mod worker;
 

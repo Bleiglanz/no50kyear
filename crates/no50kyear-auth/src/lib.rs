@@ -18,7 +18,7 @@ pub mod token;
 pub mod user;
 
 pub use account::ProfileChange;
-pub use mail::Mailer;
+pub use mail::{Mailer, Outgoing};
 pub use members::{Accept, ApiKey, Invitation, Invited, Mailed, Member, Role};
 pub use second_factor::{Device, Enrolment, SecondFactor, SessionInfo, SignIn};
 pub use session::{Auth, Login, Principal, Settings};

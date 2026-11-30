@@ -302,6 +302,27 @@ account. There is nothing to set up. What to know:
   the view's table decides; in the database it reads nothing else. Links
   are not in backups.
 
+## Mail
+
+With a mail server configured (`[mail]` or `NO50KYEAR_SMTP_*`, see
+`deploy/README.md`), invitations are sent while the page waits, and every
+other mail — of automations and scripts — goes through the job queue as
+a job `mail.send`: it is put there in the transaction of what sends it,
+so nothing goes out for a change that was not saved, and it is tried
+again if the server cannot be reached (about a day long).
+
+- Every mail comes from the address of `mail.from`. A workspace has only a
+  sender name and an address for answers of its own (its settings,
+  “Mail”).
+- One workspace sends at most `mail.per_hour` mails an hour (500 unless
+  set); the others wait in the queue.
+- **Administration → Mail server** shows the server mails go through and
+  sends a test mail at once, with what the server answered.
+- Without a mail server a mail job fails at once and says so on the job
+  page.
+- A mail job holds the recipient and the text; it is purged with the
+  other finished jobs after 30 days.
+
 ## Automations
 
 Automations of tables (since 0.5) run inside the write that sets them

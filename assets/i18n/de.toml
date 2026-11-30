@@ -73,6 +73,16 @@ no_workspaces = "Sie sind noch in keinem Arbeitsbereich Mitglied."
 administration = "Verwaltung"
 
 [admin]
+mail_test = "Mailserver: eine Testmail senden"
+mail_title = "Mailserver"
+mail_server = "Mails gehen über"
+mail_none = "Kein Mailserver ist konfiguriert: Einladungen zeigen ihren Link, und Mails von Automatisierungen schlagen fehl (siehe die Betriebsanleitung, „Mail“)."
+mail_to = "Eine Testmail senden an"
+mail_send = "Jetzt senden"
+mail_sent = "Der Server hat die Testmail an {to} angenommen."
+mail_failed = "Die Testmail konnte nicht gesendet werden. Der Server oder das Netz sagte:"
+mail_subject = "Testmail"
+mail_text = "Dies ist eine Testmail aus der Verwaltung dieser Installation. Wenn sie Sie erreicht hat, funktioniert der Mailversand."
 title = "Verwaltung der Instanz"
 organizations = "Organisationen"
 no_organizations = "Es gibt noch keine Organisation."
@@ -94,6 +104,10 @@ archived_note = "archiviert"
 archive_hint = "Ein archivierter Arbeitsbereich ist für seine Mitglieder geschlossen und behält alle Daten. Nur ein archivierter Arbeitsbereich kann gelöscht werden."
 
 [workspace]
+mail = "Mail"
+mail_hint = "Mails dieses Arbeitsbereichs kommen von der Adresse dieser Installation; der Name und die Adresse für Antworten sind die des Arbeitsbereichs."
+mail_sender_name = "Absendername"
+mail_reply_to = "Antworten gehen an"
 apps = "Apps"
 no_apps = "Dieser Arbeitsbereich hat noch keine App."
 new_app = "Neue App"
@@ -285,6 +299,8 @@ too_many = "Diese App hat so viele Seiten, wie sie haben kann."
 conflict = "Jemand hat diese Seite inzwischen geändert. Sie wird so gezeigt, wie sie jetzt ist."
 
 [error.structure]
+sender_name_not_valid = "Ein Absendername hat höchstens 100 Zeichen, in einer Zeile."
+reply_to_not_valid = "Das ist keine E-Mail-Adresse."
 forbidden = "Das dürfen Sie nicht."
 busy = "Die Struktur wird gerade von jemand anderem geändert. Bitte erneut versuchen."
 name_not_valid = "Der Name muss 1 bis 200 Zeichen haben."
@@ -500,6 +516,10 @@ not_allowed = "Die Automatisierung „{automation}“ darf die Änderung, die si
 write_not_valid = "Die Änderung, die die Automatisierung „{automation}“ vornehmen würde, ist nicht gültig. Es wurde nichts gespeichert."
 value_not_computed = "Die Automatisierung „{automation}“ kann keinen Wert für „{field}“ ermitteln. Es wurde nichts gespeichert."
 no_principal = "Die Automatisierung „{automation}“ läuft als Automatisierung, aber der Arbeitsbereich hat Automatisierungen noch keine Rolle gegeben."
+
+[error.mail]
+subject_not_valid = "Schreiben Sie einen Betreff von höchstens 200 Zeichen in einer Zeile, in jeder Sprache."
+text_not_valid = "Schreiben Sie den Text der Mail, höchstens 20 000 Zeichen, in jeder Sprache."
 
 [error.print]
 not_found = "Dieses Drucklayout gibt es nicht, oder Sie dürfen damit nicht drucken."

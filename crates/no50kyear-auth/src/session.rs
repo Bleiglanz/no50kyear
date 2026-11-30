@@ -189,6 +189,11 @@ impl Auth {
     }
 
     /// The same service, sending mail through this server.
+    /// The mail server, if one is configured: for the operator's test page.
+    pub fn mailer(&self) -> Option<&crate::mail::Mailer> {
+        self.mailer.as_ref()
+    }
+
     pub fn with_mailer(mut self, mailer: crate::mail::Mailer) -> Auth {
         self.mailer = Some(mailer);
         self

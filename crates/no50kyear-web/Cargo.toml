@@ -43,7 +43,7 @@ zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 bytes = "1"
 lopdf = { version = "0.47.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 tower = { version = "0.5.3", features = ["util"] }
 tracing-subscriber = { version = "0.3.23", features = ["json"] }
 no50kyear-catalog = { path = "../no50kyear-catalog", features = ["testing"] }

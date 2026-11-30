@@ -596,6 +596,7 @@ fn checked_workspace(
         main_locale: input.main_locale.clone(),
         icon,
         color,
+        ..WorkspaceSettings::default()
     };
     Ok((name, internal_name, settings))
 }
@@ -766,6 +767,64 @@ async fn locked_workspace(
     Ok((found, role, manages))
 }
 
+/// Sets the name the mails of a workspace are sent under and the address
+/// answers go to (plan 6.5a); an empty text takes it away. For its
+/// administrators and those of its organization.
+pub async fn set_mail_sender(
+    db: &Db,
+    who: &Principal,
+    workspace: i64,
+    sender_name: &str,
+    reply_to: &str,
+) -> Result<(), Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    let (before, role, manages) = locked_workspace(&mut tx, &actor, workspace).await?;
+    if before.archived {
+        return Err(no_workspace(workspace));
+    }
+    if !manages && !role.is_some_and(BaseRole::can_change_structure) {
+        return Err(forbidden());
+    }
+    let (sender_name, reply_to) = (sender_name.trim(), reply_to.trim());
+    let mut fields = Vec::new();
+    if sender_name.chars().count() > 100 || sender_name.contains(char::is_control) {
+        fields.push(FieldError::new(
+            "mail_sender_name",
+            "structure.sender_name_not_valid",
+        ));
+    }
+    if !reply_to.is_empty() && !no50kyear_core::value::is_email(reply_to) {
+        fields.push(FieldError::new(
+            "mail_reply_to",
+            "structure.reply_to_not_valid",
+        ));
+    }
+    done(fields)?;
+    let mut settings = before.settings.clone();
+    settings.mail_sender_name = Some(sender_name.to_string()).filter(|s| !s.is_empty());
+    settings.mail_reply_to = Some(reply_to.to_string()).filter(|s| !s.is_empty());
+    sqlx::query("UPDATE meta.workspace SET settings = $2 WHERE id = $1")
+        .bind(workspace)
+        .bind(document::encode(&settings))
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    announce_change(&mut tx, workspace)
+        .await
+        .map_err(internal)?;
+    audit(
+        &mut tx,
+        &actor,
+        Some(before.organization_id),
+        Some(workspace),
+        "workspace.mail_sender",
+        json!({ "sender_name": settings.mail_sender_name, "reply_to": settings.mail_reply_to }),
+    )
+    .await?;
+    tx.commit().await.map_err(internal)?;
+    Ok(())
+}
+
 /// Changes name, internal name, main language, icon and colour of a
 /// workspace. For its administrators and those of its organization.
 pub async fn update_workspace(
@@ -782,7 +841,10 @@ pub async fn update_workspace(
     if !manages && !role.is_some_and(BaseRole::can_change_structure) {
         return Err(forbidden());
     }
-    let (name, internal_name, settings) = checked_workspace(&input)?;
+    let (name, internal_name, mut settings) = checked_workspace(&input)?;
+    // The sender of its mails is changed by itself (`set_mail_sender`).
+    settings.mail_sender_name = before.settings.mail_sender_name.clone();
+    settings.mail_reply_to = before.settings.mail_reply_to.clone();
     let internal_name = match internal_name {
         Some(given) if given != before.internal_name => {
             free_name(

@@ -581,6 +581,9 @@ give them to members per workspace.
 - **“Members”** (workspace settings): invite someone by e-mail address
   and role. If the installation has no mail server, the page shows the
   link to pass on.
+- **“Mail”** (workspace settings): the sender name the workspace's mails
+  carry and the address answers go to. The address they come from is
+  the installation's.
 - **“Permissions”** of a table: which roles may read, create, edit and
   delete, each with an optional condition on the record (“only where
   Owner is the current user”). A new table lets every member read and

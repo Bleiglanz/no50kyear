@@ -73,6 +73,16 @@ no_workspaces = "You are not a member of any workspace yet."
 administration = "Administration"
 
 [admin]
+mail_test = "Mail server: send a test mail"
+mail_title = "Mail server"
+mail_server = "Mails are sent through"
+mail_none = "No mail server is configured: invitations show their link, and mails of automations fail (see the operator guide, “mail”)."
+mail_to = "Send a test mail to"
+mail_send = "Send now"
+mail_sent = "The server took the test mail to {to}."
+mail_failed = "The test mail could not be sent. The server or the network said:"
+mail_subject = "Test mail"
+mail_text = "This is a test mail from the administration of this installation. If it reached you, mail works."
 title = "Instance administration"
 organizations = "Organizations"
 no_organizations = "There is no organization yet."
@@ -94,6 +104,10 @@ archived_note = "archived"
 archive_hint = "An archived workspace is closed to its members and keeps all its data. Only an archived workspace can be deleted."
 
 [workspace]
+mail = "Mail"
+mail_hint = "Mails of this workspace come from the address of this installation; the name and the address for answers are the workspace's."
+mail_sender_name = "Sender name"
+mail_reply_to = "Answers go to"
 apps = "Apps"
 no_apps = "This workspace has no app yet."
 new_app = "New app"
@@ -285,6 +299,8 @@ too_many = "This app has as many pages as it can have."
 conflict = "Someone changed this page meanwhile. It is shown as it is now."
 
 [error.structure]
+sender_name_not_valid = "A sender name has at most 100 characters, on one line."
+reply_to_not_valid = "This is not an e-mail address."
 forbidden = "You are not allowed to do this."
 busy = "Someone else is changing the structure right now. Please try again."
 name_not_valid = "The name must have 1 to 200 characters."
@@ -500,6 +516,10 @@ not_allowed = "The automation “{automation}” may not make the change it woul
 write_not_valid = "The change the automation “{automation}” would make is not valid. Nothing was saved."
 value_not_computed = "The automation “{automation}” cannot work out a value for “{field}”. Nothing was saved."
 no_principal = "The automation “{automation}” runs as automation, but the workspace has not given automations a role yet."
+
+[error.mail]
+subject_not_valid = "Write a subject of at most 200 characters, on one line, in every language."
+text_not_valid = "Write the text of the mail, at most 20 000 characters, in every language."
 
 [error.print]
 not_found = "This print layout does not exist, or you may not print with it."

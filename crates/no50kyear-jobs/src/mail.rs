@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Mail as a service on the queue (plan 6.5a, step6-goal.md Q10, Q12): a
+//! mail is put in the queue in the transaction of what sends it, so that
+//! nothing goes out before that commits, and the job `mail.send` sends it
+//! and is retried if the server cannot be reached.
+//!
+//! * The address mails come from is always the instance's; a workspace has
+//!   a sender name and a reply-to address of its own (its settings).
+//! * At most `mail.per_hour` mails of one workspace are sent in an hour;
+//!   the others wait and are tried again later.
+//! * The payload holds the finished mail (recipient and text): it is gone
+//!   with the job when finished jobs are purged.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use no50kyear_auth::mail::{Mailer, Outgoing};
+use serde_json::{Value, json};
+use sqlx::PgConnection;
+
+use crate::{Context, Failure, Job, NewJob, Outcome};
+
+/// The kind of the job that sends one mail.
+pub const MAIL_JOB: &str = "mail.send";
+
+/// How often a mail is tried before it is given up: with the pauses of the
+/// queue (up to an hour), about a day.
+const ATTEMPTS: i32 = 30;
+
+/// Puts a mail to one recipient of workspace `workspace` in the queue, in
+/// the caller's transaction. A sender name and reply-to address the mail
+/// has not are the workspace's (its settings). Gives the job's number.
+pub async fn enqueue(
+    conn: &mut PgConnection,
+    workspace: i64,
+    mail: &Outgoing,
+) -> Result<i64, sqlx::Error> {
+    let (name, reply_to): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT nullif(trim(settings ->> 'mail_sender_name'), ''), nullif(trim(settings ->> 'mail_reply_to'), '') \
+         FROM meta.workspace WHERE id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or_default();
+    let payload = json!({
+        "to": mail.to,
+        "subject": mail.subject,
+        "text": mail.text,
+        "html": mail.html,
+        "sender_name": mail.sender_name.clone().or(name),
+        "reply_to": mail.reply_to.clone().or(reply_to),
+    });
+    crate::enqueue(
+        conn,
+        &NewJob::new(Some(workspace), MAIL_JOB, payload).attempts(ATTEMPTS),
+    )
+    .await
+}
+
+fn text(payload: &Value, name: &str) -> Option<String> {
+    payload[name].as_str().map(String::from)
+}
+
+/// The handler of [`MAIL_JOB`]: without a mail server every mail fails at
+/// once (the operator sees why on the job page).
+pub fn job(
+    mailer: Option<Arc<Mailer>>,
+    per_hour: u32,
+) -> impl Fn(Job, Context) -> Pin<Box<dyn Future<Output = Outcome> + Send>> + Send + Sync + 'static
+{
+    move |job, ctx| {
+        let mailer = mailer.clone();
+        Box::pin(async move { send(mailer.as_deref(), per_hour, job, ctx).await })
+    }
+}
+
+async fn send(mailer: Option<&Mailer>, per_hour: u32, job: Job, ctx: Context) -> Outcome {
+    let Some(mailer) = mailer else {
+        return Err(Failure::permanent("no mail server is configured"));
+    };
+    let Some(workspace) = job.workspace_id else {
+        return Err(Failure::permanent("a mail belongs to a workspace"));
+    };
+    let sent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM meta.job WHERE workspace_id = $1 AND kind = $2 AND state = 'done' \
+           AND finished_at > now() - interval '1 hour'",
+    )
+    .bind(workspace)
+    .bind(MAIL_JOB)
+    .fetch_one(ctx.db.owner())
+    .await
+    .map_err(Failure::retry)?;
+    if sent >= i64::from(per_hour) {
+        return Err(Failure::retry(format!(
+            "the workspace has sent {per_hour} mails in the last hour (mail.per_hour); this one waits"
+        )));
+    }
+    let p = &job.payload;
+    let (Some(to), Some(subject), Some(body)) =
+        (text(p, "to"), text(p, "subject"), text(p, "text"))
+    else {
+        return Err(Failure::permanent("the payload is not a mail"));
+    };
+    let mail = Outgoing {
+        to,
+        subject,
+        text: body,
+        html: text(p, "html"),
+        sender_name: text(p, "sender_name"),
+        reply_to: text(p, "reply_to"),
+    };
+    match mailer.send_mail(&mail).await {
+        Ok(()) => Ok(()),
+        // An address that is no address stays one.
+        Err(problem) if problem.starts_with("recipient:") || problem.starts_with("reply-to:") => {
+            Err(Failure::permanent(problem))
+        }
+        Err(problem) => Err(Failure::retry(problem)),
+    }
+}

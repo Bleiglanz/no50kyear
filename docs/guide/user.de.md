@@ -663,6 +663,9 @@ eigene Rollen festlegen und Mitgliedern je Arbeitsbereich geben.
 - **Mitglieder** (Einstellungen des Arbeitsbereichs): jemanden mit
   E-Mail-Adresse und Rolle einladen. Hat die Installation keinen
   Mailserver, zeigt die Seite den Link zum Weitergeben.
+- **„Mail“** (Einstellungen des Arbeitsbereichs): der Absendername der
+  Mails des Arbeitsbereichs und die Adresse, an die Antworten gehen. Die
+  Adresse, von der sie kommen, ist die der Installation.
 - **„Berechtigungen“** einer Tabelle: welche Rollen lesen, anlegen,
   bearbeiten und löschen dürfen, jeweils mit einer möglichen Bedingung
   an den Datensatz („nur wo Besitzer der aktuelle Benutzer ist“). Eine

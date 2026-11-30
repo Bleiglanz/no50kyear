@@ -42,6 +42,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_SMTP_HOST`, `NO50KYEAR_SMTP_PORT`, `NO50KYEAR_SMTP_SECURITY` | mail server; security is `starttls` (port 587), `tls` (465) or `off` (25) |
 | `NO50KYEAR_SMTP_USER`, `NO50KYEAR_SMTP_PASSWORD` | login at the mail server, together or not at all |
 | `NO50KYEAR_SMTP_FROM` | the address mails come from; required with a mail server |
+| `NO50KYEAR_SMTP_PER_HOUR` | most mails one workspace sends in an hour (default 500); more wait in the queue |
 | `NO50KYEAR_FILES_DIR` | directory for uploaded files |
 | `NO50KYEAR_FILES_MAX_MB` | largest file that is accepted |
 | `NO50KYEAR_BACKUP_DIR` | directory for the backups of workspaces |

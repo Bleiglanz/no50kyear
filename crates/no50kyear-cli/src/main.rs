@@ -292,6 +292,16 @@ async fn start_jobs(
     // The jobs' own cache of catalogs: each read checks the workspace's
     // structure number on its connection, so it needs no listener.
     let cache = CatalogCache::new();
+    // Mails of the queue: the configuration has checked the mail server
+    // together with the public address.
+    let mailer = match (&config.mail, &config.server.public_url) {
+        (Some(mail), Some(public_url)) => Some(std::sync::Arc::new(
+            no50kyear_auth::Mailer::new(mail, public_url)
+                .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+        )),
+        _ => None,
+    };
+    let per_hour = config.mail.as_ref().map_or(500, |mail| mail.per_hour);
     let options = no50kyear_jobs::Options {
         concurrency: config.jobs.workers as usize,
         per_workspace: i64::from(config.jobs.per_workspace),
@@ -323,6 +333,10 @@ async fn start_jobs(
             .register(
                 no50kyear_web::view::print::PRINT_JOB,
                 no50kyear_web::view::print::job(files.clone(), cache.clone()),
+            )
+            .register(
+                no50kyear_jobs::mail::MAIL_JOB,
+                no50kyear_jobs::mail::job(mailer, per_hour),
             )
             .register(
                 no50kyear_files::CLEANUP_JOB,

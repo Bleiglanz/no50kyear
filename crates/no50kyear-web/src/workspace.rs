@@ -359,6 +359,76 @@ fn settings_form(
     }
 }
 
+/// The sender of the workspace's mails (plan 6.5a).
+#[derive(Deserialize, Default)]
+pub struct MailForm {
+    #[serde(default)]
+    pub mail_sender_name: String,
+    #[serde(default)]
+    pub mail_reply_to: String,
+}
+
+fn mail_form(l: Locale, csrf: &str, ws: i64, given: &MailForm, problems: &Problems) -> Markup {
+    html! {
+        form.nx-form #nx-mail-sender hx-patch={ "/w/" (ws) "/settings/mail" } hx-target="this" hx-swap="outerHTML" {
+            h2 { (i18n::t(l, "workspace.mail")) }
+            p.nx-note { (i18n::t(l, "workspace.mail_hint")) }
+            (form_start(csrf, problems))
+            (field(&i18n::t(l, "workspace.mail_sender_name"), "mail_sender_name", "text", &given.mail_sender_name, false, problems))
+            (field(&i18n::t(l, "workspace.mail_reply_to"), "mail_reply_to", "email", &given.mail_reply_to, false, problems))
+            button type="submit" { (i18n::t(l, "form.save")) }
+        }
+    }
+}
+
+/// `PATCH /w/{ws}/settings/mail` — the sender of the workspace's mails.
+pub async fn change_mail(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path(ws): Path<String>,
+    axum::Form(given): axum::Form<MailForm>,
+) -> Response {
+    let SessionTx {
+        principal,
+        visitor,
+        tx,
+    } = session;
+    drop(tx);
+    let ws = match id(&ws) {
+        Ok(ws) => ws,
+        Err(e) => return respond(&e, &visitor),
+    };
+    match structure::set_mail_sender(
+        &state.db,
+        &principal,
+        ws,
+        &given.mail_sender_name,
+        &given.mail_reply_to,
+    )
+    .await
+    {
+        Ok(()) => page::go(&visitor, &format!("/w/{ws}/settings")),
+        Err(e) if Problems::belongs_in_form(&e) => {
+            let l = visitor.locale;
+            let form = mail_form(
+                l,
+                &principal.csrf(),
+                ws,
+                &given,
+                &Problems::of(&e, &visitor),
+            );
+            page::form_again(
+                &e,
+                &visitor,
+                &principal,
+                &i18n::t(l, "workspace.settings"),
+                form,
+            )
+        }
+        Err(e) => respond(&e, &visitor),
+    }
+}
+
 pub async fn settings(
     State(state): State<AppState>,
     session: SessionTx,
@@ -383,6 +453,10 @@ pub async fn settings(
     let content = html! {
         h1 { (i18n::t(l, "workspace.settings")) }
         (settings_form(l, &inside.principal.csrf(), w.id, &given, &Problems::none()))
+        (mail_form(l, &inside.principal.csrf(), w.id, &MailForm {
+            mail_sender_name: w.settings.mail_sender_name.clone().unwrap_or_default(),
+            mail_reply_to: w.settings.mail_reply_to.clone().unwrap_or_default(),
+        }, &Problems::none()))
     };
     inside.page(&i18n::t(l, "workspace.settings"), None, content, None)
 }

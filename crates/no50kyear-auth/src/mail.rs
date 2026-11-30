@@ -2,10 +2,10 @@
 
 //! Sending mail through the configured SMTP server.
 //!
-//! Used for invitations only so far, and sent while the request waits: the
-//! link of an invitation is a secret that is not stored, so it cannot wait
-//! in the job queue. Mail from rules and scripts (step 6) goes through the
-//! queue and will get its own service.
+//! Invitations are sent while the request waits: the link of an
+//! invitation is a secret that is not stored, so it cannot wait in the job
+//! queue. Every other mail (automations, scripts — plan 6.5) goes through
+//! the queue (`no50kyear_jobs::mail`) and is sent here by its job.
 //!
 //! The message is written here, not by lettre's builder: that feature
 //! brings a crate whose licence is not on the list of ADR 10, and a
@@ -28,6 +28,23 @@ pub struct Mailer {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     from: Address,
     public_url: String,
+    /// The server, for the operator's test page: host, port, protection
+    /// and sender — never the login.
+    server: String,
+}
+
+/// A mail to one recipient, as it waits in the queue.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Outgoing {
+    pub to: String,
+    pub subject: String,
+    pub text: String,
+    /// An HTML part beside the text, cleaned already.
+    pub html: Option<String>,
+    /// The name shown with the instance's address (a workspace's sender
+    /// name, step6-goal.md Q10); the address itself is always the instance's.
+    pub sender_name: Option<String>,
+    pub reply_to: Option<String>,
 }
 
 impl Mailer {
@@ -53,10 +70,19 @@ impl Mailer {
             )),
             None => builder,
         };
+        let protection = match mail.security {
+            MailSecurity::Tls => "TLS",
+            MailSecurity::StartTls => "STARTTLS",
+            MailSecurity::Off => "no TLS",
+        };
         Ok(Mailer {
             transport: builder.build(),
             from: mail.from.parse().map_err(|e| format!("mail.from: {e}"))?,
             public_url: public_url.to_string(),
+            server: format!(
+                "{}:{} ({protection}), from {}",
+                mail.host, mail.port, mail.from
+            ),
         })
     }
 
@@ -65,14 +91,36 @@ impl Mailer {
         format!("{}{path}", self.public_url)
     }
 
+    /// The server mails go to, for the operator: host, port, protection
+    /// and sender.
+    pub fn server(&self) -> &str {
+        &self.server
+    }
+
     /// Sends a plain-text mail. The error says what the server or the
     /// network said; it holds nothing of the text.
     pub async fn send(&self, to: &str, subject: &str, text: &str) -> Result<(), String> {
+        self.send_mail(&Outgoing {
+            to: to.to_string(),
+            subject: subject.to_string(),
+            text: text.to_string(),
+            ..Outgoing::default()
+        })
+        .await
+    }
+
+    /// Sends a mail. The error says what the server or the network said;
+    /// it holds nothing of the text.
+    pub async fn send_mail(&self, mail: &Outgoing) -> Result<(), String> {
         // A parsed address has no line break: nothing of it can become a header.
-        let to: Address = to.parse().map_err(|e| format!("recipient: {e}"))?;
+        let to: Address = mail.to.parse().map_err(|e| format!("recipient: {e}"))?;
+        let reply_to: Option<Address> = match mail.reply_to.as_deref() {
+            Some(address) => Some(address.parse().map_err(|e| format!("reply-to: {e}"))?),
+            None => None,
+        };
         let envelope =
             Envelope::new(Some(self.from.clone()), vec![to.clone()]).map_err(|e| e.to_string())?;
-        let message = message(&self.from, &to, subject, text);
+        let message = message(&self.from, &to, reply_to.as_ref(), mail);
         match tokio::time::timeout(
             PATIENCE,
             self.transport.send_raw(&envelope, message.as_bytes()),
@@ -86,13 +134,22 @@ impl Mailer {
     }
 }
 
-/// A mail as it goes over the wire (RFC 5322): the subject as encoded
-/// words (RFC 2047), the text as base64 in lines of 76 characters.
-fn message(from: &Address, to: &Address, subject: &str, text: &str) -> String {
+/// A mail as it goes over the wire (RFC 5322): the subject and the
+/// sender's name as encoded words (RFC 2047), each text as base64 in lines
+/// of 76 characters; with an HTML part, both as `multipart/alternative`.
+fn message(from: &Address, to: &Address, reply_to: Option<&Address>, mail: &Outgoing) -> String {
     let mut out = String::new();
-    out.push_str(&format!("From: <{from}>\r\n"));
+    match mail.sender_name.as_deref().map(str::trim) {
+        Some(name) if !name.is_empty() => {
+            out.push_str(&format!("From: {} <{from}>\r\n", encoded_words(name)));
+        }
+        _ => out.push_str(&format!("From: <{from}>\r\n")),
+    }
     out.push_str(&format!("To: <{to}>\r\n"));
-    out.push_str(&format!("Subject: {}\r\n", encoded_words(subject)));
+    if let Some(reply_to) = reply_to {
+        out.push_str(&format!("Reply-To: <{reply_to}>\r\n"));
+    }
+    out.push_str(&format!("Subject: {}\r\n", encoded_words(&mail.subject)));
     out.push_str(&format!("Date: {}\r\n", chrono::Utc::now().to_rfc2822()));
     out.push_str(&format!(
         "Message-ID: <{}@{}>\r\n",
@@ -100,7 +157,27 @@ fn message(from: &Address, to: &Address, subject: &str, text: &str) -> String {
         from.domain()
     ));
     out.push_str("MIME-Version: 1.0\r\n");
-    out.push_str("Content-Type: text/plain; charset=utf-8\r\n");
+    match mail.html.as_deref() {
+        None => part(&mut out, "text/plain", &mail.text),
+        Some(html) => {
+            // Base64 parts never hold the boundary: it has a character base64 has not.
+            let boundary = format!("=_{}", crate::token::new_token());
+            out.push_str(&format!(
+                "Content-Type: multipart/alternative; boundary=\"{boundary}\"\r\n\r\n"
+            ));
+            out.push_str(&format!("--{boundary}\r\n"));
+            part(&mut out, "text/plain", &mail.text);
+            out.push_str(&format!("--{boundary}\r\n"));
+            part(&mut out, "text/html", html);
+            out.push_str(&format!("--{boundary}--\r\n"));
+        }
+    }
+    out
+}
+
+/// One text part: its headers, then the text as base64.
+fn part(out: &mut String, kind: &str, text: &str) {
+    out.push_str(&format!("Content-Type: {kind}; charset=utf-8\r\n"));
     out.push_str("Content-Transfer-Encoding: base64\r\n");
     out.push_str("\r\n");
     let packed = STANDARD.encode(text.replace("\r\n", "\n").replace('\n', "\r\n"));
@@ -109,7 +186,6 @@ fn message(from: &Address, to: &Address, subject: &str, text: &str) -> String {
         out.push_str(std::str::from_utf8(line).unwrap_or_default());
         out.push_str("\r\n");
     }
-    out
 }
 
 /// A header value of any text: encoded words of at most 75 characters,
@@ -143,7 +219,16 @@ mod tests {
         let to: Address = "gina@example.org".parse().unwrap();
         let subject = "Einladung zu „Lager“\r\nBcc: someone@example.org ".repeat(3);
         let text = "Grüße\nhttps://data.example.org/invite/abc\n".repeat(4);
-        let mail = message(&from, &to, &subject, &text);
+        let mail = message(
+            &from,
+            &to,
+            None,
+            &Outgoing {
+                subject: subject.clone(),
+                text: text.clone(),
+                ..Outgoing::default()
+            },
+        );
         let (head, body) = mail.split_once("\r\n\r\n").unwrap();
         assert!(head.starts_with("From: <no-reply@example.org>\r\nTo: <gina@example.org>\r\n"));
         // Nothing of the subject becomes a header of its own.
@@ -169,6 +254,47 @@ mod tests {
         assert_eq!(
             String::from_utf8(unpacked).unwrap(),
             text.replace('\n', "\r\n")
+        );
+    }
+
+    #[test]
+    fn a_mail_with_html_has_both_parts_and_the_senders_name() {
+        let from: Address = "no-reply@example.org".parse().unwrap();
+        let to: Address = "gina@example.org".parse().unwrap();
+        let reply: Address = "lager@example.org".parse().unwrap();
+        let mail = message(
+            &from,
+            &to,
+            Some(&reply),
+            &Outgoing {
+                subject: "Bestand".into(),
+                text: "Wenig".into(),
+                html: Some("<p>Wenig</p>".into()),
+                sender_name: Some("Lager \"Süd\"\r\nBcc: x@example.org".into()),
+                ..Outgoing::default()
+            },
+        );
+        let (head, body) = mail.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("From: =?UTF-8?B?"), "{head}");
+        assert!(head.contains(" <no-reply@example.org>\r\nTo: <gina@example.org>\r\nReply-To: <lager@example.org>\r\n"), "{head}");
+        assert!(!head.contains("\r\nBcc"), "{head}");
+        let boundary = head
+            .split("boundary=\"")
+            .nth(1)
+            .unwrap()
+            .trim_end_matches('"');
+        let parts: Vec<&str> = body.split(&format!("--{boundary}")).collect();
+        assert_eq!(parts.len(), 4, "{body}");
+        assert!(parts[1].contains("text/plain") && parts[2].contains("text/html"));
+        assert_eq!(parts[3], "--\r\n");
+        let html = parts[2]
+            .split("\r\n\r\n")
+            .nth(1)
+            .unwrap()
+            .replace("\r\n", "");
+        assert_eq!(
+            String::from_utf8(STANDARD.decode(html).unwrap()).unwrap(),
+            "<p>Wenig</p>"
         );
     }
 }

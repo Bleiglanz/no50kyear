@@ -77,6 +77,7 @@ pub async fn show(State(state): State<AppState>, Current(principal, visitor): Cu
             }
         }
         (organization_form(l, &principal.csrf(), "", &Problems::none()))
+        p { a href="/admin/mail" { (i18n::t(l, "admin.mail_test")) } }
     };
     let page = Page {
         title: i18n::t(l, "admin.title"),
@@ -85,6 +86,102 @@ pub async fn show(State(state): State<AppState>, Current(principal, visitor): Cu
         panel: None,
     };
     page::render(StatusCode::OK, &visitor, &principal, page)
+}
+
+/// What a test mail came to.
+enum Tried {
+    Sent(String),
+    Failed(String),
+}
+
+/// The page of the mail server (plan 6.5a): which one is configured, and a
+/// test mail sent at once, with what the server said.
+fn mail_page(
+    state: &AppState,
+    principal: &Principal,
+    visitor: &Visitor,
+    tried: Option<&Tried>,
+) -> Response {
+    let l = visitor.locale;
+    let mailer = state.auth.mailer();
+    let content = html! {
+        h1 { (i18n::t(l, "admin.mail_title")) }
+        p { a href="/admin" { (i18n::t(l, "admin.title")) } }
+        @match mailer {
+            Some(mailer) => p #nx-mail-server { (i18n::t(l, "admin.mail_server")) " " code { (mailer.server()) } }
+            None => p.nx-note #nx-mail-server { (i18n::t(l, "admin.mail_none")) }
+        }
+        @match tried {
+            Some(Tried::Sent(to)) => div.nx-message-ok role="status" { (i18n::t_with(l, "admin.mail_sent", &[("to", to.clone())])) }
+            Some(Tried::Failed(problem)) => div.nx-message-error role="alert" {
+                (i18n::t(l, "admin.mail_failed")) " " code { (problem) }
+            }
+            None => {}
+        }
+        @if mailer.is_some() {
+            form.nx-form method="post" action="/admin/mail" {
+                (form_start(&principal.csrf(), &Problems::none()))
+                (field(&i18n::t(l, "admin.mail_to"), "to", "email", "", true, &Problems::none()))
+                button type="submit" { (i18n::t(l, "admin.mail_send")) }
+            }
+        }
+    };
+    let page = Page {
+        title: i18n::t(l, "admin.mail_title"),
+        workspace: None,
+        content,
+        panel: None,
+    };
+    page::render(StatusCode::OK, visitor, principal, page)
+}
+
+/// `GET /admin/mail` — for administrators of the installation.
+pub async fn mail(State(state): State<AppState>, Current(principal, visitor): Current) -> Response {
+    if !principal.instance_admin {
+        return respond(
+            &Error::new(ErrorKind::Forbidden, "structure.forbidden"),
+            &visitor,
+        );
+    }
+    mail_page(&state, &principal, &visitor, None)
+}
+
+#[derive(Deserialize)]
+pub struct TestMail {
+    #[serde(default)]
+    to: String,
+}
+
+/// `POST /admin/mail` — sends a test mail now, past the queue: what the
+/// server answers is what the page is for.
+pub async fn send_test_mail(
+    State(state): State<AppState>,
+    Current(principal, visitor): Current,
+    axum::Form(given): axum::Form<TestMail>,
+) -> Response {
+    if !principal.instance_admin {
+        return respond(
+            &Error::new(ErrorKind::Forbidden, "structure.forbidden"),
+            &visitor,
+        );
+    }
+    let Some(mailer) = state.auth.mailer() else {
+        return mail_page(&state, &principal, &visitor, None);
+    };
+    let l = visitor.locale;
+    let to = given.to.trim().to_string();
+    let tried = match mailer
+        .send(
+            &to,
+            &i18n::t(l, "admin.mail_subject"),
+            &i18n::t(l, "admin.mail_text"),
+        )
+        .await
+    {
+        Ok(()) => Tried::Sent(to),
+        Err(problem) => Tried::Failed(problem),
+    };
+    mail_page(&state, &principal, &visitor, Some(&tried))
 }
 
 pub async fn create_organization(

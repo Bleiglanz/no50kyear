@@ -237,6 +237,13 @@ pub struct WorkspaceSettings {
     /// One of [`COLORS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The name mails of the workspace are sent under, beside the
+    /// instance's address (plan 6.5a, step6-goal.md Q10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail_sender_name: Option<String>,
+    /// Where answers to its mails go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail_reply_to: Option<String>,
 }
 
 fn default_locale() -> String {
@@ -249,6 +256,8 @@ impl Default for WorkspaceSettings {
             main_locale: default_locale(),
             icon: None,
             color: None,
+            mail_sender_name: None,
+            mail_reply_to: None,
         }
     }
 }

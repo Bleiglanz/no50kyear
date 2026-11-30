@@ -78,6 +78,7 @@ pub async fn site_mailing(port: u16) -> Site {
         security: no50kyear_core::config::MailSecurity::Off,
         login: None,
         from: "no-reply@example.org".into(),
+        per_hour: 500,
     };
     let mailer = no50kyear_auth::Mailer::new(&mail, "https://data.example.org").unwrap();
     let state = AppState {
@@ -456,4 +457,83 @@ impl Browser {
 
 pub async fn sessions(site: &Site) -> i64 {
     site.t.count("SELECT count(*) FROM meta.session WHERE kind = 'browser' AND label IS NULL AND created_by IS NOT NULL").await
+}
+
+/// A mail server for the tests (step6-goal.md Q13): it takes every mail
+/// and keeps it as it came, headers and body.
+pub struct Sink {
+    pub port: u16,
+    pub mails: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl Sink {
+    pub fn mails(&self) -> Vec<String> {
+        self.mails.lock().unwrap().clone()
+    }
+}
+
+/// Starts a [`Sink`] on a free port of this machine.
+pub async fn smtp_sink() -> Sink {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mails = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = mails.clone();
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let kept = kept.clone();
+            tokio::spawn(async move {
+                let _ = smtp_session(socket, kept).await;
+            });
+        }
+    });
+    Sink { port, mails }
+}
+
+/// One conversation: just enough SMTP for a client that sends.
+async fn smtp_session(
+    socket: tokio::net::TcpStream,
+    kept: Arc<std::sync::Mutex<Vec<String>>>,
+) -> std::io::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let (read, mut write) = socket.into_split();
+    let mut read = BufReader::new(read);
+    write.write_all(b"220 sink ESMTP\r\n").await?;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if read.read_line(&mut line).await? == 0 {
+            return Ok(());
+        }
+        let command = line.trim_end().to_ascii_uppercase();
+        let answer: &[u8] = if command.starts_with("EHLO") {
+            b"250-sink\r\n250 8BITMIME\r\n"
+        } else if command.starts_with("DATA") {
+            write.write_all(b"354 go on\r\n").await?;
+            let mut message = String::new();
+            loop {
+                line.clear();
+                if read.read_line(&mut line).await? == 0 {
+                    return Ok(());
+                }
+                if line == ".\r\n" || line == ".\n" {
+                    break;
+                }
+                // A line that began with a dot has one more on the wire.
+                message.push_str(line.strip_prefix('.').unwrap_or(&line));
+            }
+            kept.lock().unwrap().push(message);
+            b"250 kept\r\n"
+        } else if command.starts_with("QUIT") {
+            write.write_all(b"221 bye\r\n").await?;
+            return Ok(());
+        } else if ["HELO", "MAIL", "RCPT", "RSET", "NOOP"]
+            .iter()
+            .any(|c| command.starts_with(c))
+        {
+            b"250 ok\r\n"
+        } else {
+            b"502 not here\r\n"
+        };
+        write.write_all(answer).await?;
+    }
 }

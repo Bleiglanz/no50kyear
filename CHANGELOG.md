@@ -28,6 +28,12 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   grid, bulk changes, imports, the REST API and page scripts. An
   administrator can import without them (noted in the audit log). The
   role of “Automation” is given on the members page.
+- **Mail as a service:** mails of automations and scripts (from the next
+  steps on) go through the job queue, only after the change that sends
+  them is saved, and are retried. They come from the installation's
+  address with the workspace's sender name and reply-to address (its
+  settings, “Mail”); a workspace sends at most `mail.per_hour` (500) an
+  hour, more wait. Administration → Mail server sends a test mail.
 - **The runs of an automation** are logged: its editor page shows the
   latest, done, refused or failed, with the message, who wrote and how
   long it took (migration 24). Kept 30 days, refused and failed runs 90.

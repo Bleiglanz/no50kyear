@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         .route("/account/sessions", delete(account::end_other_sessions))
         .route("/account/sessions/{id}", delete(account::end_session))
         .route("/admin", get(admin::show))
+        .route("/admin/mail", get(admin::mail).post(admin::send_test_mail))
         .route("/admin/organizations", post(admin::create_organization))
         .route(
             "/admin/organizations/{org}",
@@ -102,6 +103,7 @@ pub fn router(state: AppState) -> Router {
             "/w/{ws}/settings",
             get(workspace::settings).patch(workspace::change_settings),
         )
+        .route("/w/{ws}/settings/mail", patch(workspace::change_mail))
         .route("/w/{ws}/search", get(search::show))
         .route("/w/{ws}/history", get(history::show))
         .route("/w/{ws}/files", post(files::upload))

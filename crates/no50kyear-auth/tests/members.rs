@@ -532,6 +532,7 @@ fn mailing(w: &World, port: u16) -> Auth {
         security: MailSecurity::Off,
         login: None,
         from: "no-reply@example.org".into(),
+        per_hour: 500,
     };
     Auth::new(w.t.db.clone(), Settings::default())
         .with_mailer(no50kyear_auth::Mailer::new(&mail, "https://data.example.org").unwrap())

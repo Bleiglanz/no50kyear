@@ -141,6 +141,14 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Self_,
     ),
     ("/admin", "GET", "/admin", "", For::Instance),
+    ("/admin/mail", "GET", "/admin/mail", "", For::Instance),
+    (
+        "/admin/mail",
+        "POST",
+        "/admin/mail",
+        "to=x%40example.org",
+        For::Instance,
+    ),
     (
         "/admin/organizations",
         "POST",
@@ -354,6 +362,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         "PATCH",
         "/w/4/settings",
         "name=X&internal_name=lab&main_locale=en",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/mail",
+        "PATCH",
+        "/w/4/settings/mail",
+        "mail_sender_name=X",
         For::Workspace,
     ),
     ("/w/{ws}/a/{app}", "GET", "/w/4/a/lab", "", For::Workspace),
