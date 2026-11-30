@@ -171,7 +171,26 @@ impl Files {
             .fetch_one(&mut *batch.conn())
             .await
             .map_err(internal)?;
-            documents.push((old, made.get::<i64, _>("id")));
+            let id: i64 = made.get("id");
+            // A file whose text was never read (a backup made before the job
+            // ran, or before 0.7) gets it read now, as its uploader.
+            let kind = row
+                .get("content_type")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let unread = row.get("text_content").is_none_or(Value::is_null);
+            if unread && crate::text::readable(kind) {
+                let job = no50kyear_jobs::NewJob::new(
+                    Some(prepared.workspace),
+                    crate::TEXT_JOB,
+                    serde_json::json!({ "document": id }),
+                )
+                .key(format!("text-{id}"));
+                no50kyear_jobs::enqueue(&mut *batch.conn(), &job)
+                    .await
+                    .map_err(internal)?;
+            }
+            documents.push((old, id));
         }
         let loaded = load(batch, prepared, archive, &documents).await?;
         Ok(Restored {

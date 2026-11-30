@@ -4,7 +4,11 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 0.7.0 — 2026-11-30
+
+Custom components and the documents area. The sample's dashboard has a
+custom component, and its documents a folder of data sheets. Upgrading
+from 0.6: see the operator guide, “From 0.6 to 0.7”.
 
 - **Custom components** (plan 7.3): a script of the kind “Custom
   component” is a JavaScript module with an HTML template, CSS and the
@@ -23,6 +27,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   folders and the files of the records you read; the records that hold a
   file; links that give one file to anyone for up to 90 days
   (`nx.files.share` / `unshare` for scripts). Migration 34.
+- The sample: the dashboard shows the items that run lowest as a custom
+  component (“Running low”, a bar of each stock against its minimum); the
+  documents have a folder “Data sheets” with the sheet of a hex bolt.
+- A restored file whose text was never read has it read after the
+  restore.
 
 ## 0.6.0 — 2026-11-30
 

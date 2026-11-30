@@ -16,13 +16,13 @@ base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 chrono-tz = "0.10.4"
 governor = "0.10.4"
-no50kyear-auth = { version = "0.6.0", path = "../no50kyear-auth" }
-no50kyear-catalog = { version = "0.6.0", path = "../no50kyear-catalog" }
-no50kyear-core = { version = "0.6.0", path = "../no50kyear-core" }
-no50kyear-query = { version = "0.6.0", path = "../no50kyear-query" }
-no50kyear-ddl = { version = "0.6.0", path = "../no50kyear-ddl" }
-no50kyear-records = { version = "0.6.0", path = "../no50kyear-records" }
-no50kyear-script = { version = "0.6.0", path = "../no50kyear-script" }
+no50kyear-auth = { version = "0.7.0", path = "../no50kyear-auth" }
+no50kyear-catalog = { version = "0.7.0", path = "../no50kyear-catalog" }
+no50kyear-core = { version = "0.7.0", path = "../no50kyear-core" }
+no50kyear-query = { version = "0.7.0", path = "../no50kyear-query" }
+no50kyear-ddl = { version = "0.7.0", path = "../no50kyear-ddl" }
+no50kyear-records = { version = "0.7.0", path = "../no50kyear-records" }
+no50kyear-script = { version = "0.7.0", path = "../no50kyear-script" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }

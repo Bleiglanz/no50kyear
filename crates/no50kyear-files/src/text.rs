@@ -25,6 +25,11 @@ pub(crate) fn wanted(document: &Document) -> bool {
     plain(&document.content_type) || pdf(document)
 }
 
+/// Whether a file of this kind may have text to find, whatever its size.
+pub(crate) fn readable(kind: &str) -> bool {
+    plain(kind) || kind == "application/pdf"
+}
+
 fn plain(kind: &str) -> bool {
     kind.starts_with("text/") || matches!(kind, "application/json" | "application/xml")
 }

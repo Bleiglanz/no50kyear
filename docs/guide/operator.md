@@ -218,6 +218,25 @@ Map views draw with the tiles of `[map]` (see “Maps”), like the map in
 the record form; without them a map view lists the places in a table.
 `no50kyear restore` has `--adopt` for a sample or template.
 
+### From 0.6 to 0.7
+
+The steps are the same. Migration 33 widens the kinds of scripts and of
+page components by custom components and adds their template, CSS, props
+and sandbox to drafts and versions; migration 34 adds the documents
+area: the tables `meta.folder` and `meta.file_share`, two columns of
+`meta.document` (its folder and the text found in it) with an index on
+that text, which is built while the migration runs — on an instance with
+very many files, run `no50kyear migrate` by hand before the service
+starts. `deploy/test-upgrade.sh` migrates databases made by the binaries
+of 0.1.0, 0.4.0, 0.5.0 and 0.6.0 to this one.
+
+Files uploaded before 0.7 have no text to search until they are restored
+or uploaded again; their names are searched. A link to a file
+(`/f/…`) works without a session: keep the address out of logs of a
+proxy in front of No50kyear, as for `/p/…`. A sandboxed custom component
+is served with its own Content Security Policy; a proxy must pass it on
+unchanged.
+
 ## Backup
 
 There are two kinds, and you want both.

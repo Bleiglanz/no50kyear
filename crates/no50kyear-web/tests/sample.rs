@@ -458,6 +458,77 @@ async fn build(site: &Site) -> Browser {
     )
     .await;
 
+    // A custom component (plan 7.3) on the dashboard: the items that run
+    // lowest, each with a bar of its stock against its minimum.
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/scripts"),
+        "name=Running+low&kind=component",
+    )
+    .await;
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/scripts/running_low/publish"),
+        &format!(
+            "name=Running+low&internal_name=running_low&rev=1&source={}&template={}&style={}&props=count",
+            encode(RUNNING_LOW),
+            encode(RUNNING_LOW_TEMPLATE),
+            encode(RUNNING_LOW_STYLE)
+        ),
+    )
+    .await;
+    post(
+        site,
+        &mut olga,
+        &format!("{dashboard}/components"),
+        "kind=custom",
+    )
+    .await;
+    put(
+        site,
+        &mut olga,
+        &format!("{dashboard}/c/8"),
+        "rev=1&width=6&title=Running+low&script=running_low&prop.count=5",
+    )
+    .await;
+
+    // The documents area (plan 7.4): a folder of data sheets with one in it.
+    post(
+        site,
+        &mut olga,
+        "/w/4/documents/folders",
+        "name=Data+sheets",
+    )
+    .await;
+    let sheet = olga
+        .clone()
+        .with("content-type", "application/octet-stream")
+        .send_raw(
+            site,
+            axum::http::Method::POST,
+            "/w/4/files?name=hex-bolt-m8.txt",
+            Some(DATA_SHEET),
+            false,
+        )
+        .await;
+    assert_eq!(sheet.status, StatusCode::CREATED, "{}", sheet.body);
+    let sheet: i64 = sheet
+        .header(axum::http::header::LOCATION)
+        .split('/')
+        .nth(4)
+        .unwrap()
+        .parse()
+        .unwrap();
+    post(
+        site,
+        &mut olga,
+        "/w/4/documents/files",
+        &format!("document={sheet}&folder=1"),
+    )
+    .await;
+
     // A button script (exit criterion of 0.4): on the rows of the view
     // "Stock", it books one piece out — a stock movement — and lowers the
     // stock of the item, through `nx` as the person who presses it.
@@ -666,6 +737,43 @@ export default async function (input) {
 
 /// The button script of the view "Stock": one piece out of stock — a stock
 /// movement; the automation "Stock follows movements" lowers the stock.
+/// The custom component of the dashboard: the items with the least stock,
+/// each with its stock against its minimum.
+const RUNNING_LOW: &str = r#"/**
+ * The items with the least stock, each with a bar of its stock against its
+ * minimum. ctx.props.count says how many (5 if not given).
+ * @param {nx.ComponentContext} ctx
+ */
+export default async function (ctx) {
+  const count = Number(ctx.props.count || 5);
+  const items = await ctx.nx.table('items').orderBy('stock').limit(count).all();
+  const list = ctx.root.querySelector('ul');
+  for (const item of items) {
+    const stock = Number(item.fields.stock ?? 0);
+    const minimum = Number(item.fields.minimum_stock ?? 0);
+    const row = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = `${item.fields.name}: ${stock} / ${minimum}`;
+    const bar = document.createElement('meter');
+    bar.min = 0;
+    bar.max = Math.max(minimum * 2, stock, 1);
+    bar.low = minimum;
+    bar.value = stock;
+    row.append(name, bar);
+    list.append(row);
+  }
+}
+"#;
+
+const RUNNING_LOW_TEMPLATE: &str = "<ul class=\"low\"></ul>";
+
+const RUNNING_LOW_STYLE: &str = ".low { list-style: none; margin: 0; padding: 0; }\n\
+.low li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.2rem 0; }\n\
+meter { width: 8rem; }";
+
+const DATA_SHEET: &str = "Hex bolt M8 x 40, DIN 933, steel 8.8, zinc plated.\n\
+Tightening torque 25 Nm. Data sheet of the sample.";
+
 const TAKE_ONE_OUT: &str = r#"/**
  * Takes one piece of the item out of stock: a stock movement of -1. The
  * automation "Stock follows movements" lowers the item's stock with it.
@@ -791,7 +899,8 @@ async fn make_the_inventory_bundle() {
     let site = site().await;
     build(&site).await;
     let written = site.files.backup(&site.t.db, 4, &bundle()).await.unwrap();
-    assert_eq!(written.documents, 0);
+    // The data sheet of the documents area (plan 7.4).
+    assert_eq!(written.documents, 1);
     println!("{} bytes written to {}", written.bytes, bundle().display());
 }
 
@@ -952,6 +1061,28 @@ async fn the_sample_is_installed_from_the_binary_and_belongs_to_whoever_installs
     // The dashboard: three numbers, the chart, and the items of a category.
     let dashboard = plain.get(&site, "/w/4/a/inventory/pages/dashboard").await;
     assert_eq!(dashboard.status, StatusCode::OK, "{}", dashboard.body);
+    // The custom component, and the data sheet in its folder.
+    assert!(
+        dashboard.body.contains(
+            "data-src=\"/_nx/w/4/a/inventory/components/running_low.json?v=1\" data-props=\"{&quot;count&quot;:&quot;5&quot;}\""
+        ),
+        "{}",
+        dashboard.body
+    );
+    let parts = plain
+        .get(
+            &site,
+            "/_nx/w/4/a/inventory/components/running_low.json?v=1",
+        )
+        .await;
+    assert!(
+        parts.body.contains("<ul class=\\\"low\\\"></ul>"),
+        "{}",
+        parts.body
+    );
+    let sheets = plain.get(&site, "/w/4/documents?folder=1").await;
+    assert!(sheets.body.contains("Data sheets"), "{}", sheets.body);
+    assert!(sheets.body.contains("hex-bolt-m8.txt"), "{}", sheets.body);
     assert!(
         dashboard.body.contains("Stock at a glance"),
         "{}",
