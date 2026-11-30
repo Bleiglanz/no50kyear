@@ -140,7 +140,7 @@ check "0.1.0 wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/b
 
 echo; echo "## this binary migrates it"
 check "migrate" "$NEW" migrate
-check "the database is at migration 33" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 33
+check "the database is at migration 34" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 34
 check "doctor finds nothing wrong" "$NEW" doctor
 snapshot > "$STATE/after"
 if diff -u "$STATE/before" "$STATE/after"; then ok "records, views, forms, translations, history and rules are unchanged"; else bad "something changed in the upgrade"; fi

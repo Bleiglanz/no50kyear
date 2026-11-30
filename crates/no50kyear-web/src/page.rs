@@ -60,6 +60,7 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/conditions.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/nx.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/components.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/documents.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/editor.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/pages.js")) {}
         }
@@ -188,6 +189,9 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
                                         }
                                     }
                                 }
+                            }
+                            a.nx-apps-documents href={ "/w/" (ws.id) "/documents" } {
+                                (i18n::t(l, "documents.title"))
                             }
                             @if ws.admin {
                                 a.nx-apps-settings href={ "/w/" (ws.id) "/settings" } {

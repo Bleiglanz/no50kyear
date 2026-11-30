@@ -1072,6 +1072,84 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         "{}",
         For::Workspace,
     ),
+    (
+        "/w/{ws}/documents",
+        "GET",
+        "/w/4/documents",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/folders",
+        "POST",
+        "/w/4/documents/folders",
+        "name=Strange",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/folders/{folder}",
+        "POST",
+        "/w/4/documents/folders/1",
+        "name=Renamed",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/folders/{folder}/delete",
+        "POST",
+        "/w/4/documents/folders/1/delete",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/files",
+        "POST",
+        "/w/4/documents/files",
+        "document=1&folder=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/files/{doc}",
+        "GET",
+        "/w/4/documents/files/1",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/files/{doc}/out",
+        "POST",
+        "/w/4/documents/files/1/out",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/files/{doc}/shares",
+        "POST",
+        "/w/4/documents/files/1/shares",
+        "days=3",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/documents/files/{doc}/shares/end",
+        "POST",
+        "/w/4/documents/files/1/shares/end",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/_nx/w/{ws}/files/{doc}/shares",
+        "POST",
+        "/_nx/w/4/files/1/shares",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/_nx/w/{ws}/files/{doc}/shares",
+        "DELETE",
+        "/_nx/w/4/files/1/shares",
+        "",
+        For::Workspace,
+    ),
+    ("/f/{token}", "GET", "/f/no-such-token", "", For::Everyone),
     ("/p/{token}", "GET", "/p/no-such-token", "", For::Everyone),
     (
         "/p/{token}/files/{doc}/{name}",
@@ -1466,6 +1544,15 @@ async fn world(site: &Site) -> Browser {
         "{}",
         published.body
     );
+    // A folder of the documents area that holds the file (plan 7.4).
+    let folder = olga
+        .post(site, "/w/4/documents/folders", "name=Secret folder")
+        .await;
+    assert_eq!(folder.status, StatusCode::NO_CONTENT, "{}", folder.body);
+    let filed = olga
+        .post(site, "/w/4/documents/files", "document=1&folder=1")
+        .await;
+    assert_eq!(filed.status, StatusCode::NO_CONTENT, "{}", filed.body);
     // Two published custom components, a trusted one and a sandboxed one,
     // for the addresses of components (plan 7.3).
     for (name, sandboxed) in [("Badge", ""), ("Outside", "&sandboxed=1")] {

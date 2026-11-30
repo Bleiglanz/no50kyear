@@ -33,7 +33,7 @@ impl MakeRequestId for NewId {
 /// The path as the log keeps it: the secret of a public link or of an
 /// invitation, which is the path itself, is left out.
 pub(crate) fn logged_path(path: &str) -> std::borrow::Cow<'_, str> {
-    for secret in ["/p/", "/invite/"] {
+    for secret in ["/p/", "/f/", "/invite/"] {
         if let Some(rest) = path.strip_prefix(secret) {
             let after = rest.find('/').map_or("", |at| &rest[at..]);
             return format!("{secret}…{after}").into();
@@ -107,6 +107,7 @@ mod tests {
     #[test]
     fn secrets_in_the_path_are_not_logged() {
         assert_eq!(logged_path("/p/abcDEF123"), "/p/…");
+        assert_eq!(logged_path("/f/abcDEF123"), "/f/…");
         assert_eq!(
             logged_path("/p/abcDEF123/files/7/a.pdf"),
             "/p/…/files/7/a.pdf"

@@ -194,6 +194,12 @@ pub async fn dump<W: Write + Seek>(
             "SELECT to_jsonb(d) - 'storage_key' FROM meta.document d \
              WHERE d.workspace_id = $1 AND d.state <> 'deleted' ORDER BY d.id",
         ),
+        // The folders of the documents area (plan 7.4); a document names
+        // its folder. Links to files are not kept: their tokens are gone.
+        (
+            "folders",
+            "SELECT to_jsonb(t) FROM meta.folder t WHERE workspace_id = $1 ORDER BY id",
+        ),
     ] {
         // Print layouts: migration 14.
         // Scripts: migration 18; pages: 19.
@@ -202,6 +208,10 @@ pub async fn dump<W: Write + Seek>(
             || (matches!(name, "pages" | "components") && migration < 19)
             || (name.starts_with("automation") && migration < 22)
         {
+            catalog.insert(name.to_string(), Value::Array(Vec::new()));
+            continue;
+        }
+        if name == "folders" && migration < 34 {
             catalog.insert(name.to_string(), Value::Array(Vec::new()));
             continue;
         }

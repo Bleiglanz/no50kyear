@@ -180,6 +180,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "custom_components",
         sql: include_str!("../../../migrations/0033_custom_components.sql"),
     },
+    Migration {
+        version: 34,
+        name: "documents_area",
+        sql: include_str!("../../../migrations/0034_documents_area.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

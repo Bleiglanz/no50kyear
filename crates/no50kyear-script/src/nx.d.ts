@@ -125,6 +125,13 @@ declare namespace nx {
     files: {
       /** The address of a file (a value of a file field). */
       url(id: number): string;
+      /**
+       * A link that gives a file you may have to anyone who has it, for
+       * `days` (1 to 90; 7 if not said). Shown this once.
+       */
+      share(id: number, options?: { days?: number }): Promise<{ readonly url: string; readonly expires: string }>;
+      /** Ends the links to a file you may end (yours; all, for an administrator); how many. */
+      unshare(id: number): Promise<number>;
     };
     share: {
       /**

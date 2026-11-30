@@ -356,6 +356,34 @@ automatically. “Many to many” makes a list on both sides.
   linking records too. The last happens only if you may delete all of
   those yourself.
 
+## Documents (since 0.7)
+
+**Documents** in the navigation of a workspace holds files that belong
+to no record, in folders, and finds files by name and by the text in
+them.
+
+- **Folders:** editors and administrators make folders (in folders, up
+  to eight deep), rename them, and delete them when they are empty. An
+  administrator can limit a folder to some roles under “Folder settings”;
+  a folder inside it is limited with it. Everyone who sees a folder can
+  open and download its files.
+- **Adding files:** in a folder, “Add files” uploads one or more files
+  and files them there (editors and administrators). On the page of a
+  file, an editor moves it to another folder or takes it out of the
+  documents; a file that no folder and no record holds is deleted at
+  night.
+- **Search:** finds files by their name or by the text in them (plain
+  text files and PDFs; the text is read shortly after the upload): those
+  in folders you see and those of records you may read — the files of
+  records appear only in the search, marked “in records”.
+- **A file's page** shows the records that hold it, as far as you may
+  read them, with links to them.
+- **Links:** “Make a link” gives the file to anyone who has the address,
+  without signing in, for 1 to 90 days. The address is shown once; “End
+  the links” ends yours (an administrator's, all of them). A link also
+  ends when whoever made it leaves the workspace. Scripts make and end
+  links with `nx.files.share(id, { days })` and `nx.files.unshare(id)`.
+
 ## Import and export
 
 **Export:** “CSV”, “XLSX” or “JSON” above the grid gives you the view as

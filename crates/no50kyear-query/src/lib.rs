@@ -740,6 +740,39 @@ pub fn select_holding(target: Target, field: &Field, document: i64) -> Built {
         .build_sqlx(PostgresQueryBuilder)
 }
 
+/// The records the caller sees that hold any of these documents in this
+/// file field, with what the field holds (`id`, `docs`: the column as it
+/// is — a number, or an array for several files), at most `limit`: the
+/// records a file of the documents area is attached to.
+pub fn select_holders(target: Target, field: &Field, documents: &[i64], limit: u64) -> Built {
+    // The numbers as one text, made an array by the statement.
+    let wanted = documents
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut query = Query::select();
+    query
+        .column(name("id"))
+        .from((name(target.schema), name(&target.table.physical_name)));
+    query.expr_as(Expr::col(column(field)), name("docs"));
+    if field.ty == FieldType::Files {
+        query.and_where(Expr::cust_with_exprs(
+            "$1 && string_to_array($2, ',')::bigint[]",
+            [Expr::col(column(field)), Expr::val(wanted)],
+        ));
+    } else {
+        query.and_where(Expr::cust_with_exprs(
+            "$1 = ANY (string_to_array($2, ',')::bigint[])",
+            [Expr::col(column(field)), Expr::val(wanted)],
+        ));
+    }
+    query
+        .order_by(name("id"), sea_query::Order::Asc)
+        .limit(limit)
+        .build_sqlx(PostgresQueryBuilder)
+}
+
 /// Which of these records the caller sees that meet the condition: for a
 /// choice from a table, whether what is chosen is on offer.
 pub fn select_ids_where(target: Target, condition: Option<&Compiled>, ids: &[i64]) -> Built {
@@ -1424,6 +1457,28 @@ mod tests {
     }
 
     const SYSTEM: &str = r#""id", "rev", "created_at", "created_by", "updated_at", "updated_by""#;
+
+    #[test]
+    fn the_holders_of_documents_are_asked_with_the_numbers_as_one_array() {
+        let table = items();
+        let target = Target {
+            schema: "ws_4",
+            table: &table,
+            catalog: None,
+        };
+        let one = field(5, "f_5", FieldType::File);
+        let (sql, _) = select_holders(target, &one, &[3, 1], 500);
+        assert_eq!(
+            sql,
+            r#"SELECT "id", "f_5" AS "docs" FROM "ws_4"."t_17" WHERE "f_5" = ANY (string_to_array($1, ',')::bigint[]) ORDER BY "id" ASC LIMIT $2"#
+        );
+        let many = field(6, "f_6", FieldType::Files);
+        let (sql, _) = select_holders(target, &many, &[3], 500);
+        assert!(
+            sql.contains(r#"WHERE "f_6" && string_to_array($1, ',')::bigint[]"#),
+            "{sql}"
+        );
+    }
 
     #[test]
     fn statements_name_physical_objects_and_bind_every_value() {

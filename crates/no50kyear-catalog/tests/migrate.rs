@@ -67,8 +67,8 @@ async fn an_empty_database_has_everything_pending_and_migrates_once() {
             .await
             .unwrap();
     assert_eq!(
-        tables, 47,
-        "catalog v1 has 26 tables, migrations 8 and 14 add one each, 15 three, 18 three; later migrations add, they do not remove"
+        tables, 49,
+        "catalog v1 has 26 tables, migrations 8 and 14 add one each, 15 three, 18 three, 34 two; later migrations add, they do not remove"
     );
 }
 

@@ -10,6 +10,7 @@ mod components;
 pub mod cookie;
 mod csp;
 pub mod database;
+mod documents;
 mod error;
 mod files;
 mod history;
@@ -112,6 +113,32 @@ pub fn router(state: AppState) -> Router {
         .route("/w/{ws}/settings/mail", patch(workspace::change_mail))
         .route("/w/{ws}/search", get(search::show))
         .route("/w/{ws}/history", get(history::show))
+        .route("/w/{ws}/documents", get(documents::show))
+        .route("/w/{ws}/documents/folders", post(documents::create_folder))
+        .route(
+            "/w/{ws}/documents/folders/{folder}",
+            post(documents::change_folder),
+        )
+        .route(
+            "/w/{ws}/documents/folders/{folder}/delete",
+            post(documents::delete_folder),
+        )
+        .route("/w/{ws}/documents/files", post(documents::file))
+        .route("/w/{ws}/documents/files/{doc}", get(documents::file_page))
+        .route("/w/{ws}/documents/files/{doc}/out", post(documents::unfile))
+        .route(
+            "/w/{ws}/documents/files/{doc}/shares",
+            post(documents::share),
+        )
+        .route(
+            "/w/{ws}/documents/files/{doc}/shares/end",
+            post(documents::unshare),
+        )
+        .route(
+            "/_nx/w/{ws}/files/{doc}/shares",
+            post(documents::share_json).delete(documents::unshare_json),
+        )
+        .route("/f/{token}", get(documents::shared))
         .route("/w/{ws}/files", post(files::upload))
         .route("/w/{ws}/files/{doc}/{name}", get(files::download))
         .route(

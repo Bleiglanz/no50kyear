@@ -260,6 +260,20 @@ const nx = {
   },
   files: {
     url: (id) => `/w/${ws}/files/${Number(id)}/file`,
+    // A link that gives the file to anyone who has it, for `days` (1 to 90;
+    // 7 if not said), made by whoever may have the file (plan 7.4).
+    share: async (id, options = {}) => {
+      if (!ws) throw new Error('nx: this page is not inside a workspace');
+      const answer = await call('POST', `/_nx/w/${ws}/files/${Number(id)}/shares`, {
+        days: options.days === undefined ? 7 : Number(options.days),
+      });
+      return Object.freeze({ url: new URL(answer.url, location.origin).href, expires: answer.expires });
+    },
+    // Ends the links to the file you may end: yours, all for an administrator.
+    unshare: async (id) => {
+      if (!ws) throw new Error('nx: this page is not inside a workspace');
+      return (await call('DELETE', `/_nx/w/${ws}/files/${Number(id)}/shares`)).ended;
+    },
   },
   share: {
     // A read-only public link to a saved view (plan 5.7): administrators

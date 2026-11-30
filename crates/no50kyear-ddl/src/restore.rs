@@ -112,6 +112,8 @@ pub struct Prepared {
     pub schema: String,
     /// The documents of the backup, as their catalog rows.
     pub documents: Vec<Value>,
+    /// The folders of the documents area, as their catalog rows.
+    folders: Vec<Value>,
     /// (user of the backup, user here), for everyone the backup names.
     pub users: Vec<(Uuid, Uuid)>,
     /// What could not be carried over, in words for whoever restores.
@@ -128,6 +130,52 @@ pub struct Prepared {
     pub replaced: Vec<String>,
     /// (custom role of the backup, the role of the same name here).
     roles: HashMap<i64, Option<i64>>,
+}
+
+/// Makes the folders of the documents area of the backup (plan 7.4), as
+/// they were, in the order of their numbers (a folder comes after the one
+/// it is in); custom roles and authors are carried over as elsewhere.
+/// Returns (folder of the backup, folder here), for the documents.
+pub async fn folders(
+    conn: &mut sqlx::PgConnection,
+    prepared: &Prepared,
+) -> Result<Vec<(i64, i64)>, Error> {
+    let mut made: Vec<(i64, i64)> = Vec::new();
+    for folder in &prepared.folders {
+        let parent = match folder.get("parent_id").and_then(Value::as_i64) {
+            None => None,
+            Some(old) => match made.iter().find(|(o, _)| *o == old) {
+                Some((_, new)) => Some(*new),
+                None => continue,
+            },
+        };
+        let author = folder
+            .get("created_by")
+            .and_then(Value::as_str)
+            .and_then(|id| id.parse::<Uuid>().ok())
+            .and_then(|old| {
+                prepared
+                    .users
+                    .iter()
+                    .find(|(o, _)| *o == old)
+                    .map(|(_, n)| *n)
+            });
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO meta.folder (workspace_id, parent_id, name, read_roles, created_by, created_at) \
+             VALUES ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now())) RETURNING id",
+        )
+        .bind(prepared.workspace)
+        .bind(parent)
+        .bind(text(folder, "name"))
+        .bind(role_tokens(folder, "read_roles", &prepared.roles))
+        .bind(author)
+        .bind(folder.get("created_at").and_then(Value::as_str))
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(internal)?;
+        made.push((number(folder, "id"), id));
+    }
+    Ok(made)
 }
 
 /// What a restore loaded.
@@ -294,6 +342,8 @@ async fn empty(batch: &mut Batch, workspace: i64) -> Result<Vec<String>, Error> 
         "DELETE FROM meta.translation WHERE workspace_id = $1",
         "DELETE FROM meta.structure_followup WHERE workspace_id = $1",
         "DELETE FROM meta.document WHERE workspace_id = $1",
+        // The folders of the documents area, after the files they held.
+        "DELETE FROM meta.folder WHERE workspace_id = $1",
     ] {
         sqlx::query(delete)
             .bind(workspace)
@@ -899,6 +949,7 @@ async fn build(
         workspace,
         schema,
         documents: list(&catalog, "documents").to_vec(),
+        folders: list(&catalog, "folders").to_vec(),
         users,
         notes,
         manifest: serde_json::json!({ "manifest": manifest, "catalog": catalog }),

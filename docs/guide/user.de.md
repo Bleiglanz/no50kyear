@@ -408,6 +408,37 @@ viele“ macht auf beiden Seiten eine Liste.
   mitlöschen. Letzteres geschieht nur, wenn Sie diese alle selbst
   löschen dürften.
 
+## Dokumente (ab 0.7)
+
+**Dokumente** in der Navigation eines Arbeitsbereichs enthält Dateien,
+die zu keinem Datensatz gehören, in Ordnern, und findet Dateien nach Namen
+und nach dem Text in ihnen.
+
+- **Ordner:** Bearbeiter und Administratoren legen Ordner an (auch in
+  Ordnern, bis acht tief), benennen sie um und löschen sie, wenn sie leer
+  sind. Ein Administrator kann einen Ordner unter „Einstellungen des
+  Ordners“ auf einige Rollen beschränken; ein Ordner darin ist mit
+  beschränkt. Wer einen Ordner sieht, kann seine Dateien öffnen und
+  herunterladen.
+- **Dateien hinzufügen:** In einem Ordner lädt „Dateien hinzufügen“ eine
+  oder mehrere Dateien hoch und legt sie dort ab (Bearbeiter und
+  Administratoren). Auf der Seite einer Datei verschiebt ein Bearbeiter sie
+  in einen anderen Ordner oder nimmt sie aus den Dokumenten; eine Datei,
+  die kein Ordner und kein Datensatz enthält, wird nachts gelöscht.
+- **Suche:** findet Dateien nach Namen oder nach dem Text in ihnen
+  (Textdateien und PDFs; der Text wird kurz nach dem Hochladen gelesen):
+  die in Ordnern, die Sie sehen, und die von Datensätzen, die Sie lesen
+  dürfen — Dateien von Datensätzen erscheinen nur in der Suche, mit „in
+  Datensätzen“.
+- **Die Seite einer Datei** zeigt die Datensätze, die sie enthalten,
+  soweit Sie sie lesen dürfen, mit Links dorthin.
+- **Links:** „Link erzeugen“ gibt die Datei jedem, der die Adresse hat,
+  ohne Anmeldung, für 1 bis 90 Tage. Die Adresse wird einmal gezeigt; „Die
+  Links beenden“ beendet Ihre (die eines Administrators: alle). Ein Link
+  endet auch, wenn die Person, die ihn erzeugt hat, den Arbeitsbereich
+  verlässt. Skripte erzeugen und beenden Links mit
+  `nx.files.share(id, { days })` und `nx.files.unshare(id)`.
+
 ## Import und Export
 
 **Export:** „CSV“, „XLSX“ oder „JSON“ über dem Raster gibt Ihnen die

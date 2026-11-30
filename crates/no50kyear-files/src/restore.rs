@@ -102,6 +102,7 @@ impl Files {
     ) -> Result<Restored, Error> {
         let mut notes = prepared.notes.clone();
         let mut documents = Vec::new();
+        let folders = no50kyear_ddl::restore::folders(batch.conn(), prepared).await?;
         for row in &prepared.documents {
             let old = row.get("id").and_then(Value::as_i64).unwrap_or(0);
             let name = row
@@ -148,8 +149,9 @@ impl Files {
                         .map(|(_, new)| *new)
                 });
             let made = sqlx::query(
-                "INSERT INTO meta.document (workspace_id, sha256, size_bytes, content_type, file_name, storage_key, state, created_by, created_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now())) RETURNING id",
+                "INSERT INTO meta.document (workspace_id, sha256, size_bytes, content_type, file_name, storage_key, state, created_by, created_at, \
+                                            folder_id, text_content) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()), $10, $11) RETURNING id",
             )
             .bind(prepared.workspace)
             .bind(hex(row.get("sha256").and_then(Value::as_str).unwrap_or("")))
@@ -160,6 +162,12 @@ impl Files {
             .bind(row.get("state").and_then(Value::as_str).unwrap_or("attached"))
             .bind(author)
             .bind(row.get("created_at").and_then(Value::as_str))
+            .bind(
+                row.get("folder_id")
+                    .and_then(Value::as_i64)
+                    .and_then(|old| folders.iter().find(|(o, _)| *o == old).map(|(_, n)| *n)),
+            )
+            .bind(row.get("text_content").and_then(Value::as_str))
             .fetch_one(&mut *batch.conn())
             .await
             .map_err(internal)?;

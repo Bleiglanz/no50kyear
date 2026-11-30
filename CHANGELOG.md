@@ -16,6 +16,13 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   session or the network and an `nx` that only reads records, shows a
   message and opens a record. A component that fails shows that in its
   place. Migration 33.
+- **Documents** (plan 7.4): every workspace has a documents area —
+  folders of files that belong to no record, which editors and
+  administrators fill and administrators can limit to some roles; a
+  search of names and of the text in text files and PDFs, over those
+  folders and the files of the records you read; the records that hold a
+  file; links that give one file to anyone for up to 90 days
+  (`nx.files.share` / `unshare` for scripts). Migration 34.
 
 ## 0.6.0 — 2026-11-30
 

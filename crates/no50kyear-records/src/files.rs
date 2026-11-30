@@ -100,6 +100,10 @@ pub async fn held(
     let Some(tokens) = tokens else {
         return Ok(false);
     };
+    // A file of the documents area is for whoever sees its folder (plan 7.4).
+    if crate::documents::in_seen_folder(conn, catalog.workspace.id, document).await? {
+        return Ok(true);
+    }
     let admin = tokens.iter().any(|t| t == "admin");
     for table in catalog
         .tables()

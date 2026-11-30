@@ -73,3 +73,7 @@
 nx-component.nx-custom { display: block; }
 .nx-custom-frame { display: block; width: 100%; height: 150px; border: 0; }
 .nx-code-plain { font-family: var(--nx-mono, monospace); font-size: 0.9rem; width: 100%; }
+
+/* The documents area (plan 7.4). */
+table.nx-documents th, table.nx-documents td { padding: 0.3rem 0.75rem; text-align: left; }
+.nx-crumbs { margin-bottom: 0.5rem; }

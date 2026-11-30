@@ -15,9 +15,11 @@
 pub mod backup;
 mod cleanup;
 pub mod restore;
+mod text;
 mod thumbnail;
 
 pub use cleanup::{CLEANUP_JOB, cleanup_job, ensure_schedule};
+pub use text::{TEXT_JOB, text_job};
 pub use thumbnail::{THUMBNAIL_JOB, thumbnail_job};
 
 use std::sync::Arc;
@@ -397,6 +399,18 @@ impl Files {
                 .await
                 .map_err(internal)?;
         }
+        // Text to find, for the search of the documents area (plan 7.4).
+        if text::wanted(&document) {
+            let job = no50kyear_jobs::NewJob::new(
+                Some(workspace),
+                TEXT_JOB,
+                serde_json::json!({ "document": document.id }),
+            )
+            .key(format!("text-{}", document.id));
+            no50kyear_jobs::enqueue(conn, &job)
+                .await
+                .map_err(internal)?;
+        }
         Ok(document)
     }
 
@@ -445,6 +459,35 @@ impl Files {
             Found::Granted(document)
         } else {
             Found::IfHeld(Pending(document))
+        })
+    }
+
+    /// The file of a link of the documents area (plan 7.4), by its token,
+    /// while the link is valid — asked of `meta.shared_document`, which
+    /// needs no session; `file.not_found` for any other token.
+    pub async fn shared(&self, conn: &mut PgConnection, token: &str) -> Result<Document, Error> {
+        let sha = no50kyear_auth::token::hash(token);
+        let row = sqlx::query(
+            "SELECT workspace_id, id, sha256, size_bytes, content_type, file_name, storage_key, created_at \
+             FROM meta.shared_document($1)",
+        )
+        .bind(sha.as_slice())
+        .fetch_optional(conn)
+        .await
+        .map_err(internal)?
+        .ok_or_else(not_found)?;
+        Ok(Document {
+            id: row.get("id"),
+            workspace_id: row.get("workspace_id"),
+            sha256: row.get("sha256"),
+            size_bytes: row.get("size_bytes"),
+            content_type: row.get("content_type"),
+            file_name: row.get("file_name"),
+            state: "attached".into(),
+            created_by: None,
+            created_at: row.get("created_at"),
+            thumbnail: false,
+            storage_key: row.get("storage_key"),
         })
     }
 

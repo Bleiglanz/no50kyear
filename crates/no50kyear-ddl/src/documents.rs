@@ -24,8 +24,9 @@ fn internal(e: sqlx::Error) -> Error {
 }
 
 /// Marks as deleted every document of an active workspace that is older
-/// than `hours` and that no file column holds, columns in the trash
-/// included (what is restored from there must find its files). Returns how
+/// than `hours`, is filed in no folder of the documents area (plan 7.4) and
+/// that no file column holds, columns in the trash included (what is
+/// restored from there must find its files). Returns how
 /// many were marked.
 ///
 /// While it looks, nobody attaches a document: the lock makes attaching
@@ -78,6 +79,7 @@ pub async fn mark_unheld(db: &Db, hours: i32) -> Result<u64, Error> {
         let done = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE meta.document d SET state = 'deleted' \
              WHERE d.workspace_id = $1 AND d.state <> 'deleted' \
+               AND d.folder_id IS NULL \
                AND d.created_at < now() - make_interval(hours => $2){held}"
         )))
         .bind(workspace)

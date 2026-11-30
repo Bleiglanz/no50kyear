@@ -342,6 +342,10 @@ async fn start_jobs(
                 no50kyear_files::thumbnail_job(files.clone()),
             )
             .register(
+                no50kyear_files::TEXT_JOB,
+                no50kyear_files::text_job(files.clone()),
+            )
+            .register(
                 no50kyear_web::import::IMPORT_JOB,
                 no50kyear_web::import::job(files.clone(), cache.clone()),
             )

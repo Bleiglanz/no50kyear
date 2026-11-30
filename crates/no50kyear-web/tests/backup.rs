@@ -151,7 +151,7 @@ async fn a_backup_has_the_catalog_the_rows_the_history_and_the_files_of_one_work
 
     let manifest: serde_json::Value = serde_json::from_str(&text(&path, "manifest.json")).unwrap();
     assert_eq!(manifest["format"], 1);
-    assert_eq!(manifest["migration"], 33);
+    assert_eq!(manifest["migration"], 34);
     assert_eq!(manifest["workspace"]["internal_name"], "lab");
     assert_eq!(manifest["workspace"]["settings"]["main_locale"], "en");
     assert_eq!(manifest["documents"], 2);

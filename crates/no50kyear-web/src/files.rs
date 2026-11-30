@@ -104,6 +104,28 @@ impl Wanted {
     }
 }
 
+/// A document the caller may have, and whether they may have it whatever
+/// holds it (they uploaded it, or administer the workspace); for everyone
+/// else `file.not_found`, whether it exists or not.
+pub(crate) async fn reachable(
+    state: &AppState,
+    tx: &mut sqlx::PgConnection,
+    workspace: i64,
+    id: i64,
+) -> Result<(no50kyear_files::Document, bool), Error> {
+    match state.files.find(tx, workspace, id).await? {
+        Found::Granted(document) => Ok((document, true)),
+        // A member who neither uploaded it nor administers the workspace:
+        // the file is theirs to read if a record they can read holds it, or
+        // a folder of the documents area they see.
+        Found::IfHeld(pending) => {
+            let catalog = state.catalog.get(tx, workspace).await?;
+            let held = no50kyear_records::files::held(tx, &catalog, pending.id()).await?;
+            pending.grant(held).map(|d| (d, false))
+        }
+    }
+}
+
 /// Gives a file to someone who may have it. The name in the address is
 /// for people and browsers; the number decides. With `?thumb=1` the
 /// answer is the small picture of the file, for the same people.
@@ -120,16 +142,9 @@ pub async fn download(
     let found = async {
         let workspace = workspace_id(&ws)?;
         let id = workspace_id(&doc)?;
-        match state.files.find(&mut tx, workspace, id).await? {
-            Found::Granted(document) => Ok(document),
-            // A member who neither uploaded it nor administers the workspace:
-            // the file is theirs to read if a record they can read holds it.
-            Found::IfHeld(pending) => {
-                let catalog = state.catalog.get(&mut tx, workspace).await?;
-                let held = no50kyear_records::files::held(&mut tx, &catalog, pending.id()).await?;
-                pending.grant(held)
-            }
-        }
+        reachable(&state, &mut tx, workspace, id)
+            .await
+            .map(|(d, _)| d)
     }
     .await;
     // Nothing more is asked of the database; the content can take long.

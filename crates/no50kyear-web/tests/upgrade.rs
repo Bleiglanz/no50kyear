@@ -114,7 +114,11 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     }
     site.t
         .owner_sql(
-            "DROP TABLE meta.import_row; \
+            "DROP FUNCTION meta.shared_document(bytea); \
+             DROP TABLE meta.file_share; \
+             ALTER TABLE meta.document DROP COLUMN folder_id, DROP COLUMN text_content; \
+             DROP TABLE meta.folder; \
+             DROP TABLE meta.import_row; \
              DROP POLICY own_result ON meta.job; \
              ALTER TABLE meta.job DROP COLUMN result; \
              DROP FUNCTION meta.linking_count(bigint, bigint); \
@@ -152,7 +156,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         before.pending,
         [
             7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30, 31, 32, 33
+            29, 30, 31, 32, 33, 34
         ]
     );
 
@@ -169,7 +173,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         applied,
         [
             7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30, 31, 32, 33
+            29, 30, 31, 32, 33, 34
         ]
     );
 
