@@ -228,7 +228,7 @@ workspace there each night (02:53 UTC) and keeps the newest
 
 As a new workspace, beside what is there:
 
-    no50kyear restore FILE --organization <n> --as <address> [--name NAME]
+    no50kyear restore FILE --organization <n> --as <address> [--name NAME] [--adopt]
 
 In the place of what a workspace holds:
 
@@ -238,6 +238,12 @@ In the place of what a workspace holds:
 organization for a new workspace, an administrator of the workspace for
 a replacement. The same checks apply as in the pages, and the logs name
 that person.
+
+`--adopt` makes the new workspace the restoring person's, as the button
+that installs a sample does: everything the backup attributes to
+someone is attributed to them, and nobody else becomes a member or a
+placeholder. Use it for a sample or a template, not to move a workspace
+with its people.
 
 A replacement keeps the workspace's number and name, its members with
 their roles, its API keys and its database login. Its apps, tables,
@@ -251,7 +257,7 @@ What a restore does with what it finds:
   addresses use names and stay.
 - People are matched by their account, then by their e-mail address. A
   person the instance does not know becomes a placeholder that cannot
-  log in.
+  log in (with `--adopt`: everything is the restoring person's).
 - A custom role that the organization does not have is left out of rules
   and field permissions; the command says which.
 - What was in the trash comes back in the trash.

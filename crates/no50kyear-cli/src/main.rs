@@ -99,6 +99,10 @@ enum Command {
         /// Another name for the new workspace
         #[arg(long, conflicts_with = "replace")]
         name: Option<String>,
+        /// Everything the backup attributes to someone becomes the acting
+        /// person's, and nobody else is added (as when a sample is installed)
+        #[arg(long, conflicts_with = "replace")]
+        adopt: bool,
     },
     /// Administrative tasks: users, passwords
     Admin {
@@ -1141,8 +1145,9 @@ async fn backup(config: &Config, workspace: i64, out: Option<String>) -> Result<
 
 /// Where a restore puts the backup.
 enum Target {
-    /// A new workspace of this organization, under this name if one is given.
-    New(i64, Option<String>),
+    /// A new workspace of this organization, under this name if one is
+    /// given; adopted by whoever restores it if the flag says so.
+    New(i64, Option<String>, bool),
     /// In the place of what this workspace holds.
     Replace(i64),
 }
@@ -1174,11 +1179,22 @@ async fn restore(config: &Config, file: &str, target: Target, acting: &str) -> R
     })?;
     let path = std::path::Path::new(file);
     let done = match &target {
-        Target::New(organization, name) => {
+        Target::New(organization, name, false) => {
             files
                 .restore(&db, &who, path, *organization, name.as_deref())
                 .await
         }
+        Target::New(organization, name, true) => match std::fs::File::open(path) {
+            Ok(file) => {
+                files
+                    .restore_from(&db, &who, file, *organization, name.as_deref(), true)
+                    .await
+            }
+            Err(_) => Err(no50kyear_core::Error::new(
+                no50kyear_core::ErrorKind::NotFound,
+                "restore.no_such_file",
+            )),
+        },
         Target::Replace(workspace) => files.restore_over(&db, &who, path, *workspace).await,
     };
     // The session of the command ends with it, whatever happened.
@@ -1230,12 +1246,13 @@ async fn main() -> ExitCode {
             replace,
             acting,
             name,
+            adopt,
         } => {
             let target = match (replace, organization) {
                 (Some(workspace), _) => Target::Replace(workspace),
-                (None, Some(organization)) => Target::New(organization, name),
+                (None, Some(organization)) => Target::New(organization, name, adopt),
                 // clap asks for one of the two.
-                (None, None) => Target::New(0, name),
+                (None, None) => Target::New(0, name, adopt),
             };
             restore(&config, &file, target, &acting).await
         }

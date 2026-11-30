@@ -4,6 +4,12 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- `no50kyear restore --adopt`: a new workspace from a backup becomes the
+  restoring person's, as when a sample is installed from the pages — no
+  placeholders for the people the backup names.
+
 ## 0.5.0 — 2026-11-30
 
 Server-side logic: automations that run for every write, whatever its

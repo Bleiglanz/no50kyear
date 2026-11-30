@@ -1148,3 +1148,80 @@ fn backup_and_restore_say_what_is_missing_and_leave_nothing_behind() {
     assert!(err.contains("--organization"), "{err}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn restore_with_adopt_makes_everything_the_restorers_and_adds_nobody() {
+    let t = block(block(TestDb::migrated()).with_inventory());
+    let (code, _, err) = run(no50kyear_on(&t).args([
+        "admin",
+        "create-user",
+        "--email",
+        "builder@example.org",
+        "--name",
+        "Builder",
+    ]));
+    assert_eq!(code, 0, "{err}");
+    block(t.owner_sql(
+        "INSERT INTO meta.organization_member \
+         SELECT 1, id, true FROM meta.usr WHERE email = 'builder@example.org'",
+    ));
+    let sample =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/samples/inventory.zip");
+    let people = || block(t.count("SELECT count(*) FROM meta.usr WHERE kind = 'person'"));
+    let before = people();
+
+    // Adopted: the sample's records and automations are the builder's, and no
+    // placeholder is made for the people the backup names.
+    let (code, out, err) = run(no50kyear_on(&t)
+        .arg("restore")
+        .arg(&sample)
+        .args(["--organization", "1", "--as", "builder@example.org"])
+        .args(["--name", "Adopted", "--adopt"]));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("restored as workspace"), "{out}");
+    assert_eq!(people(), before);
+    let adopted = block(t.count("SELECT id FROM meta.workspace WHERE name = 'Adopted'"));
+    let items = block(no50kyear_catalog::testing::scalar_text(
+        &t,
+        &format!(
+            "SELECT w.schema_name || '.' || t.physical_name FROM meta.tbl t \
+             JOIN meta.workspace w ON w.id = t.workspace_id \
+             WHERE w.id = {adopted} AND t.internal_name = 'items'"
+        ),
+    ));
+    assert_eq!(
+        block(t.count(&format!(
+            "SELECT count(*) FROM {items} WHERE created_by IS DISTINCT FROM \
+             (SELECT id FROM meta.usr WHERE email = 'builder@example.org')"
+        ))),
+        0
+    );
+    assert!(block(t.count(&format!("SELECT count(*) FROM {items}"))) > 0);
+    assert_eq!(
+        block(t.count(&format!(
+            "SELECT count(*) FROM meta.membership WHERE workspace_id = {adopted}"
+        ))),
+        1
+    );
+
+    // Without it, the backup's author comes along as a placeholder.
+    let (code, out, err) = run(no50kyear_on(&t).arg("restore").arg(&sample).args([
+        "--organization",
+        "1",
+        "--as",
+        "builder@example.org",
+    ]));
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(people(), before + 1);
+
+    // A replacement keeps its members; adopting is for a new workspace only.
+    let (code, _, err) = run(no50kyear_on(&t).arg("restore").arg(&sample).args([
+        "--replace",
+        "1",
+        "--as",
+        "builder@example.org",
+        "--adopt",
+    ]));
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("--adopt"), "{err}");
+}
