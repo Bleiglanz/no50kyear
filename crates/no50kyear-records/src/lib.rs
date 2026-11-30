@@ -245,6 +245,12 @@ impl<'a> Records<'a> {
         self.automate = false;
     }
 
+    /// Whether the caller may import into this table without its
+    /// automations: administrators only.
+    pub fn may_import_without_automations(&self) -> bool {
+        self.is_admin()
+    }
+
     pub(crate) fn is_admin(&self) -> bool {
         self.tokens.iter().any(|t| t == "admin")
     }

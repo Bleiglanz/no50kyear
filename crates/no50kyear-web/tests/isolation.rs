@@ -291,6 +291,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/settings/automation-role",
+        "PATCH",
+        "/w/4/settings/automation-role",
+        "base_role=editor",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings/invitations/{invitation}",
         "DELETE",
         "/w/4/settings/invitations/1",

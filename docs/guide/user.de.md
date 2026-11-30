@@ -382,6 +382,12 @@ die Spalten.
 4. Importieren. Gibt es abgelehnte Zeilen, wird nichts importiert, außer
    Sie kreuzen an, dass die übrigen importiert werden sollen.
 
+Die Automatisierungen der Tabelle laufen für jede importierte Zeile, wie
+für einen im Formular angelegten Datensatz. Ein Administrator kann vor
+der Prüfung „Ohne die Automatisierungen der Tabelle“ ankreuzen: Dann
+laufen sie für diese Zeilen nicht, und das Prüfprotokoll vermerkt, wer
+was so importiert hat.
+
 Eine leere Zelle bedeutet leer. Dieselbe Datei zweimal zu importieren
 ändert nichts. Eine Datei mit mehr als 20 000 Zeilen wird im Hintergrund
 importiert: Geprüft werden ihre ersten 1 000 Zeilen; die Zeilen, die
@@ -637,6 +643,11 @@ der Sprache dessen, der die Änderung macht.
 - Ein Feld oder eine Tabelle, die eine Automatisierung nennt, lässt sich
   weder umbenennen noch entfernen, solange sie das tut: zuerst die
   Automatisierung ändern.
+- **Die Rolle von „Automation“** wird auf der Seite **Mitglieder** des
+  Arbeitsbereichs unter „Automatisierungen“ vergeben: eine Grundrolle und
+  Rollen der Organisation, wie bei einem Mitglied. Solange sie keine hat,
+  lehnen Automatisierungen, die als Automatisierung laufen, die Änderung
+  ab.
 
 ## Wer was darf
 

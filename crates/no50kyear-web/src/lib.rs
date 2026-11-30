@@ -126,6 +126,10 @@ pub fn router(state: AppState) -> Router {
             patch(members::change).delete(members::remove),
         )
         .route(
+            "/w/{ws}/settings/automation-role",
+            patch(members::automation_role),
+        )
+        .route(
             "/w/{ws}/settings/invitations/{invitation}",
             delete(members::revoke),
         )

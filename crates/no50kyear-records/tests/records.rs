@@ -4127,7 +4127,7 @@ async fn automations_run_in_the_write_and_a_refusal_or_a_failure_takes_it_back()
                 &named(&[("qty", number("2")), ("item", Value::Link(bolt.id))]),
             )
             .await,
-        ErrorKind::Conflict,
+        ErrorKind::NotValid,
         "automation.no_principal",
     );
     drop(tx);
@@ -4224,7 +4224,7 @@ async fn automations_that_set_going_more_than_allowed_are_refused_with_their_cha
         moves
             .create(&mut tx, &named(&[("note", text("echo"))]))
             .await,
-        ErrorKind::Conflict,
+        ErrorKind::NotValid,
         "automation.too_deep",
     );
     assert!(
@@ -4259,7 +4259,7 @@ async fn automations_that_set_going_more_than_allowed_are_refused_with_their_cha
         items
             .update(&mut tx, nut.id, nut.rev, &named(&[("stock", number("1"))]))
             .await,
-        ErrorKind::Conflict,
+        ErrorKind::NotValid,
         "automation.too_many_actions",
     );
     // With 200 it is done.

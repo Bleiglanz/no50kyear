@@ -919,6 +919,9 @@ other_account = "Diese Einladung gilt für eine andere Adresse als die, mit der 
 has_account = "Zu dieser Adresse gibt es bereits ein Konto. Bitte damit anmelden und den Link erneut öffnen."
 
 [member]
+automation_title = "Automatisierungen"
+automation_hint = "Automatisierungen, die „als Automatisierung“ laufen, handeln mit dieser Rolle; der Verlauf nennt sie „Automation“."
+automation_unset = "Automatisierungen, die „als Automatisierung“ laufen, haben noch keine Rolle und können erst laufen, wenn sie hier eine bekommen."
 list = "Mitglieder"
 base_role = "Rolle"
 disabled = "Konto gesperrt"
@@ -1023,6 +1026,8 @@ run_done = "Die Datei ist fertig: {n} Datensätze."
 kept = "Sie wird einen Tag lang aufbewahrt."
 
 [import]
+without_automations = "Ohne die Automatisierungen der Tabelle (nur Administratoren; wird im Prüfprotokoll vermerkt)"
+without_automations_note = "Die Automatisierungen der Tabelle laufen für diese Zeilen nicht."
 link = "Importieren …"
 title = "Import in „{table}“"
 hint = "Eine CSV-Datei, eine Excel-Arbeitsmappe (.xlsx, das erste Blatt) oder eine JSON-Datei mit einem Array von Objekten. Die erste Zeile benennt die Spalten."
@@ -1066,6 +1071,7 @@ upsert = "Eine Zeile ändert ihren Datensatz oder wird ein neuer"
 not_possible = "In dieser Installation darf die Anwendung keine Datenbankzugänge anlegen."
 
 [error.import]
+without_automations_forbidden = "Nur ein Administrator darf ohne die Automatisierungen der Tabelle importieren."
 not_readable = "Diese Datei lässt sich nicht als Tabelle lesen: Sie muss CSV, eine Excel-Arbeitsmappe (.xlsx) oder ein JSON-Array von Objekten sein, mit den Spaltennamen in der ersten Zeile."
 too_large = "Die Datei ist zu groß für einen Import: höchstens {rows} Zeilen und {columns} Spalten."
 file_too_large = "Die Datei ist zu groß für einen Import: höchstens {max} MB."

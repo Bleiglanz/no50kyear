@@ -919,6 +919,9 @@ other_account = "This invitation is for another address than the one you are log
 has_account = "There is an account with this address already. Log in with it and open the link again."
 
 [member]
+automation_title = "Automations"
+automation_hint = "Automations that run “as automation” act with this role; the history names them “Automation”."
+automation_unset = "Automations that run “as automation” have no role yet and cannot run until one is given here."
 list = "Members"
 base_role = "Role"
 disabled = "account disabled"
@@ -1023,6 +1026,8 @@ run_done = "The file is ready: {n} records."
 kept = "It is kept for one day."
 
 [import]
+without_automations = "Without the automations of the table (administrators only; written into the audit log)"
+without_automations_note = "The automations of the table will not run for these rows."
 link = "Import …"
 title = "Import into “{table}”"
 hint = "A CSV file, an Excel workbook (.xlsx, its first sheet) or a JSON file with an array of objects. The first row names the columns."
@@ -1066,6 +1071,7 @@ upsert = "A row changes its record, or becomes a new one"
 not_possible = "This installation does not let the application make database logins."
 
 [error.import]
+without_automations_forbidden = "Only an administrator may import without the automations of the table."
 not_readable = "This file cannot be read as a table: it must be CSV, an Excel workbook (.xlsx) or a JSON array of objects, with the names of the columns in its first row."
 too_large = "The file is too large for an import: at most {rows} rows and {columns} columns."
 file_too_large = "The file is too large for an import: at most {max} MB."

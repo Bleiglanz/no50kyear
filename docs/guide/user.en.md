@@ -335,6 +335,11 @@ sheet) or a JSON array of objects. The first row names the columns.
 4. “Import now”. With refused rows nothing is imported unless you tick
    that the others shall be.
 
+The automations of the table run for every imported row, as for a record
+made in a form. An administrator can tick “Without the automations of
+the table” before the check: then they do not run for these rows, and
+the audit log notes who imported what this way.
+
 An empty cell means empty. Importing the same file twice changes
 nothing. A file with more than 20 000 rows is imported in the
 background: the check looks at its first 1 000 rows, the rows that can
@@ -558,6 +563,10 @@ change.
   (“↑” moves one earlier).
 - A field or table an automation names can be neither renamed nor
   removed while it does: change the automation first.
+- **The role of “Automation”** is given on the page **Members** of the
+  workspace, under “Automations”: a base role and roles of the
+  organization, like a member's. Until it has one, automations that run
+  as automation refuse the change.
 
 ## Who may do what
 

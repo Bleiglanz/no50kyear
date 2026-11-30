@@ -517,6 +517,8 @@ pub async fn upsert(
             key: Some(key.to_string()),
             // Canonical values: a point in numbers, ISO dates.
             style: Locale::En,
+            // The REST API always runs a table's automations.
+            automations: true,
         };
         let parsed = Parsed { header, rows };
         let zone = caller.zone();
@@ -617,6 +619,7 @@ pub async fn import_csv(
                 Some(code) => Locale::from_code(code)
                     .ok_or_else(|| Error::new(ErrorKind::BadRequest, "request.not_valid"))?,
             },
+            automations: true,
         };
         let zone = caller.zone();
         records

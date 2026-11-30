@@ -110,6 +110,7 @@ fn plan_of(records: &Records, parsed: &Parsed, pairs: &[(String, String)], l: Lo
         mode: Mode::parse(given(pairs, "mode")).unwrap_or(Mode::Append),
         key: Some(given(pairs, "key").to_string()).filter(|k| !k.is_empty()),
         style: Locale::from_code(given(pairs, "style")).unwrap_or(l),
+        automations: given(pairs, "without_automations").is_empty(),
     }
 }
 
@@ -255,6 +256,12 @@ fn content(
                                 option value="de" selected[plan.style == Locale::De] { "1.234,50 · 31.12.2026" }
                             }
                         }
+                        @if records.may_import_without_automations() {
+                            label.nx-check {
+                                input type="checkbox" name="without_automations" value="1" checked[!plan.automations];
+                                span { (i18n::t(l, "import.without_automations")) }
+                            }
+                        }
                         button type="submit" name="run" value="dry" { (i18n::t(l, "import.check")) }
                     }
                 }
@@ -271,6 +278,10 @@ fn content(
                             input type="hidden" name="mode" value=(plan.mode.as_str());
                             input type="hidden" name="key" value=(plan.key.as_deref().unwrap_or(""));
                             input type="hidden" name="style" value=(plan.style.code());
+                            @if !plan.automations {
+                                input type="hidden" name="without_automations" value="1";
+                                p.nx-note { (i18n::t(l, "import.without_automations_note")) }
+                            }
                             @if !report.rejected.is_empty() || large {
                                 label.nx-check {
                                     input type="checkbox" name="skip" value="1" required;
@@ -371,12 +382,29 @@ async fn step(
                     "key": plan.key,
                     "style": plan.style.code(),
                     "zone": inside.principal.time_zone,
+                    "automations": plan.automations,
                 }),
             )
             .attempts(20);
             let id = no50kyear_jobs::enqueue(&mut tx, &job)
                 .await
                 .map_err(Error::internal)?;
+            if !plan.automations {
+                if !records.may_import_without_automations() {
+                    return Err(Error::new(
+                        ErrorKind::Forbidden,
+                        "import.without_automations_forbidden",
+                    ));
+                }
+                no50kyear_records::import::record_without_automations(
+                    &mut tx,
+                    inside.ws(),
+                    &table,
+                    Some(id),
+                    parsed.rows.len(),
+                )
+                .await?;
+            }
             tx.commit().await.map_err(Error::internal)?;
             Ok::<_, Error>(id)
         }
@@ -402,6 +430,16 @@ async fn step(
             .import(&mut tx, to_check, &plan, apply, skip, zone(&inside))
             .await?;
         if report.applied {
+            if !plan.automations {
+                no50kyear_records::import::record_without_automations(
+                    &mut tx,
+                    inside.ws(),
+                    &table,
+                    None,
+                    report.created + report.changed,
+                )
+                .await?;
+            }
             tx.commit().await.map_err(Error::internal)?;
         }
         Ok::<_, Error>(report)
@@ -552,6 +590,7 @@ async fn run_job(
         mode: Mode::parse(payload["mode"].as_str().unwrap_or("")).unwrap_or(Mode::Append),
         key: payload["key"].as_str().map(String::from),
         style: Locale::from_code(payload["style"].as_str().unwrap_or("")).unwrap_or(Locale::En),
+        automations: payload["automations"].as_bool().unwrap_or(true),
     };
     let zone: chrono_tz::Tz = payload["zone"]
         .as_str()

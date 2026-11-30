@@ -10,7 +10,7 @@
 
 mod common;
 
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use common::*;
 use no50kyear_catalog::testing::scalar_text;
 
@@ -270,4 +270,286 @@ async fn automations_are_put_together_by_pointing_and_kept_as_versions() {
         .get(&site, &format!("{MOVES}/automations/never_zero"))
         .await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
+}
+
+/// The stock of item 1, as a number.
+async fn stock(site: &Site) -> f64 {
+    scalar_text(
+        &site.t,
+        "SELECT coalesce(stock::text, '0') FROM ws_4_v.items WHERE id = 1",
+    )
+    .await
+    .parse()
+    .unwrap()
+}
+
+/// Uploads a file as the page's script does and gives its document.
+async fn upload(site: &Site, as_htmx: &Browser, name: &str, content: &str) -> String {
+    let made = as_htmx
+        .clone()
+        .with("content-type", "application/octet-stream")
+        .send_raw(
+            site,
+            Method::POST,
+            &format!("/w/4/files?name={name}"),
+            Some(content),
+            false,
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+    let at = made.body.find("data-doc=\"").unwrap() + 10;
+    made.body[at..at + made.body[at..].find('"').unwrap()].to_string()
+}
+
+const TOO_MUCH: &str = "name=Too+much&ev.create=1&ev.update=1\
+    &c.0.f=qty&c.0.op=gt&c.0.v.k=number&c.0.v.v=100\
+    &a.0.do=refuse&a.0.msg=Too+much&a.0.msg_other=Zu+viel";
+
+#[tokio::test]
+async fn an_automation_runs_the_same_on_every_way_records_are_written() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let made = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/records?view=all",
+            "_form=1&f.name=Bolt&f.stock=0",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    for automation in [STOCK, TOO_MUCH] {
+        let saved = olga
+            .post(&site, &format!("{MOVES}/automations"), automation)
+            .await;
+        assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    }
+
+    // The record form.
+    let made = olga
+        .post(
+            &site,
+            &format!("{MOVES}/records?view=all"),
+            "_form=1&f.qty=1&f.item=%231",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    assert_eq!(stock(&site).await, 1.0);
+    let refused = olga
+        .post(
+            &site,
+            &format!("{MOVES}/records?view=all"),
+            "_form=1&f.qty=500&f.item=%231",
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(refused.body.contains("Too much"), "{}", refused.body);
+
+    // The grid: a cell changed, the stock follows by the difference.
+    let batch = olga
+        .json(
+            &site,
+            Method::PATCH,
+            &format!("{MOVES}/records?view=all"),
+            r#"{"rows":[{"id":1,"rev":1,"set":{"qty":"3"}}]}"#,
+        )
+        .await;
+    assert!(batch.status.is_success(), "{}", batch.body);
+    assert_eq!(stock(&site).await, 3.0);
+    let batch = olga
+        .json(
+            &site,
+            Method::PATCH,
+            &format!("{MOVES}/records?view=all"),
+            r#"{"rows":[{"id":1,"rev":2,"set":{"qty":"300"}}]}"#,
+        )
+        .await;
+    assert!(!batch.status.is_success());
+    assert!(batch.body.contains("Too much"), "{}", batch.body);
+    assert_eq!(stock(&site).await, 3.0);
+
+    // The REST API, with a key.
+    let key = olga
+        .post(
+            &site,
+            "/w/4/settings/api-keys",
+            "name=Robot&base_role=editor",
+        )
+        .await;
+    assert_eq!(key.status, StatusCode::OK, "{}", key.body);
+    let at = key.body.find("id=\"nx-api-key\"").unwrap();
+    let rest = &key.body[at..];
+    let from = rest.find("<code>").unwrap() + 6;
+    let secret = rest[from..from + rest[from..].find('<').unwrap()].to_string();
+    let mut robot = Browser::default().with("authorization", &format!("Bearer {secret}"));
+    let api = "/api/v1/workspace/4/modules/lab/tables/movements/records";
+    let made = robot
+        .json(
+            &site,
+            Method::POST,
+            api,
+            r#"{"fields":{"qty":"4","item":1}}"#,
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    assert_eq!(stock(&site).await, 7.0);
+    let refused = robot
+        .json(
+            &site,
+            Method::POST,
+            api,
+            r#"{"fields":{"qty":"400","item":1}}"#,
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    assert!(refused.body.contains("Too much"), "{}", refused.body);
+
+    // A page script through nx: the browser session.
+    let nx = "/_nx/w/4/a/lab/t/movements/records";
+    let made = olga
+        .json(
+            &site,
+            Method::POST,
+            nx,
+            r#"{"fields":{"qty":"5","item":1}}"#,
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    assert_eq!(stock(&site).await, 12.0);
+    let refused = olga
+        .json(
+            &site,
+            Method::POST,
+            nx,
+            r#"{"fields":{"qty":"501","item":1}}"#,
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+
+    // An import: a refused row is said about the row; the others run it.
+    let doc = upload(&site, &olga, "moves.csv", "Qty,Item\n6,Bolt\n600,Bolt\n").await;
+    let import = format!("{MOVES}/import");
+    let checked = olga
+        .get(
+            &site,
+            &format!("{import}?doc={doc}&map.0=qty&map.1=item&mode=append&run=dry"),
+        )
+        .await;
+    assert!(checked.body.contains("Too much"), "{}", checked.body);
+    assert!(
+        checked.body.contains("without_automations"),
+        "an administrator may"
+    );
+    let applied = olga
+        .post(
+            &site,
+            &import,
+            &format!("doc={doc}&map.0=qty&map.1=item&mode=append&skip=1"),
+        )
+        .await;
+    assert!(applied.status.is_success(), "{}", applied.body);
+    assert_eq!(stock(&site).await, 18.0);
+
+    // Without the automations: the rows are written, the stock stays, and
+    // the audit log says who did it.
+    let applied = olga
+        .post(
+            &site,
+            &import,
+            &format!("doc={doc}&map.0=qty&map.1=item&mode=append&skip=1&without_automations=1"),
+        )
+        .await;
+    assert!(applied.status.is_success(), "{}", applied.body);
+    assert_eq!(stock(&site).await, 18.0);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT format('%s %s', detail->>'table', detail->>'rows') FROM meta.audit_log \
+             WHERE action = 'records.imported_without_automations'",
+        )
+        .await,
+        "movements 2"
+    );
+
+    // Bulk edit: every movement to 2, each one through the automation —
+    // also the two imported without it (the 600 nothing refused then):
+    // 18 − 1 − 2 − 3 − 4 − 4 − 598.
+    let bulk = olga
+        .post(&site, &format!("{MOVES}/v/all/bulk"), "field=qty&value=2")
+        .await;
+    assert!(bulk.status.is_success(), "{}", bulk.body);
+    assert_eq!(stock(&site).await, -594.0);
+    // A bulk change the automation refuses changes nothing.
+    let bulk = olga
+        .post(&site, &format!("{MOVES}/v/all/bulk"), "field=qty&value=200")
+        .await;
+    assert!(!bulk.status.is_success());
+    assert!(bulk.body.contains("Too much"), "{}", bulk.body);
+    assert_eq!(stock(&site).await, -594.0);
+
+    // An editor sees no such box, and is refused if they send it anyway.
+    site.t
+        .owner_sql("UPDATE meta.membership SET base_role = 'editor' WHERE workspace_id = 4 AND user_id = (SELECT id FROM meta.usr WHERE email = 'bob@example.org')")
+        .await;
+    let mut bob = Browser::of(&site, "bob").await;
+    let mut bob = bob.htmx(&site, None).await;
+    let doc = upload(&site, &bob, "bob.csv", "Qty,Item\n1,Bolt\n").await;
+    let checked = bob
+        .get(
+            &site,
+            &format!("{import}?doc={doc}&map.0=qty&map.1=item&mode=append&run=dry"),
+        )
+        .await;
+    assert!(
+        !checked.body.contains("without_automations"),
+        "{}",
+        checked.body
+    );
+    let refused = bob
+        .post(
+            &site,
+            &import,
+            &format!("doc={doc}&map.0=qty&map.1=item&mode=append&without_automations=1"),
+        )
+        .await;
+    assert!(
+        refused
+            .body
+            .contains("Only an administrator may import without"),
+        "{}",
+        refused.body
+    );
+    assert_eq!(stock(&site).await, -594.0);
+}
+
+#[tokio::test]
+async fn the_role_automations_act_with_is_given_on_the_members_page() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let page = olga.get(&site, "/w/4/settings/members").await;
+    assert!(page.body.contains("have no role yet"), "{}", page.body);
+    let set = olga
+        .patch(&site, "/w/4/settings/automation-role", "base_role=editor")
+        .await;
+    assert!(set.status.is_success(), "{}", set.body);
+    let page = olga.get(&site, "/w/4/settings/members").await;
+    assert!(page.body.contains("act with this role"), "{}", page.body);
+    // It is not listed among the members.
+    assert!(!page.body.contains(">Automation<"), "{}", page.body);
+    // Bob, a viewer, may not.
+    let mut bob = Browser::of(&site, "bob").await;
+    let mut bob = bob.htmx(&site, None).await;
+    let refused = bob
+        .patch(&site, "/w/4/settings/automation-role", "base_role=admin")
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
 }

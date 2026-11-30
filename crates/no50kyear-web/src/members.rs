@@ -147,6 +147,9 @@ struct Shown<'a> {
     problems: &'a Problems,
     /// The invitation form as it was sent, when it was refused.
     typed: &'a [(String, String)],
+    /// The role the automations of the workspace act with, if given
+    /// (step6-goal.md Q5).
+    automation: Option<&'a (String, Vec<i64>)>,
 }
 
 fn content(inside: &Inside, shown: &Shown) -> Markup {
@@ -191,6 +194,27 @@ fn content(inside: &Inside, shown: &Shown) -> Markup {
                 form.nx-inline.nx-inline-next hx-delete=(address) hx-confirm=(i18n::t(l, "member.remove_confirm")) {
                     button.nx-danger type="submit" { (i18n::t(l, "member.remove")) }
                 }
+            }
+        }
+        // As whom automations act that run "as automation".
+        section.nx-automation-role {
+            h2 { (i18n::t(l, "member.automation_title")) }
+            p.nx-note {
+                @if shown.automation.is_some() {
+                    (i18n::t(l, "member.automation_hint"))
+                } @else {
+                    (i18n::t(l, "member.automation_unset"))
+                }
+            }
+            @let (held_base, held) = shown.automation.map_or(("none", &[][..]), |(b, r)| (b.as_str(), r.as_slice()));
+            form.nx-inline hx-patch={ "/w/" (ws) "/settings/automation-role" } {
+                select name="base_role" aria-label=(i18n::t(l, "member.base_role")) {
+                    @for (value, label) in base_roles(l) {
+                        option value=(value) selected[value == held_base] { (label) }
+                    }
+                }
+                (role_boxes(shown.roles, held))
+                button type="submit" { (i18n::t(l, "form.save")) }
             }
         }
         form.nx-form method="post" action=(base) hx-post=(base) hx-target="#nx-content" {
@@ -245,10 +269,11 @@ async fn render(
             state.auth.members(who, ws).await?,
             state.auth.roles(who, ws).await?,
             state.auth.invitations(who, ws).await?,
+            state.auth.automation_role(who, ws).await?,
         ))
     }
     .await;
-    let (members, roles, invitations) = match lists {
+    let (members, roles, invitations, automation) = match lists {
         Ok(lists) => lists,
         Err(e) => return respond(&e, &inside.visitor),
     };
@@ -265,6 +290,7 @@ async fn render(
             made,
             problems: &problems,
             typed: refused.map_or(&[], |(_, typed)| typed),
+            automation: automation.as_ref(),
         },
     );
     let l = inside.visitor.locale;
@@ -329,6 +355,38 @@ pub async fn invite(
         Err(e) if Problems::belongs_in_form(&e) => {
             render(&state, &inside, None, Some((&e, &pairs))).await
         }
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// Gives the automations of the workspace their role.
+pub async fn automation_role(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path(ws): Path<String>,
+    axum::Form(pairs): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    let done = async {
+        state
+            .auth
+            .set_automation_role(
+                &inside.principal,
+                inside.ws(),
+                one(&pairs, "base_role"),
+                &role_ids(&pairs)?,
+            )
+            .await
+    }
+    .await;
+    match done {
+        Ok(()) => page::go(
+            &inside.visitor,
+            &format!("/w/{}/settings/members", inside.ws()),
+        ),
         Err(e) => respond(&e, &inside.visitor),
     }
 }

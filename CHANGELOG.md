@@ -24,6 +24,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   another going at most 3 deep and make at most 200 changes for one
   write (`[automations]` in the configuration). A refusal is shown in
   the reader's language.
+- Automations run alike for every way records are written: forms, the
+  grid, bulk changes, imports, the REST API and page scripts. An
+  administrator can import without them (noted in the audit log). The
+  role of “Automation” is given on the members page.
 
 ## 0.4.0 — 2026-11-29
 

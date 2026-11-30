@@ -241,6 +241,11 @@ pub struct Plan {
     /// `31.12.2026`, or `1,234.50` and `12/31/2026`). ISO dates are read
     /// whatever it is.
     pub style: Locale,
+    /// Whether the automations of the table run for the rows (step6-goal
+    /// Q7): only an administrator may import without them, and the
+    /// caller writes that into the audit log
+    /// ([`record_without_automations`]).
+    pub automations: bool,
 }
 
 /// Why a row was not imported.
@@ -565,13 +570,29 @@ impl<'a> Records<'a> {
         plan: &Plan,
         zone: Tz,
     ) -> Result<Vec<Done>, Error> {
-        let resolved = self.resolve(parsed, plan)?;
+        let quiet;
+        let me = if plan.automations {
+            self
+        } else if self.is_admin() {
+            quiet = {
+                let mut quiet = self.on(self.table);
+                quiet.without_automations();
+                quiet
+            };
+            &quiet
+        } else {
+            return Err(Error::new(
+                ErrorKind::Forbidden,
+                "import.without_automations_forbidden",
+            ));
+        };
+        let resolved = me.resolve(parsed, plan)?;
         let needs = match plan.mode {
             Mode::Append => vec![Action::Create],
             Mode::Update => vec![Action::Edit],
             Mode::Upsert => vec![Action::Create, Action::Edit],
         };
-        if needs.into_iter().any(|action| !self.may(action)) {
+        if needs.into_iter().any(|action| !me.may(action)) {
             return Err(Error::new(ErrorKind::Forbidden, "record.forbidden"));
         }
         let mut names = Names {
@@ -580,7 +601,7 @@ impl<'a> Records<'a> {
                 .iter()
                 .any(|(_, f)| f.ty == FieldType::User)
             {
-                self.people(conn).await?
+                me.people(conn).await?
             } else {
                 Vec::new()
             },
@@ -589,7 +610,7 @@ impl<'a> Records<'a> {
         };
         let mut all = Vec::with_capacity(parsed.rows.len());
         for row in &parsed.rows {
-            match self
+            match me
                 .import_row(conn, row, &resolved, plan, &mut names, zone)
                 .await
             {
@@ -675,6 +696,28 @@ pub enum Done {
     /// Its record has every value already.
     Unchanged,
     Rejected(Error),
+}
+
+/// Writes into the audit log that the caller imported into `table`
+/// without its automations: at once (`job` None) or by a job.
+pub async fn record_without_automations(
+    conn: &mut PgConnection,
+    workspace: i64,
+    table: &str,
+    job: Option<i64>,
+    rows: usize,
+) -> Result<(), Error> {
+    sqlx::query(
+        "INSERT INTO meta.audit_log (actor, organization_id, workspace_id, action, detail) \
+         SELECT meta.ctx_user(), w.organization_id, w.id, 'records.imported_without_automations', $2 \
+         FROM meta.workspace w WHERE w.id = $1",
+    )
+    .bind(workspace)
+    .bind(serde_json::json!({ "table": table, "job": job, "rows": rows }))
+    .execute(conn)
+    .await
+    .map_err(internal)?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -68,7 +68,7 @@ impl Chain {
         let most = limits().actions;
         if self.writes > most {
             return Err(
-                Error::new(ErrorKind::Conflict, "automation.too_many_actions")
+                Error::new(ErrorKind::NotValid, "automation.too_many_actions")
                     .param("actions", most)
                     .param("chain", self.names(None)),
             );
@@ -116,7 +116,7 @@ fn columns(table: &Table) -> Vec<&Field> {
 /// An automation that cannot run as it is: its definition does not fit
 /// the table any more.
 fn not_runnable(automation: &str) -> Error {
-    Error::new(ErrorKind::Conflict, "automation.not_runnable").param("automation", automation)
+    Error::new(ErrorKind::NotValid, "automation.not_runnable").param("automation", automation)
 }
 
 /// The refusal of an automation, with its message in every language: the
@@ -143,6 +143,9 @@ fn refused(catalog: &WorkspaceCatalog, message: &str, other: &BTreeMap<String, S
 fn attributed(error: Error, automation: &str) -> Error {
     let not_writable = error.fields.iter().any(|f| f.code == "field.not_writable");
     match error.kind {
+        // An automation's own error (a refusal, a limit) further down the
+        // chain stays as it is.
+        _ if error.code.starts_with("automation.") => error,
         ErrorKind::Forbidden | ErrorKind::NotFound => {
             Error::new(ErrorKind::Forbidden, "automation.not_allowed")
                 .param("automation", automation)
@@ -151,10 +154,8 @@ fn attributed(error: Error, automation: &str) -> Error {
             Error::new(ErrorKind::Forbidden, "automation.not_allowed")
                 .param("automation", automation)
         }
-        ErrorKind::NotValid if error.code != "automation.refused" => {
-            Error::new(ErrorKind::NotValid, "automation.write_not_valid")
-                .param("automation", automation)
-        }
+        ErrorKind::NotValid => Error::new(ErrorKind::NotValid, "automation.write_not_valid")
+            .param("automation", automation),
         _ => error,
     }
 }
@@ -257,7 +258,7 @@ impl<'a> Records<'a> {
                     continue;
                 }
                 if chain.running.len() >= limits().depth as usize {
-                    return Err(Error::new(ErrorKind::Conflict, "automation.too_deep")
+                    return Err(Error::new(ErrorKind::NotValid, "automation.too_deep")
                         .param("chain", chain.names(Some(&automation.name))));
                 }
                 chain
@@ -368,7 +369,7 @@ impl<'a> Records<'a> {
                         .await
                         .map_err(internal)?;
                 let Some(token) = token else {
-                    return Err(Error::new(ErrorKind::Conflict, "automation.no_principal")
+                    return Err(Error::new(ErrorKind::NotValid, "automation.no_principal")
                         .param("automation", &automation.name));
                 };
                 set_session(conn, &token).await?;
