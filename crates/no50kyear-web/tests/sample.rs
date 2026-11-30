@@ -97,6 +97,7 @@ async fn build(site: &Site) -> Browser {
                 ("Email", "type=email", ""),
                 ("Phone", "type=phone", ""),
                 ("Website", "type=url", ""),
+                ("Place", "type=location", ""),
             ],
         ),
         (
@@ -231,6 +232,7 @@ async fn build(site: &Site) -> Browser {
         ("field", "items", "minimum_stock", "Mindestbestand"),
         ("field", "items", "active", "Aktiv"),
         ("field", "items", "attachments", "Anhänge"),
+        ("field", "suppliers", "place", "Ort"),
         ("field", "purchase_orders", "number", "Bestellnummer"),
         ("field", "purchase_orders", "supplier", "Lieferant"),
         ("field", "purchase_orders", "ordered_on", "Bestellt am"),
@@ -279,8 +281,8 @@ async fn build(site: &Site) -> Browser {
         (
             "suppliers",
             &[
-                "f.name=Bolt+%26+Nut+Ltd&f.email=sales%40boltnut.example&f.phone=%2B44+20+7946+0000&f.website=https%3A%2F%2Fboltnut.example",
-                "f.name=Werkzeug+M%C3%BCller&f.email=info%40mueller.example&f.phone=&f.website=",
+                "f.name=Bolt+%26+Nut+Ltd&f.email=sales%40boltnut.example&f.phone=%2B44+20+7946+0000&f.website=https%3A%2F%2Fboltnut.example&f.place=London&f.place.lat=51.5074&f.place.lon=-0.1278",
+                "f.name=Werkzeug+M%C3%BCller&f.email=info%40mueller.example&f.phone=&f.website=&f.place=M%C3%BCnchen&f.place.lat=48.1372&f.place.lon=11.5756",
             ],
         ),
         (
@@ -337,7 +339,8 @@ async fn build(site: &Site) -> Browser {
         "from=all&name=By+category&sort=name&group=category&filter=",
     )
     .await;
-    // The orders as a board by their state, and as a calendar of their deliveries.
+    // The orders as a board by their state, as a calendar of their
+    // deliveries, and on a time line from order to delivery (0.6).
     let orders = format!("{APP}/t/purchase_orders");
     for (name, internal, settings) in [
         ("By state", "by_state", "board_by=state"),
@@ -345,6 +348,11 @@ async fn build(site: &Site) -> Browser {
             "Deliveries",
             "deliveries",
             "calendar_start=delivery_on&calendar_color=state",
+        ),
+        (
+            "Timeline",
+            "timeline",
+            "gantt_start=ordered_on&gantt_end=delivery_on&gantt_group=supplier&gantt_color=state",
         ),
     ] {
         post(
@@ -365,6 +373,21 @@ async fn build(site: &Site) -> Browser {
         )
         .await;
     }
+    // The suppliers on a map (0.6).
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/t/suppliers/views"),
+        "from=all&name=Map",
+    )
+    .await;
+    put(
+        site,
+        &mut olga,
+        &format!("{APP}/t/suppliers/v/map"),
+        "name=Map&internal_name=map&rev=1&c.name.on=1&c.phone.on=1&c.website.on=1&no_filter=1&map_location=place",
+    )
+    .await;
     // A chart of the stock by category.
     post(
         site,
@@ -901,6 +924,31 @@ async fn the_sample_is_installed_from_the_binary_and_belongs_to_whoever_installs
         "{}",
         calendar.body
     );
+    // On a time line from order to delivery, grouped by supplier (0.6).
+    let timeline = plain
+        .get(
+            &site,
+            "/w/4/a/inventory/t/purchase_orders/v/timeline?at=2026-04-01&span=month",
+        )
+        .await;
+    assert_eq!(timeline.status, StatusCode::OK, "{}", timeline.body);
+    for shown in [
+        "id=\"nx-gantt\"",
+        "PO-2026-001",
+        "PO-2026-002",
+        "Werkzeug Müller",
+    ] {
+        assert!(timeline.body.contains(shown), "{shown}: {}", timeline.body);
+    }
+    // The suppliers on a map: without tiles here, their places listed.
+    let map = plain.get(&site, "/w/4/a/inventory/t/suppliers/v/map").await;
+    assert_eq!(map.status, StatusCode::OK, "{}", map.body);
+    assert!(
+        map.body
+            .contains("<td>London</td><td>51.507400</td><td>-0.127800</td>"),
+        "{}",
+        map.body
+    );
     // The dashboard: three numbers, the chart, and the items of a category.
     let dashboard = plain.get(&site, "/w/4/a/inventory/pages/dashboard").await;
     assert_eq!(dashboard.status, StatusCode::OK, "{}", dashboard.body);
@@ -984,7 +1032,7 @@ async fn the_sample_is_installed_from_the_binary_and_belongs_to_whoever_installs
              (SELECT object_kind, count(*) FROM meta.translation WHERE workspace_id = 4 AND locale = 'de' GROUP BY 1) x"
         )
         .await,
-        "app:1 field:21 tbl:7"
+        "app:1 field:22 tbl:7"
     );
     site.t
         .owner_sql("UPDATE meta.usr SET locale = 'en' WHERE email = 'olga@example.org'")

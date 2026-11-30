@@ -207,6 +207,17 @@ New for operators, all optional:
   library.
 - `[automations] depth` and `actions` bound what one write sets going.
 
+### From 0.5 to 0.6
+
+The steps are the same. Migrations 31 and 32 widen the list of view kinds
+by the Gantt chart and the map; nothing else changes in the database.
+`deploy/test-upgrade.sh` migrates databases made by the binaries of
+0.1.0, 0.4.0 and 0.5.0 to this one.
+
+Map views draw with the tiles of `[map]` (see “Maps”), like the map in
+the record form; without them a map view lists the places in a table.
+`no50kyear restore` has `--adopt` for a sample or template.
+
 ## Backup
 
 There are two kinds, and you want both.

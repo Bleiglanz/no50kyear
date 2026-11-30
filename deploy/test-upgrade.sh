@@ -14,8 +14,8 @@
 # The old binary is the program of release 0.1.0, kept in
 # ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY — or
 # that of 0.4.0 (the static binary of its release archive, which carries
-# its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0. That
-# binary is a debug build: it reads its assets at run time from the tree it
+# its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0 (or
+# -0.5.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
 # was built in, target/upgrade/src (assets/ and an empty
 # crates/no50kyear-web/), which `cargo clean` removes — put the assets of
 # the tag v0.1.0 back there, or every page of the old server panics. The database

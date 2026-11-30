@@ -1,4 +1,4 @@
-# Benutzerhandbuch (0.4)
+# Benutzerhandbuch (0.6)
 
 No50kyear hält Ihre Daten in Tabellen, die Sie selbst bauen – ohne zu
 programmieren – und in denen mehrere Personen gleichzeitig arbeiten;
@@ -822,11 +822,10 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
   sehen dürfen. Die Betreiber der Installation müssen ihn zuerst
   erlauben.
 
-## Nicht in 0.4
+## Nicht in 0.6
 
-Automationen, die auf dem Server laufen (Regeln, Hooks, zeitgesteuerte
-Aufgaben, Mails aus der Logik, Webhooks), kommen mit 0.5; das KI-Modul
-wartet; Gantt-Diagramme, Karten als Ansicht, eigene Komponenten und ein
-Dokumentenbereich kommen später; der Import aus der generischen
+Eigene Komponenten, ein Dokumentenbereich, App-Pakete und Vorlagen, ein
+Graph des Datenmodells und eine freie Fläche für Drucklayouts kommen
+später; das KI-Modul wartet; der Import aus der generischen
 Low-Code-Datenbank kommt zuletzt. `parity.csv` sagt, was für welche
 Version geplant ist.

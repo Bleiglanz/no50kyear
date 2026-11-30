@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-no50kyear-core = { version = "0.5.0", path = "../no50kyear-core" }
+no50kyear-core = { version = "0.6.0", path = "../no50kyear-core" }
 serde_json = "1.0.154"
 sea-query = { version = "1.0.2", default-features = false, features = ["backend-postgres", "with-chrono", "with-uuid"] }
 sea-query-sqlx = { version = "0.9.1", default-features = false, features = ["sqlx-postgres", "with-chrono", "with-uuid"] }

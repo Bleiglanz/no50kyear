@@ -4,7 +4,11 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 0.6.0 — 2026-11-30
+
+Two more kinds of view: the Gantt chart and the map. The sample has a
+time line of its purchase orders and its suppliers on a map. Upgrading
+from 0.5: see the operator guide, “From 0.5 to 0.6”.
 
 - A view can be a **Gantt chart** (plan 7.1): a bar per record from its
   start to its end, by days, weeks or months, with progress, groups,
@@ -16,6 +20,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   place, close ones grouped with their number, a popup with the view's
   columns that opens the record; without map tiles, a table of the
   places. Also as a component of a page. Migration 32.
+- The sample: the purchase orders as a time line from order to delivery,
+  grouped by supplier; the suppliers with a place and a map.
 - `no50kyear restore --adopt`: a new workspace from a backup becomes the
   restoring person's, as when a sample is installed from the pages — no
   placeholders for the people the backup names.
