@@ -27,6 +27,8 @@ cleanup; mkdir -p "$SECRETS"
 echo "## build"
 # The TLS library has parts in C. Without a musl C compiler the system's does.
 command -v x86_64-linux-musl-gcc >/dev/null || command -v musl-gcc >/dev/null || export CC_x86_64_unknown_linux_musl=${CC_x86_64_unknown_linux_musl:-gcc}
+# QuickJS (server scripts) is C as well; musl has no _FORTIFY_SOURCE functions.
+export CFLAGS_x86_64_unknown_linux_musl="${CFLAGS_x86_64_unknown_linux_musl:--U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0}"
 cargo build --release --locked --target x86_64-unknown-linux-musl -p no50kyear-cli 2>&1 | tail -1
 BIN=target/x86_64-unknown-linux-musl/release/no50kyear
 podman build -q --format docker -t no50kyear-test -f deploy/Containerfile . >/dev/null 2>&1 || { echo "FAIL image build"; exit 1; }

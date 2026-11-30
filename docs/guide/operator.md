@@ -182,6 +182,31 @@ New for operators, all optional: who runs the instance under the login
 whose secret is the address — see "Public links" below for what a reverse
 proxy should not log.
 
+### From 0.4 to 0.5
+
+The steps are the same. Migrations 22 to 30 add tables — automations and
+their versions, the automation principal of each workspace, the log of
+their runs, webhooks out and in and their logs, the addresses of members
+for mail — a column of scopes on sessions (API keys), a trigger on
+automations that keeps their schedules, and the script kind “server”;
+none of them rewrites a table of records. `deploy/test-upgrade.sh`
+migrates a database made by the binary of 0.1.0 to this one, and one made
+by 0.4.0, and checks what was there before and after.
+
+New for operators, all optional:
+
+- Mail (`[mail]`, see “Mail” below) is now also used by automations;
+  `mail.per_hour` limits it per workspace. Administration → Mail server
+  sends a test mail.
+- `http.allow` (`NO50KYEAR_HTTP_ALLOW`) is the new name of
+  `scripts.http_allow`, which still works; outbound webhooks call only
+  those addresses.
+- Inbound webhooks are calls to `/hooks/…` on the public address.
+- Server scripts are built in and off; `scripts.server` switches them on
+  (see “Server scripts”). The release archive's binary still needs no
+  library.
+- `[automations] depth` and `actions` bound what one write sets going.
+
 ## Backup
 
 There are two kinds, and you want both.

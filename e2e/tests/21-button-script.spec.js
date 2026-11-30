@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 // The button script of the sample (exit criterion of 0.4): "Take one out"
-// on a row of the view "Stock" books a stock movement and lowers the
-// item's stock, through `nx` as the person who pressed it.
+// on a row of the view "Stock" books a stock movement through `nx` as the
+// person who pressed it; since 0.5 the automation "Stock follows
+// movements" lowers the item's stock in the same write.
 const { test, expect } = require('@playwright/test');
 const { login, watch, shot } = require('./helpers');
 

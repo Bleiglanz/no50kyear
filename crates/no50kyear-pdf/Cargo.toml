@@ -15,7 +15,7 @@ workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 comemo = "0.5.1"
 lopdf = { version = "0.47.0", default-features = false }
-no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
+no50kyear-core = { version = "0.5.0", path = "../no50kyear-core" }
 serde_json = "1.0.154"
 typst = "0.15.1"
 typst-layout = "0.15.1"

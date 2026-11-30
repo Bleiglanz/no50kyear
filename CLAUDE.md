@@ -201,7 +201,7 @@ Used for filters, visibility, conditional formatting, permission conditions and 
 
 ## Commands
 - Container and TLS checks (podman, about a minute each): deploy/test.sh and deploy/test-tls.sh
-- Upgrade from 0.1.0 with the real old binary (the 0.1.0 program in ~/.cache/no50kyear/no50kyear-0.1.0 or NO50KYEAR_OLD_BINARY; needs the dev database): deploy/test-upgrade.sh
+- Upgrade with the real old binary (the 0.1.0 program in ~/.cache/no50kyear/no50kyear-0.1.0, a debug build that needs the assets of v0.1.0 in target/upgrade/src — taken from the local history bundle after a `cargo clean`; or NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0, the static binary of the 0.4.0 archive; needs the dev database): deploy/test-upgrade.sh
 - Release files (static Linux x86_64 archive, .deb, checksums, into dist/; needs cargo-deb): deploy/release.sh
 - Browser tests (Playwright, Chromium and Firefox; needs the dev database): cd e2e && npx playwright test   (see e2e/README.md; pictures and the server log land in e2e/.state)
 - Dev database: podman start no50kyear-pg18, then

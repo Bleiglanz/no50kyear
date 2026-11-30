@@ -506,13 +506,146 @@ async fn build(site: &Site) -> Browser {
         }
         put(site, &mut olga, &format!("{prints}/{internal}"), &form).await;
     }
+
+    // Automations (exit criteria of 0.5), made after the records above, so
+    // that the stocks they start with stay as they are.
+    // 1. Every stock movement moves the stock of its item — however it is
+    //    made: in a form, the grid, an import, the API or a script (the
+    //    button above only books the movement, Q20).
+    for (path, form) in [
+        (
+            "stock_movements",
+            "name=Stock+follows+movements&ev.create=1&ev.update=1&watch=quantity&watch=item\
+             &a.0.do=update_linked&a.0.link=item&a.0.s.0.f=stock&a.0.s.0.m=add\
+             &a.0.s.0.v.k=sub&a.0.s.0.v.0.k=coalesce&a.0.s.0.v.0.0.k=field&a.0.s.0.v.0.0.v=quantity\
+             &a.0.s.0.v.0.1.k=number&a.0.s.0.v.0.1.v=0\
+             &a.0.s.0.v.1.k=coalesce&a.0.s.0.v.1.0.k=field&a.0.s.0.v.1.0.v=old%3Aquantity\
+             &a.0.s.0.v.1.1.k=number&a.0.s.0.v.1.1.v=0&run_as=writer",
+        ),
+        (
+            "stock_movements",
+            "name=Stock+back+on+deletion&ev.delete=1\
+             &a.0.do=update_linked&a.0.link=item&a.0.s.0.f=stock&a.0.s.0.m=subtract\
+             &a.0.s.0.v.k=coalesce&a.0.s.0.v.0.k=field&a.0.s.0.v.0.v=quantity\
+             &a.0.s.0.v.1.k=number&a.0.s.0.v.1.v=0&run_as=writer",
+        ),
+        // 2. An item that falls below its minimum: a mail to the
+        //    administrators of the workspace (Q21: no address in the sample).
+        (
+            "items",
+            "name=Low+stock&ev.update=1&watch=stock\
+             &c.0.f=stock&c.0.op=lt&c.0.v.k=field&c.0.v.v=minimum_stock\
+             &a.0.do=send_mail&a.0.r.0.k=role&a.0.r.0.v=admin\
+             &a.0.subj=Low+stock%3A+%7Bname%7D\
+             &a.0.text=%7Bname%7D+%28%7Bnumber%7D%29+has+%7Bstock%7D+in+stock%3B+the+minimum+is+%7Bminimum_stock%7D.\
+             &a.0.subj_other=Wenig+Bestand%3A+%7Bname%7D\
+             &a.0.text_other=%7Bname%7D+%28%7Bnumber%7D%29+hat+noch+%7Bstock%7D%3B+das+Minimum+ist+%7Bminimum_stock%7D.\
+             &run_as=writer",
+        ),
+    ] {
+        post(
+            site,
+            &mut olga,
+            &format!("{APP}/t/{path}/automations"),
+            form,
+        )
+        .await;
+    }
+    // 3. An order that is placed goes out as a PDF (exit criterion: a
+    //    purchase order PDF made and mailed by a rule). "State is Ordered"
+    //    is a test of a choice option, which the editor keeps as it is.
+    let ordered = scalar_text(
+        &site.t,
+        "SELECT o.id::text FROM meta.choice_option o JOIN meta.field f ON f.id = o.field_id \
+         WHERE f.workspace_id = 4 AND f.internal_name = 'state' AND o.label = 'Ordered'",
+    )
+    .await;
+    let condition = format!(
+        r#"{{"op": "eq", "left": {{"op": "field", "name": "state"}}, "right": {{"op": "lit", "type": "choice", "value": {ordered}}}}}"#
+    );
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/t/purchase_orders/automations"),
+        &format!(
+            "name=Send+the+order&ev.update=1&watch=state&c.raw={}\
+             &a.0.do=send_mail&a.0.r.0.k=role&a.0.r.0.v=admin\
+             &a.0.subj=Purchase+order+%7Bnumber%7D&a.0.text=Purchase+order+%7Bnumber%7D+is+placed%3B+the+PDF+is+attached.\
+             &a.0.subj_other=Bestellung+%7Bnumber%7D&a.0.text_other=Die+Bestellung+%7Bnumber%7D+ist+aufgegeben%3B+das+PDF+liegt+bei.\
+             &a.0.print=purchase_order&run_as=writer",
+            base64_url(&condition)
+        ),
+    )
+    .await;
+    // 4. Nightly proposals: a server script on a schedule (Q21) — it runs
+    //    only where the operator has switched server scripts on, so the
+    //    automation comes switched off.
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/scripts"),
+        "name=Nightly+proposals&kind=server",
+    )
+    .await;
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/scripts/nightly_proposals/publish"),
+        &format!(
+            "name=Nightly+proposals&internal_name=nightly_proposals&rev=1&source={}",
+            encode(NIGHTLY_PROPOSALS)
+        ),
+    )
+    .await;
+    post(
+        site,
+        &mut olga,
+        &format!("{APP}/t/items/automations"),
+        "name=Nightly+proposals+%28needs+server+scripts%29&on=schedule&cron=0+2+*+*+*&tz=Europe%2FBerlin\
+         &c.0.f=stock&c.0.op=lt&c.0.v.k=field&c.0.v.v=minimum_stock\
+         &a.0.do=run_script&a.0.script=nightly_proposals",
+    )
+    .await;
+    patch(
+        site,
+        &mut olga,
+        &format!("{APP}/t/items/automations/nightly_proposals_needs_server_scripts/enabled"),
+        "rev=1&enabled=0",
+    )
+    .await;
     olga
 }
 
-/// The button script of the view "Stock": one piece out of stock.
+/// A condition the editor keeps as it is: its JSON, base64 for the URL.
+fn base64_url(text: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text)
+}
+
+/// The nightly proposals (server script, Q21): for an item below its
+/// minimum, a line on today's draft order for twice the minimum less what
+/// is there — unless the draft has one for the item already.
+const NIGHTLY_PROPOSALS: &str = r#"// Runs on the server, each night, for every item below its minimum stock.
+export default async function (input) {
+  const item = input.record;
+  const today = new Date().toISOString().slice(0, 10);
+  const number = `PROP-${today}`;
+  let order = await nx.table('purchase_orders').where({ number }).first();
+  if (!order) {
+    order = await nx.table('purchase_orders').create({ number, ordered_on: today });
+  }
+  const lines = await nx.table('order_lines').where({ order: order.id, item: item.id }).all();
+  if (lines.length) return;
+  const missing = Number(item.fields.minimum_stock ?? 0) * 2 - Number(item.fields.stock ?? 0);
+  await nx.table('order_lines').create({ order: order.id, item: item.id, quantity: String(missing) });
+}
+"#;
+
+/// The button script of the view "Stock": one piece out of stock — a stock
+/// movement; the automation "Stock follows movements" lowers the stock.
 const TAKE_ONE_OUT: &str = r#"/**
- * Takes one piece of the item out of stock: a stock movement of -1, and the
- * item's stock one lower.
+ * Takes one piece of the item out of stock: a stock movement of -1. The
+ * automation "Stock follows movements" lowers the item's stock with it.
  * @param {nx.ButtonContext} ctx
  */
 export default async function (ctx) {
@@ -525,8 +658,8 @@ export default async function (ctx) {
     quantity: '-1',
     note: `Taken out by ${nx.user.name}`,
   });
-  await item.update({ stock: String(stock - 1) });
-  nx.ui.toast(`${item.fields.name}: ${stock - 1} in stock.`);
+  const now = await item.reload();
+  nx.ui.toast(`${now.fields.name}: ${now.fields.stock} in stock.`);
   nx.ui.refresh();
 }
 "#;
@@ -742,7 +875,7 @@ async fn the_sample_is_installed_from_the_binary_and_belongs_to_whoever_installs
         .await;
     assert!(
         module.body.contains("nx.table('stock_movements').create(")
-            && module.body.contains("item.update({ stock:"),
+            && module.body.contains("item.reload()"),
         "{}",
         module.body
     );
@@ -999,5 +1132,165 @@ async fn a_long_purchase_order_prints_on_several_pages_in_both_languages() {
     assert!(
         all.contains("3.485") && all.contains("Lieferant") && all.contains("Liefertermin"),
         "{all}"
+    );
+}
+
+#[tokio::test]
+async fn the_samples_automations_keep_the_stock_mail_low_stock_and_send_orders() {
+    let sink = smtp_sink().await;
+    let site = site_mailing(sink.port).await;
+    with_administrators(&site).await;
+    let mut olga = Browser::of(&site, "olga").await;
+    let mut olga = olga.htmx(&site, None).await;
+    let installed = olga.post(&site, "/o/1/samples/inventory", "").await;
+    assert_eq!(
+        installed.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        installed.body
+    );
+    no50kyear_ddl::followup::run_pending(&site.t.db, 4)
+        .await
+        .unwrap();
+    let stock = |number: &'static str| {
+        scalar_text(
+            &site.t,
+            Box::leak(
+                format!("SELECT stock::text FROM ws_4_v.items WHERE number = '{number}'")
+                    .into_boxed_str(),
+            ),
+        )
+    };
+    // The sample's stocks are as they were made.
+    assert_eq!(stock("F-1002").await, "80");
+
+    // A movement in the form: the stock follows, and it is low — a mail to
+    // the administrators of the workspace.
+    let moved = olga
+        .post(
+            &site,
+            &format!("{APP}/t/stock_movements/records?view=all"),
+            "_form=1&back=&f.item=%232&f.quantity=5&f.note=Found+some",
+        )
+        .await;
+    assert!(moved.status.is_success(), "{}", moved.body);
+    assert_eq!(stock("F-1002").await, "85");
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT (payload->>'to') || ' | ' || (payload->>'subject') FROM meta.job WHERE kind = 'mail.send'"
+        )
+        .await,
+        "olga@example.org | Low stock: Hex nut M8"
+    );
+    // Deleted again: the stock goes back.
+    let movement: i64 = site
+        .t
+        .count("SELECT max(id) FROM ws_4_v.stock_movements")
+        .await;
+    let gone = olga
+        .delete(
+            &site,
+            &format!("{APP}/t/stock_movements/records?id={movement}"),
+        )
+        .await;
+    assert!(gone.status.is_success(), "{}", gone.body);
+    assert_eq!(stock("F-1002").await, "80");
+
+    // An order that is placed: its PDF goes out by mail once the change is saved.
+    let rev = site
+        .t
+        .count("SELECT rev FROM ws_4_v.purchase_orders WHERE number = 'PO-2026-001'")
+        .await;
+    let placed = olga
+        .json(
+            &site,
+            axum::http::Method::PATCH,
+            &format!("{APP}/t/purchase_orders/records?view=all"),
+            &format!(r#"{{"rows":[{{"id":1,"rev":{rev},"set":{{"state":"Ordered"}}}}]}}"#),
+        )
+        .await;
+    assert!(placed.status.is_success(), "{}", placed.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT payload->'action'->>'attach' FROM meta.job WHERE kind = 'automations.after_commit'"
+        )
+        .await,
+        "purchase_order"
+    );
+    // The worker makes the PDF and the mails go out with it (exit criterion
+    // of 0.5: a purchase order PDF made and mailed by a rule).
+    let config = no50kyear_core::config::Mail {
+        host: "127.0.0.1".into(),
+        port: sink.port,
+        security: no50kyear_core::config::MailSecurity::Off,
+        login: None,
+        from: "no-reply@example.org".into(),
+        per_hour: 500,
+    };
+    let mailer = std::sync::Arc::new(
+        no50kyear_auth::Mailer::new(&config, "https://data.example.org").unwrap(),
+    );
+    let worker = no50kyear_jobs::Worker::new(
+        site.t.db.clone(),
+        no50kyear_jobs::Registry::new()
+            .register(
+                no50kyear_records::hooks::AFTER_COMMIT_JOB,
+                no50kyear_web::view::print::automation_job(
+                    site.files.clone(),
+                    no50kyear_catalog::CatalogCache::new(),
+                ),
+            )
+            .register(
+                no50kyear_jobs::mail::MAIL_JOB,
+                no50kyear_jobs::mail::job(Some(mailer), 500),
+            ),
+        no50kyear_jobs::Options {
+            poll: std::time::Duration::from_millis(20),
+            ..no50kyear_jobs::Options::default()
+        },
+    );
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let running = tokio::spawn(worker.run(stopped));
+    let with_pdf = || {
+        sink.mails()
+            .iter()
+            .filter(|m| m.contains("application/pdf"))
+            .count()
+    };
+    for _ in 0..1000 {
+        if with_pdf() > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stop.send(true).unwrap();
+    running.await.unwrap().unwrap();
+    let mails = sink.mails();
+    let order = mails
+        .iter()
+        .find(|m| m.contains("application/pdf"))
+        .unwrap_or_else(|| panic!("no mail with the PDF: {mails:?}"));
+    assert!(order.contains("To: <olga@example.org>"), "{order}");
+    assert!(
+        order.contains("filename=\"Purchase order PO-2026-001.pdf\""),
+        "{order}"
+    );
+
+    // The nightly proposals: there, switched off, with no schedule.
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT kind || ' ' || enabled FROM meta.automation WHERE internal_name = 'nightly_proposals_needs_server_scripts'"
+        )
+        .await,
+        "schedule false"
+    );
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.job_schedule WHERE workspace_id = 4")
+            .await,
+        0
     );
 }

@@ -4,9 +4,19 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased (0.5)
+## 0.5.0 — 2026-11-30
 
-- **Automations** (being built): a table can have automations, which run
+Server-side logic: automations that run for every write, whatever its
+origin, on a schedule or for other systems; mail and PDFs from them;
+webhooks both ways; the structure API; scripts on the server. Upgrading
+from 0.4: see the operator guide, “From 0.4 to 0.5”.
+
+- **The sample** keeps each item's stock with its movements by an
+  automation (the button “Take one out” only books the movement now),
+  mails the administrators when an item falls below its minimum, sends a
+  placed purchase order as a PDF, and has a nightly script that proposes
+  orders — switched off, it needs server scripts.
+- **Automations:** a table can have automations, which run
   when its records are made, changed or deleted and a condition holds.
   They set fields, make or change linked records, delete records, or
   refuse the write with a message. Every save is kept as a version.

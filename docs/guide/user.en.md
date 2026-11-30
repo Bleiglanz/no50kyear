@@ -533,7 +533,7 @@ through the pages.
   everyone who uses the app can see and send too: a key for another
   server written into a script is not a secret.
 
-### Automations (since 0.5, being built)
+### Automations (since 0.5)
 
 An **automation** of a table does something whenever a record of the
 table is made, changed or deleted: **Automations** on the page of the

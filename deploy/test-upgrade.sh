@@ -12,7 +12,9 @@
 #                              PostgreSQL 18 of docs/PROGRESS.md Q1 (DATABASE_URL)
 #
 # The old binary is the program of release 0.1.0, kept in
-# ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY. That
+# ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY — or
+# that of 0.4.0 (the static binary of its release archive, which carries
+# its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0. That
 # binary is a debug build: it reads its assets at run time from the tree it
 # was built in, target/upgrade/src (assets/ and an empty
 # crates/no50kyear-web/), which `cargo clean` removes — put the assets of
@@ -52,6 +54,12 @@ OLD=${NO50KYEAR_OLD_BINARY:-$HOME/.cache/no50kyear/no50kyear-0.1.0}
 if [ ! -x "$OLD" ]; then
   echo "FAIL no binary of 0.1.0 at $OLD (set NO50KYEAR_OLD_BINARY)"; exit 1
 fi
+# Where the old release leaves the database.
+case "$("$OLD" --version | awk '{print $2}')" in
+  0.1.0) OLD_AT=10 ;;
+  0.4.0) OLD_AT=21 ;;
+  *) echo "FAIL $OLD is neither 0.1.0 nor 0.4.0"; exit 1 ;;
+esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
 NEW=$ROOT/target/debug/no50kyear
 echo "old: $("$OLD" --version)   new: $("$NEW" --version)"
@@ -125,7 +133,7 @@ snapshot() {
   q "SELECT 'rules ' || count(*) FROM meta.permission_rule r JOIN meta.tbl t ON t.id = r.tbl_id WHERE t.workspace_id = $WS"
 }
 snapshot > "$STATE/before"
-check "the old database is at migration 10" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 10
+check "the old database is at migration $OLD_AT" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = "$OLD_AT"
 check "0.1.0 wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/before"
 
 echo; echo "## this binary migrates it"

@@ -17,17 +17,17 @@ axum = "0.8.9"
 futures-util = "0.3"
 maud = { version = "0.27.0", features = ["axum"] }
 mime_guess = "2.0.5"
-no50kyear-api = { version = "0.4.0", path = "../no50kyear-api" }
-no50kyear-auth = { version = "0.4.0", path = "../no50kyear-auth" }
-no50kyear-catalog = { version = "0.4.0", path = "../no50kyear-catalog" }
-no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
-no50kyear-ddl = { version = "0.4.0", path = "../no50kyear-ddl" }
-no50kyear-files = { version = "0.4.0", path = "../no50kyear-files" }
-no50kyear-jobs = { version = "0.4.0", path = "../no50kyear-jobs" }
-no50kyear-pdf = { version = "0.4.0", path = "../no50kyear-pdf" }
-no50kyear-query = { version = "0.4.0", path = "../no50kyear-query" }
-no50kyear-records = { version = "0.4.0", path = "../no50kyear-records" }
-no50kyear-script = { version = "0.4.0", path = "../no50kyear-script" }
+no50kyear-api = { version = "0.5.0", path = "../no50kyear-api" }
+no50kyear-auth = { version = "0.5.0", path = "../no50kyear-auth" }
+no50kyear-catalog = { version = "0.5.0", path = "../no50kyear-catalog" }
+no50kyear-core = { version = "0.5.0", path = "../no50kyear-core" }
+no50kyear-ddl = { version = "0.5.0", path = "../no50kyear-ddl" }
+no50kyear-files = { version = "0.5.0", path = "../no50kyear-files" }
+no50kyear-jobs = { version = "0.5.0", path = "../no50kyear-jobs" }
+no50kyear-pdf = { version = "0.5.0", path = "../no50kyear-pdf" }
+no50kyear-query = { version = "0.5.0", path = "../no50kyear-query" }
+no50kyear-records = { version = "0.5.0", path = "../no50kyear-records" }
+no50kyear-script = { version = "0.5.0", path = "../no50kyear-script" }
 base64 = "0.23.1"
 rust-embed = { version = "8.14.0", features = ["include-exclude"] }
 serde = { version = "1.0.229", features = ["derive"] }

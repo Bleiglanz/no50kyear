@@ -607,7 +607,7 @@ die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
   die App benutzt: Ein Schlüssel für einen anderen Server im Skript ist
   kein Geheimnis.
 
-### Automatisierungen (ab 0.5, im Aufbau)
+### Automatisierungen (ab 0.5)
 
 Eine **Automatisierung** einer Tabelle tut etwas, wann immer ein
 Datensatz der Tabelle angelegt, geändert oder gelöscht wird:

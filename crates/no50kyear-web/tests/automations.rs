@@ -958,3 +958,84 @@ async fn run_scheduled(site: &Site, until: &str) {
     stop.send(true).unwrap();
     running.await.unwrap().unwrap();
 }
+
+/// Exit criterion of 0.5: with server scripts off (this test binary never
+/// makes their runtimes), the instance works with rules only — an
+/// automation that runs a script refuses its write and says why, the others
+/// run.
+#[tokio::test]
+async fn without_server_scripts_an_automation_that_runs_one_refuses_and_the_rest_work() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    assert!(no50kyear_records::scripts::pool().is_none());
+    let made = olga
+        .post(&site, "/w/4/a/lab/scripts", "name=Check&kind=server")
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    let published = olga
+        .post(
+            &site,
+            "/w/4/a/lab/scripts/check/publish",
+            "name=Check&internal_name=check&rev=1&source=export+default+async+function+%28%29+%7B%7D",
+        )
+        .await;
+    assert_eq!(
+        published.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        published.body
+    );
+    for automation in [
+        "name=Check&ev.create=1&a.0.do=run_script&a.0.script=check",
+        STOCK,
+    ] {
+        let saved = olga
+            .post(&site, &format!("{MOVES}/automations"), automation)
+            .await;
+        assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    }
+    let item = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/records?view=all",
+            "_form=1&f.name=Bolt&f.stock=1",
+        )
+        .await;
+    assert!(item.status.is_success(), "{}", item.body);
+    let refused = olga
+        .post(
+            &site,
+            &format!("{MOVES}/records?view=all"),
+            "_form=1&f.qty=1&f.item=%231",
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        refused
+            .body
+            .contains("Scripts do not run on the server of this installation"),
+        "{}",
+        refused.body
+    );
+    // Switched off, the rules alone run.
+    let off = olga
+        .patch(
+            &site,
+            &format!("{MOVES}/automations/check/enabled"),
+            "rev=1&enabled=0",
+        )
+        .await;
+    assert_eq!(off.status, StatusCode::NO_CONTENT, "{}", off.body);
+    let moved = olga
+        .post(
+            &site,
+            &format!("{MOVES}/records?view=all"),
+            "_form=1&f.qty=4&f.item=%231",
+        )
+        .await;
+    assert!(moved.status.is_success(), "{}", moved.body);
+    assert_eq!(
+        scalar_text(&site.t, "SELECT stock::text FROM ws_4_v.items WHERE id = 1").await,
+        "5"
+    );
+}
