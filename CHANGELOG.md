@@ -39,6 +39,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   addresses, in each member's language, with `{field}` placeholders,
   optionally with the record's PDF) and “print the record into a file
   field” (migration 25). Both happen only once the change is saved.
+- **Automations on a schedule:** times as a cron expression in a time
+  zone; each time, the automation runs on the records its condition
+  finds, as the automation of the workspace (migration 26).
+- **Job monitor:** the background jobs of a workspace by state with their
+  counts; a job that waits can be taken out of the queue.
 - **The runs of an automation** are logged: its editor page shows the
   latest, done, refused or failed, with the message, who wrote and how
   long it took (migration 24). Kept 30 days, refused and failed runs 90.

@@ -754,6 +754,22 @@ pub fn select_ids_where(target: Target, condition: Option<&Compiled>, ids: &[i64
     query.build_sqlx(PostgresQueryBuilder)
 }
 
+/// The ids of the records the caller sees where `condition` holds (all,
+/// without one), in their order, at most `limit`.
+pub fn select_ids_matching(target: Target, condition: Option<&Compiled>, limit: u64) -> Built {
+    let mut query = Query::select();
+    query
+        .column(name("id"))
+        .from((name(target.schema), name(&target.table.physical_name)));
+    if let Some(condition) = condition {
+        query.and_where(where_of(condition));
+    }
+    query
+        .order_by(name("id"), sea_query::Order::Asc)
+        .limit(limit)
+        .build_sqlx(PostgresQueryBuilder)
+}
+
 /// The ids of the records the caller sees that link to a record through
 /// this link field, in their order.
 pub fn select_linking(target: Target, field: &Field, record: i64) -> Built {

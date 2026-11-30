@@ -59,6 +59,10 @@ static LIMITS: OnceLock<Automations> = OnceLock::new();
 /// `automation` (id), `name` and the `action` itself, as it was then.
 pub const AFTER_COMMIT_JOB: &str = "automations.after_commit";
 
+/// The job of a scheduled automation (plan 6.4a), put in the queue by the
+/// schedule that migration 26 keeps for it: payload `automation` (id).
+pub const SCHEDULED_JOB: &str = "automations.scheduled";
+
 tokio::task_local! {
     /// Where refused and failed runs are logged: the app pool of the
     /// process that writes.
@@ -272,7 +276,9 @@ impl<'a> Records<'a> {
                 let Some(def) = automation.definition() else {
                     return Err(not_runnable(&automation.name));
                 };
-                let Trigger::Record { events, fields } = &def.trigger;
+                let Trigger::Record { events, fields } = &def.trigger else {
+                    continue;
+                };
                 if !events.contains(&event) {
                     continue;
                 }
@@ -311,39 +317,170 @@ impl<'a> Records<'a> {
                 if !self.holds(conn, automation, &def, id).await? {
                     continue;
                 }
-                if chain.running.len() >= limits().depth as usize {
-                    return Err(Error::new(ErrorKind::NotValid, "automation.too_deep")
-                        .param("chain", chain.names(Some(&automation.name))));
-                }
-                chain.writer(conn).await?;
-                chain
-                    .running
-                    .push((automation.id, id, automation.name.clone()));
-                let started = Instant::now();
-                let done = self
-                    .run(conn, automation, &def, id, before, now.as_ref(), chain)
-                    .await;
-                chain.running.pop();
-                let ran = Ran {
-                    workspace: self.catalog.workspace.id,
-                    automation: automation.id,
-                    version: automation.version,
-                    record: id,
-                    event,
-                    ms: i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX),
-                };
-                match &done {
-                    Ok(()) => ran.done(conn).await?,
-                    Err(error) if !chain.failure_logged => {
-                        chain.failure_logged = true;
-                        ran.went_wrong(error, chain.writer.clone().unwrap_or_default());
-                    }
-                    Err(_) => {}
-                }
-                done?;
+                self.run_logged(
+                    conn,
+                    automation,
+                    &def,
+                    id,
+                    event.as_str(),
+                    before,
+                    now.as_ref(),
+                    chain,
+                )
+                .await?;
             }
             Ok(())
         })
+    }
+
+    /// One automation on one record, within the depth, logged.
+    #[allow(clippy::too_many_arguments)]
+    async fn run_logged(
+        &self,
+        conn: &mut PgConnection,
+        automation: &Automation,
+        def: &AutomationDef,
+        id: i64,
+        event: &'static str,
+        before: Option<&Row<'a>>,
+        now: Option<&Row<'a>>,
+        chain: &mut Chain,
+    ) -> Result<(), Error> {
+        if chain.running.len() >= limits().depth as usize {
+            return Err(Error::new(ErrorKind::NotValid, "automation.too_deep")
+                .param("chain", chain.names(Some(&automation.name))));
+        }
+        chain.writer(conn).await?;
+        chain
+            .running
+            .push((automation.id, id, automation.name.clone()));
+        let started = Instant::now();
+        let done = self
+            .run(conn, automation, def, id, before, now, chain)
+            .await;
+        chain.running.pop();
+        let ran = Ran {
+            workspace: self.catalog.workspace.id,
+            automation: automation.id,
+            version: automation.version,
+            record: id,
+            event,
+            ms: i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX),
+        };
+        match &done {
+            Ok(()) => ran.done(conn).await?,
+            Err(error) if !chain.failure_logged => {
+                chain.failure_logged = true;
+                ran.went_wrong(error, chain.writer.clone().unwrap_or_default());
+            }
+            Err(_) => {}
+        }
+        done
+    }
+
+    /// Runs a scheduled automation (plan 6.4a) on the records of its table
+    /// where its condition holds, as the automation principal of the
+    /// workspace; `self` is the table opened for the user of the job. All
+    /// it does counts against one budget of writes (`automations.actions`),
+    /// and it looks at no more records than that. Returns how many records
+    /// it ran for.
+    pub async fn run_scheduled(
+        &self,
+        conn: &mut PgConnection,
+        automation: &Automation,
+    ) -> Result<usize, Error> {
+        let name = automation.name.as_str();
+        let def = automation
+            .definition()
+            .filter(|d| matches!(d.trigger, Trigger::Schedule { .. }))
+            .ok_or_else(|| not_runnable(name))?;
+        let mut chain = Chain::default();
+        // The job's user: a failure is logged in its session.
+        chain.writer(conn).await?;
+        let writer = chain.writer.as_ref().and_then(|(_, token)| token.clone());
+        let token: Option<String> = sqlx::query_scalar("SELECT meta.automation_session($1)")
+            .bind(automation.id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(internal)?;
+        let Some(token) = token else {
+            return Err(Error::new(ErrorKind::NotValid, "automation.no_principal")
+                .param("automation", name));
+        };
+        set_session(conn, &token).await?;
+        let actor = Records::open(conn, self.catalog, &self.table.internal_name)
+            .await
+            .map_err(|e| attributed(e, name))?;
+        // Acting as the principal already, its actions need no other identity.
+        let itself = Automation {
+            run_as: RunAs::Writer,
+            ..automation.clone()
+        };
+        let (sql, bound) = {
+            let compiled = actor.compiled_condition(&itself, &def)?;
+            no50kyear_query::select_ids_matching(
+                actor.target(),
+                compiled.as_ref(),
+                u64::from(limits().actions),
+            )
+        };
+        let ids: Vec<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), bound)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(internal)?;
+        let mut count = 0;
+        for id in ids {
+            // An action before may have deleted it.
+            let Some(now) = actor.row(conn, id).await? else {
+                continue;
+            };
+            actor
+                .run_logged(
+                    conn,
+                    &itself,
+                    &def,
+                    id,
+                    "schedule",
+                    None,
+                    Some(&now),
+                    &mut chain,
+                )
+                .await?;
+            count += 1;
+        }
+        sqlx::query("SELECT meta.automation_session_end()")
+            .execute(&mut *conn)
+            .await
+            .map_err(internal)?;
+        set_session(conn, writer.as_deref().unwrap_or_default()).await?;
+        Ok(count)
+    }
+
+    /// The condition of an automation as SQL, on every field of the table.
+    fn compiled_condition(
+        &self,
+        automation: &Automation,
+        def: &AutomationDef,
+    ) -> Result<Option<no50kyear_query::Compiled>, Error> {
+        let Some(condition) = &def.condition else {
+            return Ok(None);
+        };
+        let parsed = expression(condition, false).map_err(|_| not_runnable(&automation.name))?;
+        // The scope is not `Send`; it is gone when this returns.
+        let fields = |table: &'a Table| -> Vec<&'a Field> { columns(table) };
+        let scope = Scope {
+            schema: &self.catalog.workspace.schema_name,
+            catalog: self.catalog,
+            fields: &fields,
+        };
+        no50kyear_query::compile(
+            &parsed,
+            self.table,
+            &scope,
+            &Session::of(self.catalog.workspace.id),
+        )
+        .map(Some)
+        .map_err(|_| not_runnable(&automation.name))
     }
 
     /// Whether the condition of an automation holds for record `id`.
@@ -354,26 +491,11 @@ impl<'a> Records<'a> {
         def: &AutomationDef,
         id: i64,
     ) -> Result<bool, Error> {
-        let Some(condition) = &def.condition else {
-            return Ok(true);
-        };
-        let parsed = expression(condition, false).map_err(|_| not_runnable(&automation.name))?;
-        // The administrator's condition: every field of the table. (The
-        // scope is not `Send`; it is gone before the statement runs.)
+        // The administrator's condition: every field of the table.
         let (sql, bound) = {
-            let fields = |table: &'a Table| -> Vec<&'a Field> { columns(table) };
-            let scope = Scope {
-                schema: &self.catalog.workspace.schema_name,
-                catalog: self.catalog,
-                fields: &fields,
+            let Some(compiled) = self.compiled_condition(automation, def)? else {
+                return Ok(true);
             };
-            let compiled = no50kyear_query::compile(
-                &parsed,
-                self.table,
-                &scope,
-                &Session::of(self.catalog.workspace.id),
-            )
-            .map_err(|_| not_runnable(&automation.name))?;
             no50kyear_query::select_ids_where(self.target(), Some(&compiled), &[id])
         };
         let found: Vec<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), bound)
@@ -683,7 +805,8 @@ struct Ran {
     automation: i64,
     version: i32,
     record: i64,
-    event: Event,
+    /// `create`, `update`, `delete` or `schedule`.
+    event: &'static str,
     ms: i32,
 }
 
@@ -699,7 +822,7 @@ impl Ran {
         .bind(self.automation)
         .bind(self.version)
         .bind(self.record)
-        .bind(self.event.as_str())
+        .bind(self.event)
         .bind(self.ms)
         .execute(conn)
         .await
@@ -751,7 +874,7 @@ impl Ran {
                 .bind(self.automation)
                 .bind(self.version)
                 .bind(self.record)
-                .bind(self.event.as_str())
+                .bind(self.event)
                 .bind(outcome)
                 .bind(code)
                 .bind(params)

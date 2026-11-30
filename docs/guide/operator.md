@@ -112,8 +112,11 @@ The ones to decide on a real installation:
   id that also stands in the error page a user sees ("Reference: …").
 - Jobs (index builds after a change of structure, thumbnails, large
   imports and exports, the nightly backup and cleanup) are rows of the
-  database. Administrators of a workspace see theirs under "Background jobs" and
-  can start a failed one again.
+  database. Administrators of a workspace see theirs under "Background jobs",
+  counted by state, can start a failed one again and take one that waits
+  out of the queue (written into the audit log). Scheduled automations
+  are schedules of the job queue too (`automations.scheduled`): the
+  scheduler of each worker process puts them in the queue at their time.
 
 ## Metrics
 

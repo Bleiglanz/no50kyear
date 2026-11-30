@@ -134,6 +134,10 @@ struct Draft {
     run_as: RunAs,
     events: Vec<Event>,
     watch: Vec<String>,
+    /// At the times of `cron` in `time_zone` instead of on changes (6.4a).
+    schedule: bool,
+    cron: String,
+    time_zone: String,
     any: bool,
     tests: Vec<Test>,
     /// A condition the tests cannot show, kept as it is.
@@ -151,6 +155,9 @@ impl Draft {
             run_as: RunAs::Writer,
             events: vec![Event::Create],
             watch: Vec::new(),
+            schedule: false,
+            cron: String::new(),
+            time_zone: "UTC".into(),
             any: false,
             tests: Vec::new(),
             raw: None,
@@ -244,7 +251,10 @@ fn tests_of(condition: &Value, l: Locale) -> Option<(bool, Vec<Test>)> {
 }
 
 fn draft_of(automation: &Automation, def: &AutomationDef, l: Locale) -> Draft {
-    let Trigger::Record { events, fields } = &def.trigger;
+    let (events, fields, schedule) = match &def.trigger {
+        Trigger::Record { events, fields } => (events.clone(), fields.clone(), None),
+        Trigger::Schedule { cron, time_zone } => (Vec::new(), Vec::new(), Some((cron, time_zone))),
+    };
     let (any, tests, raw) = match &def.condition {
         None => (false, Vec::new(), None),
         Some(c) => match tests_of(c, l) {
@@ -326,8 +336,11 @@ fn draft_of(automation: &Automation, def: &AutomationDef, l: Locale) -> Draft {
         name: automation.name.clone(),
         internal_name: automation.internal_name.clone(),
         run_as: automation.run_as,
-        events: events.clone(),
-        watch: fields.clone(),
+        events,
+        watch: fields,
+        schedule: schedule.is_some(),
+        cron: schedule.map(|(c, _)| c.clone()).unwrap_or_default(),
+        time_zone: schedule.map_or_else(|| "UTC".to_string(), |(_, z)| z.clone()),
         any,
         tests,
         raw,
@@ -453,7 +466,18 @@ fn read(pairs: &[(String, String)]) -> Draft {
         rev: sent(pairs, "rev").and_then(|r| r.parse().ok()).unwrap_or(0),
         name: sent(pairs, "name").unwrap_or("").to_string(),
         internal_name: sent(pairs, "internal_name").unwrap_or("").to_string(),
-        run_as: RunAs::parse(sent(pairs, "run_as").unwrap_or("")).unwrap_or(RunAs::Writer),
+        // A schedule has no writer: it acts as the automation.
+        run_as: if sent(pairs, "on") == Some("schedule") {
+            RunAs::Automation
+        } else {
+            RunAs::parse(sent(pairs, "run_as").unwrap_or("")).unwrap_or(RunAs::Writer)
+        },
+        schedule: sent(pairs, "on") == Some("schedule"),
+        cron: sent(pairs, "cron").unwrap_or("").trim().to_string(),
+        time_zone: Some(sent(pairs, "tz").unwrap_or("").trim())
+            .filter(|z| !z.is_empty())
+            .unwrap_or("UTC")
+            .to_string(),
         events: Event::ALL
             .into_iter()
             .filter(|e| sent(pairs, &format!("ev.{}", e.as_str())).is_some())
@@ -596,13 +620,20 @@ fn def_of(draft: &Draft, l: Locale, other_language: &str) -> Result<AutomationDe
         });
     }
     Ok(AutomationDef {
-        trigger: Trigger::Record {
-            events: draft.events.clone(),
-            fields: if draft.events.contains(&Event::Update) {
-                draft.watch.clone()
-            } else {
-                Vec::new()
-            },
+        trigger: if draft.schedule {
+            Trigger::Schedule {
+                cron: draft.cron.clone(),
+                time_zone: draft.time_zone.clone(),
+            }
+        } else {
+            Trigger::Record {
+                events: draft.events.clone(),
+                fields: if draft.events.contains(&Event::Update) {
+                    draft.watch.clone()
+                } else {
+                    Vec::new()
+                },
+            }
         },
         condition,
         actions,
@@ -688,12 +719,18 @@ fn usable(table: &Table) -> Vec<&Field> {
 fn when(l: Locale, def: Option<&AutomationDef>) -> String {
     def.map_or_else(
         || i18n::t(l, "automation.unreadable"),
-        |d| {
-            d.events()
+        |d| match &d.trigger {
+            Trigger::Schedule { cron, time_zone } => i18n::t_with(
+                l,
+                "automation.scheduled",
+                &[("cron", cron.clone()), ("zone", time_zone.clone())],
+            ),
+            Trigger::Record { .. } => d
+                .events()
                 .iter()
                 .map(|e| event_label(l, *e))
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(", "),
         },
     )
 }
@@ -1079,13 +1116,29 @@ impl Editor<'_> {
                     }
                     fieldset.nx-view-part {
                         legend { (i18n::t(l, "automation.when")) }
-                        @for event in Event::ALL {
+                        select name="on" aria-label=(i18n::t(l, "automation.how")) {
+                            option value="record" selected[!draft.schedule] { (i18n::t(l, "automation.on_changes")) }
+                            option value="schedule" selected[draft.schedule] { (i18n::t(l, "automation.on_schedule")) }
+                        }
+                        @if draft.schedule {
+                            label.nx-field {
+                                span.nx-field-label { (i18n::t(l, "automation.cron")) }
+                                input type="text" name="cron" value=(draft.cron) placeholder="0 6 * * 1-5" maxlength="100";
+                            }
+                            p.nx-note { (i18n::t(l, "automation.cron_hint")) }
+                            label.nx-field {
+                                span.nx-field-label { (i18n::t(l, "account.time_zone")) }
+                                input type="text" name="tz" value=(draft.time_zone) maxlength="64";
+                            }
+                            p.nx-note { (i18n::t(l, "automation.schedule_hint")) }
+                        }
+                        @for event in Event::ALL.into_iter().filter(|_| !draft.schedule) {
                             label.nx-check {
                                 input type="checkbox" name={ "ev." (event.as_str()) } value="1" checked[draft.events.contains(&event)];
                                 span { (event_label(l, event)) }
                             }
                         }
-                        @if draft.events.contains(&Event::Update) {
+                        @if draft.events.contains(&Event::Update) && !draft.schedule {
                             p.nx-note { (i18n::t(l, "automation.watch")) }
                             @for f in &fields {
                                 label.nx-check {
@@ -1138,7 +1191,7 @@ impl Editor<'_> {
                     @if draft.steps.len() < ACTIONS_MAX {
                         p { button type="submit" name="do" value="step_more" { (i18n::t(l, "automation.step_more")) } }
                     }
-                    label.nx-field {
+                    label.nx-field hidden[draft.schedule] {
                         span.nx-field-label { (i18n::t(l, "automation.run_as")) }
                         select name="run_as" {
                             option value="writer" selected[draft.run_as == RunAs::Writer] { (i18n::t(l, "automation.as_writer")) }
@@ -1549,4 +1602,72 @@ pub async fn delete(
     Path((ws, app, table, name)): Path<(String, String, String, String)>,
 ) -> Response {
     on_list(state, session, ws, app, table, ListChange::Delete(name)).await
+}
+
+/// The handler of [`no50kyear_records::hooks::SCHEDULED_JOB`] (plan 6.4a):
+/// as the user of the job (whoever saved the automation last), the table
+/// opened and the automation run by `Records::run_scheduled` — in one
+/// transaction. An automation that is gone or off does nothing; one that
+/// cannot run fails for good, and says why on the job page and in its log.
+pub fn scheduled_job(
+    catalog: std::sync::Arc<no50kyear_catalog::CatalogCache>,
+) -> impl Fn(
+    no50kyear_jobs::Job,
+    no50kyear_jobs::Context,
+) -> std::pin::Pin<Box<dyn Future<Output = no50kyear_jobs::Outcome> + Send>>
++ Send
++ Sync
++ 'static {
+    move |job, ctx| {
+        let catalog = catalog.clone();
+        Box::pin(async move {
+            let pool = ctx.db.app.clone();
+            no50kyear_records::hooks::logging(pool, scheduled(&catalog, job, ctx)).await
+        })
+    }
+}
+
+async fn scheduled(
+    cache: &no50kyear_catalog::CatalogCache,
+    job: no50kyear_jobs::Job,
+    ctx: no50kyear_jobs::Context,
+) -> no50kyear_jobs::Outcome {
+    use no50kyear_jobs::Failure;
+    let failure = |e: Error| match e.kind {
+        ErrorKind::Internal => Failure::retry(e.code),
+        _ => Failure::permanent(e.code),
+    };
+    let (Some(workspace), Some(id)) = (job.workspace_id, job.payload["automation"].as_i64()) else {
+        return Err(Failure::permanent("the payload names no automation"));
+    };
+    let mut tx = ctx.begin().await?;
+    let catalog = cache.get(&mut tx, workspace).await.map_err(failure)?;
+    let Some(automation) = catalog
+        .tables()
+        .iter()
+        .flat_map(|t| catalog.automations(t.id))
+        .find(|a| a.id == id && a.enabled)
+    else {
+        return Ok(());
+    };
+    let Some(table) = catalog
+        .table_by_id(automation.tbl_id)
+        .filter(|t| t.state == TableState::Active)
+    else {
+        return Ok(());
+    };
+    let records = Records::open(&mut tx, &catalog, &table.internal_name)
+        .await
+        .map_err(failure)?;
+    let count = records
+        .run_scheduled(&mut tx, automation)
+        .await
+        .map_err(failure)?;
+    sqlx::query("UPDATE meta.job SET result = $2 WHERE id = $1")
+        .bind(job.id)
+        .bind(serde_json::json!({ "records": count }))
+        .execute(&mut *tx)
+        .await
+        .map_err(Failure::retry)?;
+    tx.commit().await.map_err(Failure::retry)
 }

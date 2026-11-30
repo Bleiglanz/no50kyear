@@ -140,6 +140,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "member_addresses",
         sql: include_str!("../../../migrations/0025_member_addresses.sql"),
     },
+    Migration {
+        version: 26,
+        name: "scheduled_automations",
+        sql: include_str!("../../../migrations/0026_scheduled_automations.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

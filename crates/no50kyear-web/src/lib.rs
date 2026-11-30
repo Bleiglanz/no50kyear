@@ -32,6 +32,8 @@ pub mod view;
 mod workspace;
 
 pub use session::AppState;
+/// The job of a scheduled automation (plan 6.4a), for the worker.
+pub use table::automations::scheduled_job;
 
 use axum::Router;
 use axum::routing::{delete, get, patch, post};
@@ -405,6 +407,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/w/{ws}/jobs", get(jobs::list))
         .route("/w/{ws}/jobs/{job}", get(jobs::show).post(jobs::retry))
+        .route("/w/{ws}/jobs/{job}/cancel", post(jobs::cancel))
         .route("/w/{ws}/structure", get(table::log))
         .route("/w/{ws}/structure/followups", post(table::retry_followups))
         .route("/w/{ws}/structure/{migration}", get(table::log_entry))

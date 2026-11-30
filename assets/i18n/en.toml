@@ -499,6 +499,8 @@ field_not_valid = "Choose a field with choices, links, people or yes and no."
 sections_not_valid = "Give between 1 and 12 names, one per line."
 
 [error.automation]
+schedule_not_valid = "These times are not a cron expression of five fields in a known time zone."
+schedule_runs_as_automation = "An automation on a schedule runs as the automation of the workspace."
 mail_not_valid = "A mail needs between one and 20 recipients — an e-mail field, a user field, a role or an address — a subject and a text."
 print_unknown = "The print layout “{print}” is not there."
 not_found = "This automation does not exist."
@@ -548,6 +550,13 @@ run_failed = "The documents could not be made."
 run_done = "{n} records printed:"
 
 [automation]
+how = "How it runs"
+on_changes = "when records change"
+on_schedule = "on a schedule"
+cron = "Times (cron: minute hour day month weekday)"
+cron_hint = "“0 6 * * 1-5”: at six every weekday; “*/30 * * * *”: every half hour; “0 0 1 * *”: at midnight on the first of each month."
+schedule_hint = "At each time it runs on every record where the condition holds, as the automation of the workspace (see Members)."
+scheduled = "on a schedule: {cron} ({zone})"
 send_mail = "Send a mail"
 attach_pdf = "Print the record into a file field"
 to_field = "address in the field"
@@ -881,6 +890,11 @@ nothing = "Nothing happened here that you can see."
 older = "Older entries …"
 
 [job]
+cancel = "Take out of the queue"
+cancel_confirm = "Take this job out of the queue? It can be tried again later."
+cancelled = "taken out of the queue by an administrator"
+by_state = "Jobs by state"
+all = "All"
 list = "Background jobs"
 none = "No jobs."
 retry = "Try again"
@@ -898,6 +912,7 @@ failed = "failed"
 dead = "gave up"
 
 [error.job]
+not_cancellable = "Only a job that waits in the queue can be taken out of it."
 not_found = "This job does not exist."
 forbidden = "Only administrators of the workspace see and retry its jobs."
 not_retryable = "Only a job that failed or gave up can be tried again."

@@ -1557,11 +1557,11 @@ pub async fn load<R: Read + Seek>(
             .filter(|a| number(a, "tbl_id") == table.old_id)
         {
             let id: i64 = sqlx::query_scalar(
-                "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, position, enabled, run_as, def, version, updated_by) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+                "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, position, enabled, run_as, def, version, updated_by, kind) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
                  ON CONFLICT (tbl_id, internal_name) DO UPDATE \
                  SET name = EXCLUDED.name, position = EXCLUDED.position, enabled = EXCLUDED.enabled, \
-                     run_as = EXCLUDED.run_as, def = EXCLUDED.def, version = EXCLUDED.version \
+                     run_as = EXCLUDED.run_as, def = EXCLUDED.def, version = EXCLUDED.version, kind = EXCLUDED.kind \
                  RETURNING id",
             )
             .bind(prepared.workspace)
@@ -1577,6 +1577,11 @@ pub async fn load<R: Read + Seek>(
             .bind(automation.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
             .bind((number(automation, "version") as i32).max(1))
             .bind(user(automation, "updated_by"))
+            // A scheduled automation (plan 6.4a) gets its schedule by the trigger of migration 26.
+            .bind(match text(automation, "kind") {
+                "schedule" => "schedule",
+                _ => "record",
+            })
             .fetch_one(&mut *tx)
             .await
             .map_err(internal)?;

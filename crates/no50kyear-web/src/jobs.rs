@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `/w/{ws}/jobs`: the background jobs of a workspace for its
-//! administrators, and trying one again that gave up (ADR 7).
+//! administrators (ADR 7, the job monitor of plan 6.4a): how many are in
+//! each state, the list (by state), trying one again that gave up, and
+//! taking one out of the queue.
 
 use crate::admin::id;
 use crate::error::respond;
@@ -9,7 +11,7 @@ use crate::page;
 use crate::session::{AppState, SessionTx};
 use crate::table::zone;
 use crate::workspace::Inside;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::Response;
 use maud::{Markup, html};
 use no50kyear_core::format;
@@ -31,6 +33,25 @@ fn retryable(job: &Listed) -> bool {
     matches!(job.state.as_str(), "failed" | "dead")
 }
 
+/// The last error of a job as it is shown: a cancellation in words.
+fn error_text(l: Locale, error: &str) -> String {
+    if error == admin::CANCELLED {
+        i18n::t(l, "job.cancelled")
+    } else {
+        error.to_string()
+    }
+}
+
+fn cancel_form(l: Locale, csrf: &str, ws: i64, job: &Listed) -> Markup {
+    let address = format!("/w/{ws}/jobs/{}/cancel", job.id);
+    html! {
+        form.nx-inline method="post" action=(address) hx-post=(address) hx-confirm=(i18n::t(l, "job.cancel_confirm")) {
+            input type="hidden" name=(crate::session::CSRF_FIELD) value=(csrf);
+            button.nx-danger type="submit" { (i18n::t(l, "job.cancel")) }
+        }
+    }
+}
+
 fn retry_form(l: Locale, csrf: &str, ws: i64, job: &Listed) -> Markup {
     let address = format!("/w/{ws}/jobs/{}", job.id);
     html! {
@@ -41,10 +62,17 @@ fn retry_form(l: Locale, csrf: &str, ws: i64, job: &Listed) -> Markup {
     }
 }
 
+#[derive(serde::Deserialize, Default)]
+pub struct Filter {
+    #[serde(default)]
+    state: String,
+}
+
 pub async fn list(
     State(state): State<AppState>,
     session: SessionTx,
     Path(ws): Path<String>,
+    Query(filter): Query<Filter>,
 ) -> Response {
     let (inside, mut tx) = match Inside::open_with_tx(&state, session, &ws).await {
         Ok(opened) => opened,
@@ -53,8 +81,15 @@ pub async fn list(
     if !inside.admin() {
         return inside.forbidden();
     }
-    let jobs = match admin::list(&mut tx, inside.ws(), 200).await {
-        Ok(jobs) => jobs,
+    let chosen = admin::STATES.iter().copied().find(|s| *s == filter.state);
+    let read = async {
+        let counts = admin::counts(&mut tx, inside.ws()).await?;
+        let jobs = admin::list(&mut tx, inside.ws(), chosen, 200).await?;
+        Ok::<_, no50kyear_core::Error>((counts, jobs))
+    }
+    .await;
+    let (counts, jobs) = match read {
+        Ok(read) => read,
         Err(e) => return respond(&e, &inside.visitor),
     };
     let l = inside.visitor.locale;
@@ -62,6 +97,15 @@ pub async fn list(
     let csrf = inside.principal.csrf();
     let content = html! {
         h1 { (i18n::t(l, "job.list")) }
+        nav.nx-job-counts aria-label=(i18n::t(l, "job.by_state")) {
+            a href={ "/w/" (inside.ws()) "/jobs" } aria-current=[chosen.is_none().then_some("page")] { (i18n::t(l, "job.all")) }
+            @for (state, n) in &counts {
+                " · "
+                a href={ "/w/" (inside.ws()) "/jobs?state=" (state) } data-state=(state) aria-current=[(chosen == Some(state.as_str())).then_some("page")] {
+                    (state_label(l, state)) " " span.nx-count { (format::integer(l, *n)) }
+                }
+            }
+        }
         @if jobs.is_empty() {
             p.nx-empty { (i18n::t(l, "job.none")) }
         }
@@ -72,9 +116,10 @@ pub async fn list(
                 span.nx-note { (format::instant(l, job.created_at, zone)) }
                 span.nx-note { (job.by_name.as_deref().unwrap_or("–")) }
                 @if let Some(error) = job.last_error.as_deref().filter(|_| job.state != "done") {
-                    span.nx-field-error { (error) }
+                    span.nx-field-error { (error_text(l, error)) }
                 }
                 @if retryable(job) { (retry_form(l, &csrf, inside.ws(), job)) }
+                @if job.state == "queued" { (cancel_form(l, &csrf, inside.ws(), job)) }
             }
         }
     };
@@ -116,10 +161,11 @@ pub async fn show(
             }
             @if let Some(error) = &job.last_error {
                 dt { (i18n::t(l, "job.last_error")) }
-                dd.nx-field-error { (error) }
+                dd.nx-field-error { (error_text(l, error)) }
             }
         }
         @if retryable(&job) { (retry_form(l, &inside.principal.csrf(), inside.ws(), &job)) }
+        @if job.state == "queued" { (cancel_form(l, &inside.principal.csrf(), inside.ws(), &job)) }
         p { a href={ "/w/" (inside.ws()) "/jobs" } { (i18n::t(l, "job.list")) } }
     };
     inside.page(&job.kind, None, content, None)
@@ -140,6 +186,30 @@ pub async fn retry(
     let done = async {
         let (ws, job) = (id(&ws)?, id(&job)?);
         admin::retry(&state.db, &principal, ws, job).await?;
+        Ok::<_, no50kyear_core::Error>(ws)
+    }
+    .await;
+    match done {
+        Ok(ws) => page::go(&visitor, &format!("/w/{ws}/jobs")),
+        Err(e) => respond(&e, &visitor),
+    }
+}
+
+/// Takes a job that waits out of the queue.
+pub async fn cancel(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, job)): Path<(String, String)>,
+) -> Response {
+    let SessionTx {
+        principal,
+        visitor,
+        tx,
+    } = session;
+    drop(tx);
+    let done = async {
+        let (ws, job) = (id(&ws)?, id(&job)?);
+        admin::cancel(&state.db, &principal, ws, job).await?;
         Ok::<_, no50kyear_core::Error>(ws)
     }
     .await;

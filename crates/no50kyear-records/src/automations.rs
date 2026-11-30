@@ -137,27 +137,56 @@ impl<'a> Records<'a> {
         let unknown = |name: &str| {
             bad(FieldError::new("definition", "automation.field_unknown").param("field", name))
         };
-        let Trigger::Record { events, fields } = &def.trigger;
-        let distinct: HashSet<&Event> = events.iter().collect();
-        if events.is_empty() || distinct.len() != events.len() {
-            return Err(bad(FieldError::new(
-                "definition",
-                "automation.trigger_not_valid",
-            )));
-        }
-        // "When one of these changes" is a question about a change only.
-        if !fields.is_empty() && !events.contains(&Event::Update) {
-            return Err(bad(FieldError::new(
-                "definition",
-                "automation.trigger_not_valid",
-            )));
-        }
-        for name in fields {
-            let field = Self::active_in(self.table, name).ok_or_else(|| unknown(name))?;
-            if field.physical_column.is_none() {
-                return Err(unknown(name));
+        let events: &[Event] = match &def.trigger {
+            Trigger::Record { events, fields } => {
+                let distinct: HashSet<&Event> = events.iter().collect();
+                if events.is_empty() || distinct.len() != events.len() {
+                    return Err(bad(FieldError::new(
+                        "definition",
+                        "automation.trigger_not_valid",
+                    )));
+                }
+                // "When one of these changes" is a question about a change only.
+                if !fields.is_empty() && !events.contains(&Event::Update) {
+                    return Err(bad(FieldError::new(
+                        "definition",
+                        "automation.trigger_not_valid",
+                    )));
+                }
+                for name in fields {
+                    let field = Self::active_in(self.table, name).ok_or_else(|| unknown(name))?;
+                    if field.physical_column.is_none() {
+                        return Err(unknown(name));
+                    }
+                }
+                events
             }
-        }
+            Trigger::Schedule { cron, time_zone } => {
+                if no50kyear_jobs::schedule::next_run(cron, time_zone, Utc::now()).is_err() {
+                    return Err(bad(FieldError::new(
+                        "definition",
+                        "automation.schedule_not_valid",
+                    )));
+                }
+                // No change to refuse, nothing before a change.
+                let refuses = def
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::Refuse { .. }));
+                let reads_before = def
+                    .actions
+                    .iter()
+                    .flat_map(|a| a.assigns())
+                    .any(|a| reads_old(&a.value));
+                if refuses || reads_before {
+                    return Err(bad(FieldError::new(
+                        "definition",
+                        "automation.actions_not_valid",
+                    )));
+                }
+                &[]
+            }
+        };
 
         if let Some(condition) = &def.condition {
             // The value before the change is for what an action writes.
@@ -426,6 +455,19 @@ impl<'a> Records<'a> {
         Ok(())
     }
 
+    /// A scheduled automation has no writer to act as.
+    fn check_run_as(input: &AutomationInput) -> Result<(), Error> {
+        if matches!(input.def.trigger, Trigger::Schedule { .. })
+            && input.run_as != RunAs::Automation
+        {
+            return Err(bad(FieldError::new(
+                "run_as",
+                "automation.schedule_runs_as_automation",
+            )));
+        }
+        Ok(())
+    }
+
     fn checked_automation_name(name: &str) -> Result<String, Error> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 200 || name.chars().any(char::is_control) {
@@ -534,6 +576,7 @@ impl<'a> Records<'a> {
         }
         let name = Self::checked_automation_name(&input.name)?;
         self.check_automation(&input.def)?;
+        Self::check_run_as(input)?;
         let existing: i64 =
             sqlx::query_scalar("SELECT count(*) FROM meta.automation WHERE tbl_id = $1")
                 .bind(self.table.id)
@@ -547,9 +590,9 @@ impl<'a> Records<'a> {
             .automation_internal_name(conn, &input.internal_name, &name, None)
             .await?;
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, position, run_as, def, updated_by) \
+            "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, position, run_as, def, updated_by, kind) \
              VALUES ($1, $2, $3, $4, (SELECT coalesce(max(position), 0) + 1 FROM meta.automation WHERE tbl_id = $2), \
-                     $5, $6, (SELECT meta.ctx_user())) \
+                     $5, $6, (SELECT meta.ctx_user()), $7) \
              RETURNING id",
         )
         .bind(self.catalog.workspace.id)
@@ -558,6 +601,7 @@ impl<'a> Records<'a> {
         .bind(&internal_name)
         .bind(input.run_as.as_str())
         .bind(encode(&input.def))
+        .bind(input.def.trigger.kind())
         .fetch_one(&mut *conn)
         .await
         .map_err(internal)?;
@@ -578,6 +622,7 @@ impl<'a> Records<'a> {
         let current = self.own_automation(automation)?;
         let name = Self::checked_automation_name(&input.name)?;
         self.check_automation(&input.def)?;
+        Self::check_run_as(input)?;
         let internal_name = self
             .automation_internal_name(
                 conn,
@@ -587,7 +632,7 @@ impl<'a> Records<'a> {
             )
             .await?;
         let version: Option<i32> = sqlx::query_scalar(
-            "UPDATE meta.automation SET name = $3, internal_name = $4, run_as = $5, def = $6, \
+            "UPDATE meta.automation SET name = $3, internal_name = $4, run_as = $5, def = $6, kind = $7, \
                     version = version + 1, rev = rev + 1, updated_by = (SELECT meta.ctx_user()), updated_at = now() \
              WHERE id = $1 AND rev = $2 RETURNING version",
         )
@@ -597,6 +642,7 @@ impl<'a> Records<'a> {
         .bind(&internal_name)
         .bind(input.run_as.as_str())
         .bind(encode(&input.def))
+        .bind(input.def.trigger.kind())
         .fetch_optional(&mut *conn)
         .await
         .map_err(internal)?;

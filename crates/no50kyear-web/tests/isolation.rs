@@ -1138,6 +1138,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/jobs/{job}/cancel",
+        "POST",
+        "/w/4/jobs/1/cancel",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/structure",
         "GET",
         "/w/4/structure",

@@ -335,6 +335,10 @@ async fn start_jobs(
                 no50kyear_web::view::print::job(files.clone(), cache.clone()),
             )
             .register(
+                no50kyear_records::hooks::SCHEDULED_JOB,
+                no50kyear_web::scheduled_job(cache.clone()),
+            )
+            .register(
                 no50kyear_records::hooks::AFTER_COMMIT_JOB,
                 no50kyear_web::view::print::automation_job(files.clone(), cache.clone()),
             )

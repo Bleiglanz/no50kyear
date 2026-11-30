@@ -750,3 +750,211 @@ async fn an_automation_keeps_a_pdf_and_mails_it_once_its_write_is_saved() {
         2
     );
 }
+
+#[tokio::test]
+async fn a_scheduled_automation_runs_at_its_times_on_the_records_its_condition_finds() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let items = "/w/4/a/lab/t/items";
+    for (name, stock) in [("Bolt", "2"), ("Nut", "50"), ("Washer", "1")] {
+        let made = olga
+            .post(
+                &site,
+                &format!("{items}/records?view=all"),
+                &format!("_form=1&f.name={name}&f.stock={stock}"),
+            )
+            .await;
+        assert!(made.status.is_success(), "{}", made.body);
+    }
+
+    // The editor: on a schedule, the times and a zone instead of events;
+    // no refusal, and it acts as the automation of the workspace.
+    let editor = olga
+        .post(
+            &site,
+            &format!("{items}/automation-form"),
+            "on=schedule&a.0.do=set_field",
+        )
+        .await;
+    assert!(editor.body.contains("name=\"cron\""), "{}", editor.body);
+    assert!(
+        !editor.body.contains("name=\"ev.create\""),
+        "{}",
+        editor.body
+    );
+    let refusing = olga
+        .post(
+            &site,
+            &format!("{items}/automations"),
+            "name=No&on=schedule&cron=0+6+*+*+*&tz=Europe%2FBerlin&a.0.do=refuse&a.0.msg=No",
+        )
+        .await;
+    assert_eq!(refusing.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let wrong_times = olga
+        .post(
+            &site,
+            &format!("{items}/automations"),
+            "name=Restock&on=schedule&cron=every+day&tz=Europe%2FBerlin\
+             &a.0.do=set_field&a.0.s.0.f=stock&a.0.s.0.v.k=number&a.0.s.0.v.v=20",
+        )
+        .await;
+    assert_eq!(wrong_times.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        wrong_times.body.contains("not a cron expression"),
+        "{}",
+        wrong_times.body
+    );
+    let saved = olga
+        .post(
+            &site,
+            &format!("{items}/automations"),
+            "name=Restock&on=schedule&cron=0+6+*+*+*&tz=Europe%2FBerlin\
+             &c.0.f=stock&c.0.op=lt&c.0.v.k=number&c.0.v.v=5\
+             &a.0.do=set_field&a.0.s.0.f=stock&a.0.s.0.v.k=number&a.0.s.0.v.v=20",
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    assert_eq!(
+        scalar_text(&site.t, "SELECT kind || ' ' || run_as FROM meta.automation").await,
+        "schedule automation"
+    );
+    // Its schedule, in the name of whoever saved it.
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT s.kind || ' ' || s.cron || ' ' || s.time_zone || ' ' || u.display_name \
+             FROM meta.job_schedule s JOIN meta.usr u ON u.id = s.created_by WHERE s.workspace_id = 4"
+        )
+        .await,
+        "automations.scheduled 0 6 * * * Europe/Berlin olga"
+    );
+    let list = olga.get(&site, &format!("{items}/automations")).await;
+    assert!(
+        list.body
+            .contains("on a schedule: 0 6 * * * (Europe/Berlin)"),
+        "{}",
+        list.body
+    );
+
+    // Its time comes: without a role for the automation it cannot run.
+    due(&site, 1).await;
+    run_scheduled(&site, "SELECT count(*) FROM meta.job WHERE kind = 'automations.scheduled' AND state IN ('failed', 'done')").await;
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT state || ' ' || last_error FROM meta.job WHERE kind = 'automations.scheduled'"
+        )
+        .await,
+        "failed automation.no_principal"
+    );
+
+    // With one: the two items low on stock, and only they.
+    let role = olga
+        .patch(&site, "/w/4/settings/automation-role", "base_role=editor")
+        .await;
+    assert!(role.status.is_success(), "{}", role.body);
+    due(&site, 2).await;
+    run_scheduled(
+        &site,
+        "SELECT count(*) FROM meta.job WHERE kind = 'automations.scheduled' AND state = 'done'",
+    )
+    .await;
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT string_agg(name || ' ' || stock, ', ' ORDER BY id) FROM ws_4_v.items"
+        )
+        .await,
+        "Bolt 20, Nut 50, Washer 20"
+    );
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.automation_run WHERE event = 'schedule' AND outcome = 'done'")
+            .await,
+        2
+    );
+    let history = scalar_text(
+        &site.t,
+        "SELECT u.display_name FROM ws_4_v.items i JOIN meta.usr u ON u.id = i.updated_by WHERE i.name = 'Bolt'",
+    )
+    .await;
+    assert_eq!(history, "Automation");
+
+    // Switched off, its schedule goes; on again, it is back; deleted, gone.
+    let off = olga
+        .patch(
+            &site,
+            &format!("{items}/automations/restock/enabled"),
+            "rev=1&enabled=0",
+        )
+        .await;
+    assert_eq!(off.status, StatusCode::NO_CONTENT, "{}", off.body);
+    let schedules = || {
+        site.t
+            .count("SELECT count(*) FROM meta.job_schedule WHERE workspace_id = 4")
+    };
+    assert_eq!(schedules().await, 0);
+    let on = olga
+        .patch(
+            &site,
+            &format!("{items}/automations/restock/enabled"),
+            "rev=2&enabled=1",
+        )
+        .await;
+    assert_eq!(on.status, StatusCode::NO_CONTENT, "{}", on.body);
+    assert_eq!(schedules().await, 1);
+    let gone = olga
+        .delete(&site, &format!("{items}/automations/restock"))
+        .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    assert_eq!(schedules().await, 0);
+}
+
+/// Makes the schedules of workspace 4 due `minutes` ago, and the scheduler
+/// enqueue them (a planned time is enqueued once: each call its own).
+async fn due(site: &Site, minutes: i64) {
+    site.t
+        .owner_sql(&format!(
+            "UPDATE meta.job_schedule SET next_run_at = now() - interval '{minutes} minutes' WHERE workspace_id = 4"
+        ))
+        .await;
+    let made = no50kyear_jobs::schedule::tick(site.t.db.owner())
+        .await
+        .unwrap();
+    assert_eq!(
+        made,
+        1,
+        "{}",
+        scalar_text(
+            &site.t,
+            "SELECT coalesce(string_agg(format('%s %s %s', enabled, next_run_at, payload), '; '), 'none') FROM meta.job_schedule WHERE workspace_id = 4"
+        )
+        .await
+    );
+}
+
+/// Runs a worker for scheduled automations until `until` counts something.
+async fn run_scheduled(site: &Site, until: &str) {
+    use no50kyear_jobs::{Options, Registry, Worker};
+    let worker = Worker::new(
+        site.t.db.clone(),
+        Registry::new().register(
+            no50kyear_records::hooks::SCHEDULED_JOB,
+            no50kyear_web::scheduled_job(no50kyear_catalog::CatalogCache::new()),
+        ),
+        Options {
+            poll: std::time::Duration::from_millis(20),
+            ..Options::default()
+        },
+    );
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let running = tokio::spawn(worker.run(stopped));
+    for _ in 0..500 {
+        if site.t.count(until).await > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stop.send(true).unwrap();
+    running.await.unwrap().unwrap();
+}

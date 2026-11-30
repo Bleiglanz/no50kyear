@@ -55,8 +55,10 @@ async fn administrators_see_the_jobs_of_their_workspace_and_retry_those_that_gav
         page.body.contains("<span class=\"nx-note\">Alice</span>")
             && page.body.contains("<span class=\"nx-note\">Bob</span>")
     );
-    // Only what failed or gave up can be tried again.
-    assert_eq!(page.body.matches("hx-post=\"/w/1/jobs/").count(), 2);
+    // Only what failed or gave up can be tried again; only what waits
+    // can be taken out of the queue.
+    assert_eq!(page.body.matches("hx-post=\"/w/1/jobs/").count(), 3);
+    assert!(page.body.contains("hx-post=\"/w/1/jobs/4/cancel\""));
     assert!(
         page.body.contains("hx-post=\"/w/1/jobs/1\"")
             && page.body.contains("hx-post=\"/w/1/jobs/3\"")
@@ -155,5 +157,85 @@ async fn administrators_see_the_jobs_of_their_workspace_and_retry_those_that_gav
         )
         .await,
         "queued,done,failed,queued,dead"
+    );
+}
+
+#[tokio::test]
+async fn the_monitor_counts_jobs_by_state_and_takes_one_out_of_the_queue() {
+    let site = site().await;
+    site.t
+        .owner_sql(
+            "INSERT INTO meta.job (workspace_id, kind, state, attempts, last_error, finished_at) VALUES \
+             (1, 'mail.send', 'queued', 0, NULL, NULL), (1, 'mail.send', 'queued', 0, NULL, NULL), \
+             (1, 'records.print', 'running', 1, NULL, NULL), (1, 'import.csv', 'dead', 5, 'x', now()), \
+             (1, 'export.xlsx', 'done', 1, NULL, now()), (3, 'mail.send', 'queued', 0, NULL, NULL)",
+        )
+        .await;
+    let mut alice = Browser::of(&site, "alice").await;
+    let page = alice.get(&site, "/w/1/jobs").await;
+    for (state, n) in [
+        ("queued", 2),
+        ("running", 1),
+        ("failed", 0),
+        ("dead", 1),
+        ("done", 1),
+    ] {
+        let at = page
+            .body
+            .find(&format!("data-state=\"{state}\""))
+            .unwrap_or_else(|| panic!("{state}"));
+        assert!(
+            page.body[at..].contains(&format!("<span class=\"nx-count\">{n}</span>")),
+            "{state} {n}"
+        );
+    }
+    // By state.
+    let queued = alice.get(&site, "/w/1/jobs?state=queued").await;
+    assert_eq!(queued.body.matches("class=\"nx-row\" data-job=").count(), 2);
+    assert!(!queued.body.contains("data-job=\"3\""));
+
+    // Taken out of the queue: dead, said so, written down, and it can be tried again.
+    let mut like_htmx = alice.htmx(&site, None).await;
+    let answer = like_htmx.post(&site, "/w/1/jobs/1/cancel", "").await;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT, "{}", answer.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT state || '/' || last_error FROM meta.job WHERE id = 1"
+        )
+        .await,
+        "dead/cancelled"
+    );
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.audit_log WHERE action = 'job.cancelled' AND detail->>'job' = '1'")
+            .await,
+        1
+    );
+    let one = alice.get(&site, "/w/1/jobs/1").await;
+    assert!(
+        one.body
+            .contains("taken out of the queue by an administrator"),
+        "{}",
+        one.body
+    );
+    // Not one that runs, is done or is gone; not one of another workspace.
+    for (job, status) in [
+        (1, StatusCode::CONFLICT),
+        (3, StatusCode::CONFLICT),
+        (5, StatusCode::CONFLICT),
+        (6, StatusCode::NOT_FOUND),
+    ] {
+        let answer = like_htmx
+            .post(&site, &format!("/w/1/jobs/{job}/cancel"), "")
+            .await;
+        assert_eq!(answer.status, status, "job {job}");
+    }
+    // Not for a viewer.
+    let mut bob = Browser::of(&site, "bob").await;
+    let mut bob = bob.htmx(&site, None).await;
+    assert_eq!(
+        bob.post(&site, "/w/1/jobs/2/cancel", "").await.status,
+        StatusCode::FORBIDDEN
     );
 }

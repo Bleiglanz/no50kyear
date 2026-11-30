@@ -499,6 +499,8 @@ field_not_valid = "Wählen Sie ein Feld mit Auswahl, Verknüpfungen, Personen od
 sections_not_valid = "Geben Sie zwischen 1 und 12 Namen an, einen je Zeile."
 
 [error.automation]
+schedule_not_valid = "Diese Zeiten sind kein Cron-Ausdruck mit fünf Feldern in einer bekannten Zeitzone."
+schedule_runs_as_automation = "Eine Automatisierung nach Zeitplan läuft als die Automatisierung des Arbeitsbereichs."
 mail_not_valid = "Eine Mail braucht einen bis 20 Empfänger — ein E-Mail-Feld, ein Benutzerfeld, eine Rolle oder eine Adresse —, einen Betreff und einen Text."
 print_unknown = "Das Drucklayout „{print}“ gibt es nicht."
 not_found = "Diese Automatisierung gibt es nicht."
@@ -548,6 +550,13 @@ run_failed = "Die Dokumente konnten nicht erstellt werden."
 run_done = "{n} Datensätze gedruckt:"
 
 [automation]
+how = "Wie sie läuft"
+on_changes = "wenn sich Datensätze ändern"
+on_schedule = "nach Zeitplan"
+cron = "Zeiten (Cron: Minute Stunde Tag Monat Wochentag)"
+cron_hint = "„0 6 * * 1-5“: um sechs an jedem Werktag; „*/30 * * * *“: jede halbe Stunde; „0 0 1 * *“: um Mitternacht am Ersten jedes Monats."
+schedule_hint = "Zu jeder Zeit läuft sie für jeden Datensatz, für den die Bedingung gilt, als die Automatisierung des Arbeitsbereichs (siehe Mitglieder)."
+scheduled = "nach Zeitplan: {cron} ({zone})"
 send_mail = "Eine Mail senden"
 attach_pdf = "Den Datensatz in ein Dateifeld drucken"
 to_field = "Adresse im Feld"
@@ -881,6 +890,11 @@ nothing = "Hier ist nichts geschehen, das Sie sehen können."
 older = "Ältere Einträge …"
 
 [job]
+cancel = "Aus der Warteschlange nehmen"
+cancel_confirm = "Diese Aufgabe aus der Warteschlange nehmen? Sie lässt sich später erneut versuchen."
+cancelled = "von einem Administrator aus der Warteschlange genommen"
+by_state = "Aufgaben nach Zustand"
+all = "Alle"
 list = "Hintergrundaufgaben"
 none = "Keine Aufgaben."
 retry = "Erneut versuchen"
@@ -898,6 +912,7 @@ failed = "fehlgeschlagen"
 dead = "aufgegeben"
 
 [error.job]
+not_cancellable = "Nur eine Aufgabe, die in der Warteschlange wartet, lässt sich aus ihr nehmen."
 not_found = "Diese Aufgabe gibt es nicht."
 forbidden = "Nur Administratoren des Arbeitsbereichs sehen dessen Aufgaben und starten sie neu."
 not_retryable = "Nur eine fehlgeschlagene oder aufgegebene Aufgabe kann erneut versucht werden."

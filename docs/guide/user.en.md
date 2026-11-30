@@ -571,6 +571,12 @@ change.
   (“↑” moves one earlier).
 - A field or table an automation names can be neither renamed nor
   removed while it does: change the automation first.
+- **On a schedule** instead of on changes: times as a cron expression
+  (minute hour day month weekday, “0 6 * * 1-5” is six o'clock every
+  weekday) in a time zone. At each time it runs on every record where its
+  condition holds — “every morning, set the stock of each item that runs
+  low to its order quantity” — as the automation of the workspace (it
+  needs its role, see below), at most 200 records and changes a run.
 - **Runs:** the editor of an automation lists its latest runs — when,
   who made the change, the record, whether it was done, refused or failed
   (with the message), and how long it took. Runs are kept 30 days,

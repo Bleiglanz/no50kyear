@@ -60,6 +60,20 @@ pub enum Trigger {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         fields: Vec<String>,
     },
+    /// At the times of a cron expression (five fields: minute hour day
+    /// month weekday) in a time zone, on every record of the table where
+    /// the condition holds (plan 6.4a).
+    Schedule { cron: String, time_zone: String },
+}
+
+impl Trigger {
+    /// The kind of `meta.automation` it makes.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Trigger::Record { .. } => "record",
+            Trigger::Schedule { .. } => "schedule",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -223,6 +237,7 @@ impl AutomationDef {
     pub fn events(&self) -> &[Event] {
         match &self.trigger {
             Trigger::Record { events, .. } => events,
+            Trigger::Schedule { .. } => &[],
         }
     }
 
@@ -251,6 +266,7 @@ impl AutomationDef {
         let mut out = Vec::new();
         match &self.trigger {
             Trigger::Record { fields, .. } => out.extend(fields.iter().map(|f| own(f))),
+            Trigger::Schedule { .. } => {}
         }
         for action in &self.actions {
             match action {

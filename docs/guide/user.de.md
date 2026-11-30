@@ -654,6 +654,13 @@ der Sprache dessen, der die Änderung macht.
 - Ein Feld oder eine Tabelle, die eine Automatisierung nennt, lässt sich
   weder umbenennen noch entfernen, solange sie das tut: zuerst die
   Automatisierung ändern.
+- **Nach Zeitplan** statt bei Änderungen: Zeiten als Cron-Ausdruck
+  (Minute Stunde Tag Monat Wochentag, „0 6 * * 1-5“ ist sechs Uhr an
+  jedem Werktag) in einer Zeitzone. Zu jeder Zeit läuft sie für jeden
+  Datensatz, für den ihre Bedingung gilt — „jeden Morgen den Bestand
+  jedes knappen Artikels auf seine Bestellmenge setzen“ — als die
+  Automatisierung des Arbeitsbereichs (sie braucht deren Rolle, siehe
+  unten), höchstens 200 Datensätze und Änderungen je Lauf.
 - **Läufe:** Der Editor einer Automatisierung listet ihre letzten Läufe
   auf — wann, wer die Änderung gemacht hat, der Datensatz, ob sie erledigt,
   abgelehnt oder fehlgeschlagen ist (mit der Meldung) und wie lange sie
