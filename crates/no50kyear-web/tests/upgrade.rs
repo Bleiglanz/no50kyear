@@ -121,6 +121,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
              DROP TABLE meta.print_layout; \
              DROP TRIGGER automation_schedule ON meta.automation; \
              DROP FUNCTION meta.automation_schedule(), meta.member_addresses(bigint), meta.automation_session(bigint), meta.automation_session_end(); \
+             ALTER TABLE meta.session DROP COLUMN scopes; \
              DROP POLICY auth_read ON meta.app; \
              DROP TABLE meta.inbound_call, meta.inbound_hook, meta.webhook_delivery, meta.webhook, meta.automation_run, meta.automation_principal, meta.automation_version, meta.automation, meta.public_link, meta.notification, meta.bookmark, ws_4.comment, meta.component, meta.page, meta.js_version, meta.js_draft, meta.js_module; \
              DROP TYPE meta.location; \
@@ -150,7 +151,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     assert_eq!(
         before.pending,
         [
-            7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
+            7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29
         ]
     );
 
@@ -166,7 +167,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     assert_eq!(
         applied,
         [
-            7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
+            7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29
         ]
     );
 

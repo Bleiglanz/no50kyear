@@ -155,6 +155,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "inbound_hooks",
         sql: include_str!("../../../migrations/0028_inbound_hooks.sql"),
     },
+    Migration {
+        version: 29,
+        name: "key_scopes",
+        sql: include_str!("../../../migrations/0029_key_scopes.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

@@ -747,6 +747,14 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
 - **API-Schlüssel** (Einstellungen des Arbeitsbereichs): ein Schlüssel
   mit einer Rolle für die REST-API unter `/api/v1/workspace/<n>`. Die
   API-Beschreibung des Schlüssels (OpenAPI) listet, was er kann.
+- **Die Struktur-API:** Ein Schlüssel mit der Rolle Administrator kann
+  zusätzlich den Bereich „Struktur“ bekommen. Er legt dann über die API
+  Module, Tabellen und Felder an und ändert sie
+  (`POST …/modules/<app>/tables`, `POST …/tables/<table>/fields`, `PATCH`
+  und `DELETE` darauf). Jede Änderung antwortet mit ihrem Plan; eine, die
+  etwas wegnimmt (ein Feld oder eine Tabelle in den Papierkorb, ein
+  Typwechsel, der Werte verliert), geschieht nur mit `"confirm": true`
+  (`?confirm=true` beim Löschen) — sonst ist die Antwort 409 mit dem Plan.
 - **„Datenbankzugang“** (Einstellungen des Arbeitsbereichs): ein
   Nur-Lese-Zugang zur PostgreSQL-Datenbank für Auswertungswerkzeuge. Er
   liest jeden Datensatz und jedes Feld des Arbeitsbereichs, an den

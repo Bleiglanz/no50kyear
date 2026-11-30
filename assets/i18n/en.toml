@@ -249,6 +249,7 @@ one = "The password must have at least one character."
 other = "The password must have at least {min} characters."
 
 [error.field]
+type_not_valid = "This is not a type of field."
 not_changeable_now = "This field cannot be changed now: the condition of the form for it does not hold."
 rollup_not_valid = "This list of links or this field of the linked records is not there."
 rollup_wrong_type = "What this works out is not of the field's type."
@@ -1224,9 +1225,12 @@ key_not_a_number = "The record number is not a number."
 no_such_record = "There is no record for this row."
 
 [error.api_key]
+scope_not_valid = "Only a key with the role Administrator can change the structure."
 not_found = "This key does not exist."
 
 [error.api]
+scope_needed = "This key may not do that: it needs the scope “{scope}”."
+structure_not_valid = "The request does not describe the structure as the API expects: “{part}”."
 key_needed = "This address needs an API key: send it as “Authorization: Bearer <key>”."
 too_many_requests = "Too many requests with this key. Try again in a moment."
 fields_needed = "The request needs an object “fields” with the values by the internal names of the fields."
@@ -1239,6 +1243,8 @@ field_unknown = "The table has no field of this name that you may read."
 where_not_supported = "Records cannot be found by a value of this field with “where”; use “filter”."
 
 [api_key]
+scope_structure = "May change the structure (tables and fields) — administrator keys only"
+structure = "structure"
 list = "API keys"
 hint = "A key lets a program read and change the records of this workspace under {address}, with the rights of its role. Its description is at {address}/openapi.json."
 made = "The key was made. This is it; it is not shown again:"

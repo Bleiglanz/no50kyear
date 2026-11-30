@@ -653,6 +653,14 @@ the view's settings.
 - **“API keys”** (workspace settings): a key with a role, for the REST
   API under `/api/v1/workspace/<n>`. The page of the key's API
   description (OpenAPI) lists what it can do.
+- **The structure API:** a key with the role Administrator can also get
+  the scope “structure”. It then makes and changes modules, tables and
+  fields through the API (`POST …/modules/<app>/tables`,
+  `POST …/tables/<table>/fields`, `PATCH` and `DELETE` on them). Each
+  change answers with its plan; one that takes something away (a field or
+  a table to the trash, a change of type that loses values) is done only
+  with `"confirm": true` (`?confirm=true` for a deletion) — without it the
+  answer is 409 with the plan.
 - **“Database access”** (workspace settings): a read-only login to the
   PostgreSQL database for reporting tools. It reads every record and
   field of the workspace, past the permission rules — give it only to

@@ -21,6 +21,7 @@ mod http;
 mod inbound;
 mod openapi;
 mod records;
+mod structure;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -32,7 +33,7 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 use no50kyear_auth::{Auth, Principal};
 use no50kyear_catalog::{CatalogCache, Db};
@@ -92,14 +93,37 @@ impl ApiState {
 pub fn router(state: ApiState) -> Router {
     let table = "/api/v1/workspace/{ws}/modules/{app}/tables/{table}";
     Router::new()
-        .route("/api/v1/workspace/{ws}", get(workspace))
+        .route(
+            "/api/v1/workspace/{ws}",
+            get(workspace).patch(structure::update_workspace),
+        )
         .route(
             "/api/v1/workspace/{ws}/openapi.json",
             get(openapi::document),
         )
-        .route("/api/v1/workspace/{ws}/modules", get(modules))
-        .route("/api/v1/workspace/{ws}/modules/{app}/tables", get(tables))
-        .route(table, get(schema))
+        .route(
+            "/api/v1/workspace/{ws}/modules",
+            get(modules).post(structure::create_module),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}",
+            patch(structure::update_module).delete(structure::delete_module),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}/tables",
+            get(tables).post(structure::create_table),
+        )
+        .route(
+            table,
+            get(schema)
+                .patch(structure::update_table)
+                .delete(structure::trash_table),
+        )
+        .route(&format!("{table}/fields"), post(structure::create_field))
+        .route(
+            &format!("{table}/fields/{{field}}"),
+            patch(structure::update_field).delete(structure::trash_field),
+        )
         .route(
             &format!("{table}/records"),
             get(records::list)
@@ -225,6 +249,8 @@ pub(crate) struct Caller {
     pub tokens: Vec<String>,
     pub locale: Locale,
     pub request_id: String,
+    /// The scopes of the key (plan 6.6); none for a browser session.
+    pub scopes: Vec<String>,
 }
 
 impl Caller {
@@ -289,9 +315,9 @@ impl FromRequestParts<ApiState> for Caller {
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(str::trim)
             .ok_or_else(unknown)?;
-        let (principal, workspace) = state
+        let (principal, workspace, scopes) = state
             .auth
-            .authenticate_key(key, None)
+            .authenticate_key_with_scopes(key, None)
             .await
             .map_err(&fail)?
             .ok_or_else(unknown)?;
@@ -308,7 +334,9 @@ impl FromRequestParts<ApiState> for Caller {
         if asked != Some(workspace) {
             return Err(fail(missing(asked)));
         }
-        Caller::of(state, principal, asked, locale, request_id).await
+        let mut caller = Caller::of(state, principal, asked, locale, request_id).await?;
+        caller.scopes = scopes;
+        Ok(caller)
     }
 }
 
@@ -353,6 +381,7 @@ impl Caller {
             tokens,
             locale,
             request_id,
+            scopes: Vec::new(),
         })
     }
 }

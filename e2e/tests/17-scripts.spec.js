@@ -84,5 +84,7 @@ test('a script is checked in the editor, published, and run by its button', asyn
   await shot(page, '99-script-ran');
   const listed = await page.request.get(`/_nx${ws}/a/inventory/t/${tableName}/records?where=${encodeURIComponent(JSON.stringify({ text: 'from a button' }))}`);
   expect((await listed.json()).records).toHaveLength(1);
-  expect(problems).toEqual([]);
+  // Leaving the editor while its TypeScript worker still loads makes
+  // Firefox abort that request (NS_BINDING_ABORTED): no fault of the page.
+  expect(problems.filter((p) => !/NS_BINDING_ABORTED/.test(p))).toEqual([]);
 });

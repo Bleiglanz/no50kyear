@@ -225,6 +225,97 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
             );
         }
     }
+    // The structure API (plan 6.6), for a key that may use it.
+    if caller.scopes.iter().any(|s| s == "structure") {
+        let tag = json!(["Structure"]);
+        let body = json!({ "required": true, "content": { "application/json": { "schema": { "type": "object" } } } });
+        let plan = json!({ "description": "Done, with its plan", "content": { "application/json": { "schema": { "type": "object" } } } });
+        let confirm = json!({ "name": "confirm", "in": "query", "schema": { "type": "boolean" } });
+        let conflict = json!({ "description": "A destructive change that was not confirmed; nothing changed. The answer has the plan." });
+        let changes = |summary: &str, method: &str, with_body: bool, query: bool| {
+            let mut op = json!({ "tags": tag, "summary": summary, "responses": { "200": plan, "409": conflict, "default": error } });
+            if with_body {
+                op["requestBody"] = body.clone();
+            }
+            if query {
+                op["parameters"] = json!([confirm]);
+            }
+            json!({ method: op })
+        };
+        let root = format!("/api/v1/workspace/{ws}");
+        let merge = |paths: &mut Map<String, Json>, path: String, more: Json| {
+            let entry = paths.entry(path).or_insert_with(|| json!({}));
+            if let (Some(entry), Some(more)) = (entry.as_object_mut(), more.as_object()) {
+                entry.extend(more.clone());
+            }
+        };
+        merge(
+            &mut paths,
+            root.clone(),
+            changes("Rename the workspace", "patch", true, false),
+        );
+        merge(
+            &mut paths,
+            format!("{root}/modules"),
+            changes("Make a module", "post", true, false),
+        );
+        merge(
+            &mut paths,
+            format!("{root}/modules/{{module}}"),
+            changes("Rename a module", "patch", true, false),
+        );
+        merge(
+            &mut paths,
+            format!("{root}/modules/{{module}}"),
+            changes("Delete a module that has no tables", "delete", false, false),
+        );
+        merge(
+            &mut paths,
+            format!("{root}/modules/{{module}}/tables"),
+            changes("Make a table", "post", true, false),
+        );
+        let table = format!("{root}/modules/{{module}}/tables/{{table}}");
+        merge(
+            &mut paths,
+            table.clone(),
+            changes("Rename a table", "patch", true, false),
+        );
+        merge(
+            &mut paths,
+            table.clone(),
+            changes(
+                "Put a table in the trash (destructive)",
+                "delete",
+                false,
+                true,
+            ),
+        );
+        merge(
+            &mut paths,
+            format!("{table}/fields"),
+            changes("Add a field", "post", true, false),
+        );
+        merge(
+            &mut paths,
+            format!("{table}/fields/{{field}}"),
+            changes(
+                "Change a field (\"confirm\": true for a destructive change)",
+                "patch",
+                true,
+                false,
+            ),
+        );
+        merge(
+            &mut paths,
+            format!("{table}/fields/{{field}}"),
+            changes(
+                "Put a field in the trash (destructive)",
+                "delete",
+                false,
+                true,
+            ),
+        );
+    }
     let document = json!({
         "openapi": "3.0.3",
         "info": { "title": catalog.workspace.name, "version": catalog.workspace.structure_rev.to_string() },

@@ -20,6 +20,7 @@ no50kyear-auth = { version = "0.4.0", path = "../no50kyear-auth" }
 no50kyear-catalog = { version = "0.4.0", path = "../no50kyear-catalog" }
 no50kyear-core = { version = "0.4.0", path = "../no50kyear-core" }
 no50kyear-query = { version = "0.4.0", path = "../no50kyear-query" }
+no50kyear-ddl = { version = "0.4.0", path = "../no50kyear-ddl" }
 no50kyear-records = { version = "0.4.0", path = "../no50kyear-records" }
 no50kyear-script = { version = "0.4.0", path = "../no50kyear-script" }
 serde = { version = "1.0.229", features = ["derive"] }

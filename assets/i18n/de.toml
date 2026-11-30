@@ -249,6 +249,7 @@ one = "Das Passwort muss mindestens ein Zeichen haben."
 other = "Das Passwort muss mindestens {min} Zeichen haben."
 
 [error.field]
+type_not_valid = "Das ist kein Feldtyp."
 not_changeable_now = "Dieses Feld kann jetzt nicht geändert werden: Die Bedingung des Formulars dafür trifft nicht zu."
 rollup_not_valid = "Diese Liste von Verknüpfungen oder dieses Feld der verknüpften Datensätze gibt es nicht."
 rollup_wrong_type = "Was das ergibt, hat nicht den Typ des Feldes."
@@ -1224,9 +1225,12 @@ key_not_a_number = "Die Datensatznummer ist keine Zahl."
 no_such_record = "Zu dieser Zeile gibt es keinen Datensatz."
 
 [error.api_key]
+scope_not_valid = "Nur ein Schlüssel mit der Rolle Administrator kann die Struktur ändern."
 not_found = "Diesen Schlüssel gibt es nicht."
 
 [error.api]
+scope_needed = "Dieser Schlüssel darf das nicht: Er braucht den Bereich „{scope}“."
+structure_not_valid = "Die Anfrage beschreibt die Struktur nicht so, wie die API sie erwartet: „{part}“."
 key_needed = "Diese Adresse braucht einen API-Schlüssel: Senden Sie ihn als „Authorization: Bearer <Schlüssel>“."
 too_many_requests = "Zu viele Anfragen mit diesem Schlüssel. Versuchen Sie es gleich noch einmal."
 fields_needed = "Die Anfrage braucht ein Objekt „fields“ mit den Werten unter den internen Namen der Felder."
@@ -1239,6 +1243,8 @@ field_unknown = "Die Tabelle hat kein Feld dieses Namens, das Sie lesen dürfen.
 where_not_supported = "Nach einem Wert dieses Feldes kann mit „where“ nicht gesucht werden; nehmen Sie „filter“."
 
 [api_key]
+scope_structure = "Darf die Struktur ändern (Tabellen und Felder) — nur Administrator-Schlüssel"
+structure = "Struktur"
 list = "API-Schlüssel"
 hint = "Ein Schlüssel lässt ein Programm die Datensätze dieses Arbeitsbereichs unter {address} lesen und ändern, mit den Rechten seiner Rolle. Die Beschreibung steht unter {address}/openapi.json."
 made = "Der Schlüssel wurde erzeugt. Das ist er; er wird nicht noch einmal angezeigt:"

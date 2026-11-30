@@ -42,6 +42,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **Automations on a schedule:** times as a cron expression in a time
   zone; each time, the automation runs on the records its condition
   finds, as the automation of the workspace (migration 26).
+- **Structure API:** an administrator key with the scope “structure”
+  makes and changes modules, tables and fields through the REST API, with
+  the same checks as the pages; each change answers with its plan, and
+  one that takes something away needs `"confirm": true` (migration 29).
 - **Inbound webhooks:** other systems call `/hooks/{workspace}/{app}/{name}`
   with JSON and the hook's secret (bearer or signature); each call makes a
   record of a table or changes the one its key names, with fields taken

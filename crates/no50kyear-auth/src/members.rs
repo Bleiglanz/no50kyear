@@ -1022,7 +1022,12 @@ pub struct ApiKey {
     pub created_at: DateTime<Utc>,
     /// None: never used.
     pub last_used_at: Option<DateTime<Utc>>,
+    /// What it may do beyond its role: `structure` (plan 6.6).
+    pub scopes: Vec<String>,
 }
+
+/// The scopes a key can have.
+pub const SCOPES: [&str; 1] = ["structure"];
 
 /// The longest name of a key, in characters.
 const KEY_NAME_MAX: usize = 100;
@@ -1040,6 +1045,29 @@ impl Auth {
         name: &str,
         base_role: &str,
     ) -> Result<(ApiKey, String), Error> {
+        self.create_api_key_with(who, workspace, name, base_role, &[])
+            .await
+    }
+
+    /// [`Auth::create_api_key`] with scopes (plan 6.6): `structure` only
+    /// for a key of an administrator.
+    pub async fn create_api_key_with(
+        &self,
+        who: &Principal,
+        workspace: i64,
+        name: &str,
+        base_role: &str,
+        scopes: &[String],
+    ) -> Result<(ApiKey, String), Error> {
+        if scopes
+            .iter()
+            .any(|s| !SCOPES.contains(&s.as_str()) || (s == "structure" && base_role != "admin"))
+        {
+            return Err(one(
+                "scopes",
+                FieldError::new("scopes", "api_key.scope_not_valid"),
+            ));
+        }
         let name = name.trim().to_string();
         if name.is_empty()
             || name.chars().count() > KEY_NAME_MAX
@@ -1078,14 +1106,15 @@ impl Auth {
         .map_err(internal)?;
         let secret = token::new_token();
         sqlx::query(
-            "INSERT INTO meta.session (token_hash, user_id, kind, workspace_id, label, expires_at, created_by) \
-             VALUES ($1, $2, 'api_key', $3, $4, 'infinity', $5)",
+            "INSERT INTO meta.session (token_hash, user_id, kind, workspace_id, label, expires_at, created_by, scopes) \
+             VALUES ($1, $2, 'api_key', $3, $4, 'infinity', $5, $6)",
         )
         .bind(token::hash(&secret))
         .bind(id)
         .bind(workspace)
         .bind(&name)
         .bind(who.user_id)
+        .bind(scopes)
         .execute(&mut *tx)
         .await
         .map_err(internal)?;
@@ -1095,7 +1124,7 @@ impl Auth {
             standing.organization,
             Some(workspace),
             "api_key.created",
-            json!({ "key": id.to_string(), "name": name, "role": base_role }),
+            json!({ "key": id.to_string(), "name": name, "role": base_role, "scopes": scopes }),
         )
         .await?;
         tx.commit().await.map_err(internal)?;
@@ -1106,6 +1135,7 @@ impl Auth {
                 base_role: base_role.to_string(),
                 created_at: row.get("created_at"),
                 last_used_at: None,
+                scopes: scopes.to_vec(),
             },
             secret,
         ))
@@ -1116,7 +1146,7 @@ impl Auth {
         let mut conn = self.pool().acquire().await.map_err(internal)?;
         managed(&mut conn, who, workspace).await?;
         let rows = sqlx::query(
-            "SELECT u.id, u.display_name, m.base_role, s.created_at, \
+            "SELECT u.id, u.display_name, m.base_role, s.created_at, s.scopes, \
                     CASE WHEN s.last_seen_at > s.created_at THEN s.last_seen_at END AS last_used_at \
              FROM meta.session s JOIN meta.usr u ON u.id = s.user_id AND u.kind = 'api_key' AND u.state = 'active' \
              JOIN meta.membership m ON m.workspace_id = s.workspace_id AND m.user_id = u.id \
@@ -1134,6 +1164,7 @@ impl Auth {
                 base_role: row.get("base_role"),
                 created_at: row.get("created_at"),
                 last_used_at: row.get("last_used_at"),
+                scopes: row.get("scopes"),
             })
             .collect())
     }
@@ -1199,6 +1230,18 @@ impl Auth {
         key: &str,
         client: Option<IpAddr>,
     ) -> Result<Option<(Principal, i64)>, Error> {
+        Ok(self
+            .authenticate_key_with_scopes(key, client)
+            .await?
+            .map(|(principal, workspace, _)| (principal, workspace)))
+    }
+
+    /// [`Auth::authenticate_key`] with the scopes of the key.
+    pub async fn authenticate_key_with_scopes(
+        &self,
+        key: &str,
+        client: Option<IpAddr>,
+    ) -> Result<Option<(Principal, i64, Vec<String>)>, Error> {
         if key.is_empty() || key.len() > 200 {
             return Ok(None);
         }
@@ -1206,7 +1249,7 @@ impl Auth {
             "WITH touched AS ( \
                UPDATE meta.session SET last_seen_at = now() \
                WHERE token_hash = $1 AND kind = 'api_key' AND last_seen_at < now() - interval '1 minute') \
-             SELECT u.id, u.display_name, u.locale, u.time_zone, s.workspace_id \
+             SELECT u.id, u.display_name, u.locale, u.time_zone, s.workspace_id, s.scopes \
              FROM meta.session s JOIN meta.usr u ON u.id = s.user_id AND u.state = 'active' \
              WHERE s.token_hash = $1 AND s.kind = 'api_key' AND s.workspace_id IS NOT NULL \
                AND s.expires_at > now() AND s.absolute_expires_at > now()",
@@ -1229,6 +1272,7 @@ impl Auth {
                 key,
             ),
             row.get("workspace_id"),
+            row.get("scopes"),
         )))
     }
 }

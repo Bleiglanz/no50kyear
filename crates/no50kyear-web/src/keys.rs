@@ -62,6 +62,9 @@ fn content(
         @for key in keys {
             div.nx-row data-key=(key.id) {
                 span.nx-row-name { (key.name) }
+                @if key.scopes.iter().any(|s| s == "structure") {
+                    span.nx-tag { (i18n::t(l, "api_key.structure")) }
+                }
                 span.nx-note {
                     (role(&key.base_role)) " · " (format::instant(l, key.created_at, zone)) " · "
                     @match key.last_used_at {
@@ -79,6 +82,13 @@ fn content(
             (form_start(&inside.principal.csrf(), problems))
             (field(&i18n::t(l, "form.name"), "name", "text", given(typed, "name"), true, problems))
             (select(&i18n::t(l, "member.base_role"), "base_role", &roles, given(typed, "base_role"), problems))
+            label.nx-check {
+                input type="checkbox" name="scope" value="structure" checked[given(typed, "scope") == "structure"];
+                span { (i18n::t(l, "api_key.scope_structure")) }
+            }
+            @if let Some(problem) = problems.field("scopes") {
+                span.nx-field-error role="alert" { (problem) }
+            }
             button type="submit" { (i18n::t(l, "form.create")) }
         }
     }
@@ -137,11 +147,16 @@ pub async fn create(
     };
     let made = state
         .auth
-        .create_api_key(
+        .create_api_key_with(
             &inside.principal,
             inside.ws(),
             given(&pairs, "name"),
             given(&pairs, "base_role"),
+            &pairs
+                .iter()
+                .filter(|(n, _)| n == "scope")
+                .map(|(_, v)| v.clone())
+                .collect::<Vec<_>>(),
         )
         .await;
     match made {
