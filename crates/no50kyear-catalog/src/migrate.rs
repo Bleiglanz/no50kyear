@@ -150,6 +150,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "webhooks",
         sql: include_str!("../../../migrations/0027_webhooks.sql"),
     },
+    Migration {
+        version: 28,
+        name: "inbound_hooks",
+        sql: include_str!("../../../migrations/0028_inbound_hooks.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

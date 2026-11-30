@@ -278,6 +278,20 @@ pub fn router(state: AppState) -> Router {
             get(table::rules::show).put(table::rules::save),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/inbound",
+            get(table::inbound::list).post(table::inbound::create),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/inbound/{hook}",
+            get(table::inbound::show)
+                .put(table::inbound::save)
+                .delete(table::inbound::delete),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/inbound/{hook}/secret",
+            post(table::inbound::renew),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/automations",
             get(table::automations::list).post(table::automations::create),
         )

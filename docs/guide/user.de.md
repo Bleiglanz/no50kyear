@@ -663,6 +663,14 @@ der Sprache dessen, der die Änderung macht.
   zugestellt oder fehlgeschlagen, mit der Antwort der Gegenseite —, und
   ein Aufruf lässt sich erneut senden. Die Installation ruft nur Adressen
   auf, die ihr Betreiber erlaubt.
+- **Eingehende Webhooks** (Felderseite der Tabelle, „Eingehende Webhooks
+  dieser Tabelle“): eine Adresse, die ein anderes System mit JSON aufruft —
+  jeder Aufruf legt einen Datensatz an oder ändert den, dessen
+  Schlüsselfeld den mitgebrachten Wert hat. Für jedes Feld geben Sie an, wo
+  im JSON es steht (`/item/name`). Das Geheimnis wird einmal angezeigt; das
+  aufrufende System sendet es mit jedem Aufruf. Ein Aufruf handelt als die
+  Automatisierung des Arbeitsbereichs (sie braucht eine Rolle); die Seite
+  listet die letzten Aufrufe und warum einer abgelehnt wurde.
 - **Nach Zeitplan** statt bei Änderungen: Zeiten als Cron-Ausdruck
   (Minute Stunde Tag Monat Wochentag, „0 6 * * 1-5“ ist sechs Uhr an
   jedem Werktag) in einer Zeitzone. Zu jeder Zeit läuft sie für jeden

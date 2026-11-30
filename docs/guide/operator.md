@@ -303,6 +303,14 @@ allow fails at once. The secret is never readable through the
 application's database role; the delivering job reads it as the owner.
 Webhooks and their deliveries are not in backups.
 
+**Inbound webhooks.** Other systems call `POST /hooks/{workspace}/{app}/{name}`
+on the public address with a JSON body of at most 1 MB and the hook's
+secret (`Authorization: Bearer …`, or a signature as above). Let a
+reverse proxy pass bodies of that size. Each hook takes 60 calls a
+minute. A call acts as the automation principal of its workspace and
+ends its session when it ends. Inbound webhooks and their log are not in
+backups.
+
 ## Public links
 
 Administrators of a workspace can make read-only links to a view (since

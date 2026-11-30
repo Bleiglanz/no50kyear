@@ -18,6 +18,7 @@
 //! the status ADR 9 gives its kind.
 
 mod http;
+mod inbound;
 mod openapi;
 mod records;
 
@@ -44,6 +45,9 @@ use sqlx::{Postgres, Transaction};
 /// Requests a key may make in a minute, and at once.
 const PER_MINUTE: u32 = 600;
 const BURST: u32 = 100;
+/// Calls an inbound webhook takes in a minute, and at once.
+const HOOK_PER_MINUTE: u32 = 60;
+const HOOK_BURST: u32 = 20;
 
 /// What the API needs of the process.
 #[derive(Clone)]
@@ -54,6 +58,8 @@ pub struct ApiState {
     /// What `nx.http` of page scripts may reach; nothing unless set.
     pub outbound: Arc<no50kyear_script::http::Outbound>,
     limiter: Arc<DefaultKeyedRateLimiter<uuid::Uuid>>,
+    /// Calls of each inbound webhook (plan 6.4c).
+    pub(crate) hooks: Arc<DefaultKeyedRateLimiter<i64>>,
 }
 
 impl ApiState {
@@ -67,6 +73,10 @@ impl ApiState {
             catalog,
             outbound: Arc::new(no50kyear_script::http::Outbound::none()),
             limiter: Arc::new(RateLimiter::keyed(quota)),
+            hooks: Arc::new(RateLimiter::keyed(
+                Quota::per_minute(NonZeroU32::new(HOOK_PER_MINUTE).expect("above zero"))
+                    .allow_burst(NonZeroU32::new(HOOK_BURST).expect("above zero")),
+            )),
         }
     }
 
@@ -97,6 +107,12 @@ pub fn router(state: ApiState) -> Router {
                 .patch(records::change_many),
         )
         .route(&format!("{table}/records/upsert"), post(records::upsert))
+        .route(
+            "/hooks/{ws}/{app}/{name}",
+            post(inbound::receive).layer(axum::extract::DefaultBodyLimit::max(
+                no50kyear_records::inbound::BODY_MAX + 1,
+            )),
+        )
         .route(&format!("{table}/records/changes"), get(records::changes))
         .route(
             &format!("{table}/records/import/csv"),

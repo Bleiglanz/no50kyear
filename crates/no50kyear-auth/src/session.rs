@@ -365,6 +365,57 @@ impl Auth {
             .ok_or_else(|| Error::new(ErrorKind::NotFound, "auth.no_such_user"))
     }
 
+    /// A call of an inbound webhook (plan 6.4c): finds the hook by its
+    /// address, lets `check` decide whether the call carries its secret,
+    /// and opens a session of five minutes in the workspace for its
+    /// automation principal, which the call acts as. Gives the hook's id
+    /// and the session's token, which [`Auth::end_inbound_session`] ends. None for
+    /// an address that is no hook, a hook that is off and a call without
+    /// its secret alike: the caller answers the same to each.
+    pub async fn inbound_session(
+        &self,
+        workspace: i64,
+        app: &str,
+        hook: &str,
+        check: impl FnOnce(&str) -> bool,
+    ) -> Result<Option<(i64, String)>, Error> {
+        let found: Option<(i64, String, bool)> = sqlx::query_as(
+            "SELECT h.id, h.secret, h.enabled FROM meta.inbound_hook h JOIN meta.app a ON a.id = h.app_id \
+             WHERE h.workspace_id = $1 AND a.workspace_id = $1 AND a.internal_name = $2 AND h.internal_name = $3",
+        )
+        .bind(workspace)
+        .bind(app)
+        .bind(hook)
+        .fetch_optional(self.db.auth())
+        .await
+        .map_err(internal)?;
+        let Some((id, secret, enabled)) = found else {
+            return Ok(None);
+        };
+        if !enabled || !check(&secret) {
+            return Ok(None);
+        }
+        let principal: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM meta.automation_principal WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(self.db.auth())
+        .await
+        .map_err(internal)?;
+        let Some(user) = principal else {
+            return Err(Error::new(ErrorKind::NotValid, "inbound.no_principal"));
+        };
+        let token = issue_job_session(self.db.auth(), user, workspace, Duration::from_secs(300))
+            .await
+            .map_err(internal)?;
+        Ok(Some((id, token)))
+    }
+
+    /// Ends a session this crate opened for a call ([`Auth::inbound_session`]).
+    pub async fn end_inbound_session(&self, token: &str) -> Result<(), Error> {
+        revoke(self.db.auth(), token).await.map_err(internal)
+    }
+
     /// The token of a principal, to end its session: only this crate reads it.
     pub async fn end(&self, who: &Principal) -> Result<(), Error> {
         self.logout(&who.token).await

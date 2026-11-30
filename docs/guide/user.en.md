@@ -578,6 +578,13 @@ change.
   once. Each webhook lists its latest calls — waiting, delivered or
   failed, with what the other side answered — and a call can be sent
   again. The installation calls only addresses its operator allows.
+- **Inbound webhooks** (the table's fields page, “Inbound webhooks of
+  this table”): an address another system calls with JSON — each call
+  makes a record, or changes the one whose key field has the value it
+  brings. For each field you say where in the JSON it is (`/item/name`).
+  The secret is shown once; the calling system sends it with each call.
+  A call acts as the automation of the workspace (it needs a role); the
+  page lists the latest calls and why one was refused.
 - **On a schedule** instead of on changes: times as a cron expression
   (minute hour day month weekday, “0 6 * * 1-5” is six o'clock every
   weekday) in a time zone. At each time it runs on every record where its

@@ -407,6 +407,48 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/inbound",
+        "GET",
+        "/w/4/a/lab/t/items/inbound",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/inbound",
+        "POST",
+        "/w/4/a/lab/t/items/inbound",
+        "name=X&mode=create&map.name=%2Fname",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/inbound/{hook}",
+        "GET",
+        "/w/4/a/lab/t/items/inbound/orders",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/inbound/{hook}",
+        "PUT",
+        "/w/4/a/lab/t/items/inbound/orders",
+        "mode=create&map.name=%2Fname&enabled=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/inbound/{hook}",
+        "DELETE",
+        "/w/4/a/lab/t/items/inbound/orders",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/inbound/{hook}/secret",
+        "POST",
+        "/w/4/a/lab/t/items/inbound/orders/secret",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings/mail",
         "PATCH",
         "/w/4/settings/mail",
@@ -1377,6 +1419,15 @@ async fn world(site: &Site) -> Browser {
         .post(site, "/w/4/a/lab/t/items/prints", "name=Sheet")
         .await;
     assert_eq!(sheet.status, StatusCode::NO_CONTENT, "{}", sheet.body);
+    // An inbound webhook, for the addresses of inbound webhooks.
+    let inbound = olga
+        .post(
+            site,
+            "/w/4/a/lab/t/items/inbound",
+            "name=Orders&mode=create&map.name=%2Fname",
+        )
+        .await;
+    assert_eq!(inbound.status, StatusCode::OK, "{}", inbound.body);
     // A webhook, for the addresses of webhooks.
     let hook = olga
         .post(

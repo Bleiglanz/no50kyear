@@ -42,6 +42,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **Automations on a schedule:** times as a cron expression in a time
   zone; each time, the automation runs on the records its condition
   finds, as the automation of the workspace (migration 26).
+- **Inbound webhooks:** other systems call `/hooks/{workspace}/{app}/{name}`
+  with JSON and the hook's secret (bearer or signature); each call makes a
+  record of a table or changes the one its key names, with fields taken
+  from places in the JSON, as the automation of the workspace, with a log
+  of calls (migration 28).
 - **Outbound webhooks:** automations call addresses of other systems with
   the record as JSON, signed with HMAC-SHA256, once the change is saved;
   retried for a day, with a delivery log and “call again” (migration 27).

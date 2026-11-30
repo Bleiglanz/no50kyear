@@ -23,6 +23,7 @@ pub mod forms;
 pub mod history;
 pub mod hooks;
 pub mod import;
+pub mod inbound;
 pub mod links;
 pub mod mails;
 pub mod notifications;
