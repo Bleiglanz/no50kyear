@@ -1179,6 +1179,34 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt",
+        "GET",
+        "/w/4/a/lab/t/items/v/gantt/gantt?at=2026-11-24",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt/move",
+        "PATCH",
+        "/w/4/a/lab/t/items/v/gantt/gantt/move",
+        "record=1&rev=1&days=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt/end",
+        "PATCH",
+        "/w/4/a/lab/t/items/v/gantt/gantt/end",
+        "record=1&rev=1&days=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt/link",
+        "PATCH",
+        "/w/4/a/lab/t/items/v/gantt/gantt/link",
+        "record=1&rev=1&after=2",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
         "GET",
         "/w/4/a/lab/t/items/v/all/row/1",
@@ -1358,6 +1386,17 @@ async fn world(site: &Site) -> Browser {
         )
         .await;
     assert_eq!(calendar.status, StatusCode::NO_CONTENT, "{}", calendar.body);
+    // And one that is a Gantt chart.
+    olga.post(site, "/w/4/a/lab/t/items/views", "from=all&name=Gantt")
+        .await;
+    let gantt = olga
+        .put(
+            site,
+            "/w/4/a/lab/t/items/v/gantt",
+            "name=Gantt&internal_name=gantt&rev=1&c.name.on=1&no_filter=1&gantt_start=due",
+        )
+        .await;
+    assert_eq!(gantt.status, StatusCode::NO_CONTENT, "{}", gantt.body);
     // A file of the workspace: number 1.
     let stored = olga
         .clone()
@@ -1769,6 +1808,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/row/{record}")
             || route.0.ends_with("/board")
             || route.0.ends_with("/calendar")
+            || route.0.ends_with("/gantt")
             || route.0.ends_with("/footer")
             || route.0.contains("/files/")
             || route.0.ends_with("/export")
@@ -1805,6 +1845,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/row/{record}")
             || route.0.ends_with("/board")
             || route.0.ends_with("/calendar")
+            || route.0.ends_with("/gantt")
             || route.0.ends_with("/footer")
             || route.0.contains("/files/")
             || route.0.ends_with("/export")

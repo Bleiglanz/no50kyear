@@ -14,8 +14,9 @@ let last = null;     // the id of the last event, to come back with
 const grid = () => document.getElementById('nx-grid');
 // A page of components (plan 5.4): its stream watches every table they read.
 const page = () => document.getElementById('nx-page');
-// A board or a calendar: shown again as a whole when records change.
-const board = () => document.getElementById('nx-board') ?? document.getElementById('nx-calendar');
+// A board, a calendar or a Gantt chart: shown again as a whole when records change.
+const board = () => document.getElementById('nx-board') ?? document.getElementById('nx-calendar')
+  ?? document.getElementById('nx-gantt');
 
 // A board's counts and sums change with every card, a calendar's entries
 // with every date. Their own scripts do that (assets/js/board.js,
@@ -33,11 +34,15 @@ const busy = (tr) => {
 
 async function fetchRow(tr) {
   const url = grid().dataset.row.replace('{id}', tr.dataset.id);
-  let res;
-  try { res = await fetch(url, { headers: { 'HX-Request': 'true' } }); } catch { return; }
-  if (!res.ok) return;
+  // A request cut off (the page reloads, the network goes) changes nothing.
+  let html;
+  try {
+    const res = await fetch(url, { headers: { 'HX-Request': 'true' } });
+    if (!res.ok) return;
+    html = await res.text();
+  } catch { return; }
   const t = document.createElement('template');
-  t.innerHTML = await res.text();
+  t.innerHTML = html;
   const now = document.getElementById(tr.id);
   if (!now || busy(now)) return;
   const row = t.content.firstElementChild;

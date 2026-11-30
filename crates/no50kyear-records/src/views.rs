@@ -147,13 +147,68 @@ impl Records<'_> {
                 problems.push(FieldError::new("calendar_start", "view.calendar_and_board"));
             }
         }
-        // A gallery, a chart and a pivot (plan 5.2); a view is one kind.
+        if let Some(gantt) = &def.gantt {
+            let start = known(&gantt.start).filter(|f| calendar_field(f.ty));
+            if start.is_none() {
+                problems.push(FieldError::new("gantt_start", "view.gantt_start_not_valid"));
+            }
+            // As in a calendar: the end has the start's type, and an
+            // appointment has its own.
+            if gantt.end.as_deref().is_some_and(|name| {
+                known(name).is_none_or(|f| {
+                    Some(f.ty) != start.map(|s| s.ty)
+                        || name == gantt.start
+                        || f.ty == FieldType::Appointment
+                })
+            }) {
+                problems.push(FieldError::new("gantt_end", "view.gantt_end_not_valid"));
+            }
+            if gantt
+                .progress
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| f.ty != FieldType::Number))
+            {
+                problems.push(FieldError::new(
+                    "gantt_progress",
+                    "view.gantt_progress_not_valid",
+                ));
+            }
+            // A list of many to many has no column: it is among the lists.
+            let lists = self.link_lists();
+            if gantt.depends.as_deref().is_some_and(|name| {
+                known(name)
+                    .or_else(|| lists.iter().copied().find(|f| f.internal_name == name))
+                    .is_none_or(|f| !self.links_to_itself(f))
+            }) {
+                problems.push(FieldError::new(
+                    "gantt_depends",
+                    "view.gantt_depends_not_valid",
+                ));
+            }
+            if gantt
+                .group
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| !board_field(f.ty)))
+            {
+                problems.push(FieldError::new("gantt_group", "view.gantt_group_not_valid"));
+            }
+            if gantt
+                .color
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| f.ty != FieldType::Choice))
+            {
+                problems.push(FieldError::new("gantt_color", "view.gantt_color_not_valid"));
+            }
+        }
+        // A gallery, a chart and a pivot (plan 5.2), a Gantt chart (7.1);
+        // a view is one kind.
         let kinds = [
             def.board.is_some(),
             def.calendar.is_some(),
             def.gallery.is_some(),
             def.chart.is_some(),
             def.pivot.is_some(),
+            def.gantt.is_some(),
         ];
         if kinds.iter().filter(|k| **k).count() > 1 {
             problems.push(FieldError::new("kind", "view.one_kind"));

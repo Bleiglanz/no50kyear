@@ -71,7 +71,8 @@ pub struct ViewQuery {
     /// A calendar: a day of the month or week it shows (`YYYY-MM-DD`).
     #[serde(default)]
     at: Option<String>,
-    /// A calendar: `week`, else a month.
+    /// A calendar: `week`, else a month. A Gantt chart: `day` or `month`,
+    /// else weeks.
     #[serde(default)]
     span: Option<String>,
 }
@@ -1556,6 +1557,8 @@ async fn made(
         chart::read(grid, tx, query).await.map(Some)
     } else if grid.def.pivot.is_some() {
         pivot::read(grid, tx, query).await.map(Some)
+    } else if grid.def.gantt.is_some() {
+        gantt::read(grid, tx, query).await.map(Some)
     } else {
         Ok(None)
     }
@@ -1751,6 +1754,7 @@ pub mod calendar;
 mod chart;
 pub mod export;
 mod gallery;
+pub mod gantt;
 mod pivot;
 pub mod print;
 mod settings;

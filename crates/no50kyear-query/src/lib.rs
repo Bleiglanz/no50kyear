@@ -809,6 +809,20 @@ pub fn junction_select(schema: &str, junction: &str, own: Side, id: i64) -> Buil
         .build_sqlx(PostgresQueryBuilder)
 }
 
+/// The joins of several records in a junction table: (own, other) pairs,
+/// for the ids given on the own side. `junction` is the name the catalog
+/// checked.
+pub fn junction_pairs(schema: &str, junction: &str, own: Side, ids: &[i64]) -> Built {
+    let (own, other) = own.columns();
+    Query::select()
+        .columns([name(own), name(other)])
+        .from((name(schema), name(junction)))
+        .and_where(Expr::col(name(own)).is_in(ids.iter().copied()))
+        .order_by(name(own), Order::Asc)
+        .order_by(name(other), Order::Asc)
+        .build_sqlx(PostgresQueryBuilder)
+}
+
 /// Joins a record with others; a pair that is joined already stays as it is.
 pub fn junction_insert(schema: &str, junction: &str, own: Side, id: i64, others: &[i64]) -> Built {
     let (own, other) = own.columns();

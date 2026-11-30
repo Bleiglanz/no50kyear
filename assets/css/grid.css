@@ -237,3 +237,36 @@ fieldset.nx-signature > legend { padding: 0; }
 .nx-cond[hidden] { display: none; }
 .nx-cond[data-locked] { opacity: .6; }
 .nx-form-condition { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; flex-basis: 100%; }
+
+/* The Gantt chart (plan 7.1): labels on the left, the SVG time line on the right. */
+.nx-gantt-body { display: grid; grid-template-columns: minmax(10rem, 16rem) 1fr; border: 1px solid var(--nx-line); }
+.nx-gantt-labels { border-right: 1px solid var(--nx-line); min-width: 0; }
+.nx-gantt-label, .nx-gantt-group { display: block; height: 30px; line-height: 30px; padding: 0 .5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-sizing: border-box; }
+.nx-gantt-group { font-weight: 600; background: var(--nx-surface); }
+.nx-gantt-scroll { overflow-x: auto; min-width: 0; }
+.nx-gantt-chart { display: block; font-size: 11px; }
+.nx-gantt-chart text { fill: var(--nx-muted); }
+.nx-gantt-band { fill: none; stroke: var(--nx-line); }
+.nx-gantt-weekend { fill: var(--nx-surface); }
+.nx-gantt-grouprow { fill: var(--nx-surface); }
+.nx-gantt-today { stroke: var(--nx-danger); stroke-width: 2; }
+.nx-gantt-arrow { fill: none; stroke: var(--nx-muted); stroke-width: 1.5; }
+.nx-gantt-hit { fill: none; stroke: transparent; stroke-width: 10; cursor: pointer; }
+.nx-gantt-hit:hover { stroke: var(--nx-danger); stroke-opacity: .25; }
+#nx-gantt-arrow path { fill: var(--nx-muted); }
+.nx-gbar-box { fill: var(--nx-accent); opacity: .35; }
+.nx-gbar-done { fill: var(--nx-accent); opacity: .8; pointer-events: none; }
+.nx-gbar { cursor: pointer; }
+.nx-gbar[data-movable] { cursor: grab; touch-action: none; }
+.nx-gbar-end { fill: transparent; cursor: ew-resize; }
+.nx-gbar-link { fill: var(--nx-surface); stroke: var(--nx-muted); cursor: crosshair; }
+.nx-gbar-link:hover { stroke: var(--nx-accent); }
+.nx-gantt-drawing { stroke: var(--nx-accent); stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
+.nx-gbar[data-color="red"] .nx-gbar-box, .nx-gbar[data-color="red"] .nx-gbar-done { fill: var(--nx-c-red); }
+.nx-gbar[data-color="orange"] .nx-gbar-box, .nx-gbar[data-color="orange"] .nx-gbar-done { fill: var(--nx-c-orange); }
+.nx-gbar[data-color="yellow"] .nx-gbar-box, .nx-gbar[data-color="yellow"] .nx-gbar-done { fill: var(--nx-c-yellow); }
+.nx-gbar[data-color="green"] .nx-gbar-box, .nx-gbar[data-color="green"] .nx-gbar-done { fill: var(--nx-c-green); }
+.nx-gbar[data-color="teal"] .nx-gbar-box, .nx-gbar[data-color="teal"] .nx-gbar-done { fill: var(--nx-c-teal); }
+.nx-gbar[data-color="blue"] .nx-gbar-box, .nx-gbar[data-color="blue"] .nx-gbar-done { fill: var(--nx-c-blue); }
+.nx-gbar[data-color="purple"] .nx-gbar-box, .nx-gbar[data-color="purple"] .nx-gbar-done { fill: var(--nx-c-purple); }
+.nx-gbar[data-color="pink"] .nx-gbar-box, .nx-gbar[data-color="pink"] .nx-gbar-done { fill: var(--nx-c-pink); }

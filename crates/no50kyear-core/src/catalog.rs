@@ -138,7 +138,7 @@ text_enum!(RelationSide { A => "a", B => "b" });
 text_enum!(Action { Read => "read", Create => "create", Edit => "edit", Delete => "delete" });
 text_enum!(ViewKind {
     Table => "table", Kanban => "kanban", Calendar => "calendar", Gallery => "gallery", Chart => "chart",
-    Pivot => "pivot",
+    Pivot => "pivot", Gantt => "gantt",
 });
 text_enum!(Locale { De => "de", En => "en" });
 text_enum!(
@@ -679,6 +679,9 @@ pub struct ViewDef {
     /// Shown as a pivot table (plan 5.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<Pivot>,
+    /// Shown as a Gantt chart (plan 7.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gantt: Option<Gantt>,
     /// Rows or cells coloured where a condition holds (plan 5.3), the
     /// first rule that holds first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -713,6 +716,35 @@ pub struct Calendar {
     pub end: Option<String>,
     /// Internal name of a single-choice field whose options' colours the
     /// entries have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// A view as a Gantt chart (plan 7.1): a bar for every record from its
+/// start to its end on a time line, one row each, the arrows of its
+/// dependencies between them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Gantt {
+    /// Internal name of the date, date-time or appointment field where a
+    /// record begins (an appointment is its end too).
+    pub start: String,
+    /// Internal name of a field of the start's type where it ends; none:
+    /// it lasts one day, or as long as its appointment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    /// Internal name of a number field, 0 to 100: how much of it is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<String>,
+    /// Internal name of a link field of the table to itself: the records
+    /// a record waits for (a link to one, or a list of many to many).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depends: Option<String>,
+    /// Internal name of a field whose values are groups of rows: a single
+    /// choice, a user or a link to one record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Internal name of a single-choice field whose options' colours the
+    /// bars have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
 }
@@ -831,6 +863,8 @@ impl ViewDef {
             ViewKind::Chart
         } else if self.pivot.is_some() {
             ViewKind::Pivot
+        } else if self.gantt.is_some() {
+            ViewKind::Gantt
         } else {
             ViewKind::Table
         }
@@ -853,6 +887,8 @@ impl Document for ViewDef {
         "chart",
         "pivot",
         "formats",
+        "actions",
+        "gantt",
     ];
 }
 

@@ -58,7 +58,8 @@ fi
 case "$("$OLD" --version | awk '{print $2}')" in
   0.1.0) OLD_AT=10 ;;
   0.4.0) OLD_AT=21 ;;
-  *) echo "FAIL $OLD is neither 0.1.0 nor 0.4.0"; exit 1 ;;
+  0.5.0) OLD_AT=30 ;;
+  *) echo "FAIL $OLD is not 0.1.0, 0.4.0 or 0.5.0"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
 NEW=$ROOT/target/debug/no50kyear
@@ -138,7 +139,7 @@ check "0.1.0 wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/b
 
 echo; echo "## this binary migrates it"
 check "migrate" "$NEW" migrate
-check "the database is at migration 30" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 30
+check "the database is at migration 31" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 31
 check "doctor finds nothing wrong" "$NEW" doctor
 snapshot > "$STATE/after"
 if diff -u "$STATE/before" "$STATE/after"; then ok "records, views, forms, translations, history and rules are unchanged"; else bad "something changed in the upgrade"; fi

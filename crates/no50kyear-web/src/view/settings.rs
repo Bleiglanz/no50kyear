@@ -267,6 +267,43 @@ pub(super) fn panel(
                     p.nx-note { (i18n::t(l, "calendar.hint")) }
                 }
 
+                // A Gantt chart (plan 7.1).
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "gantt.settings")) }
+                    @for code in ["gantt_start", "gantt_end", "gantt_progress", "gantt_depends", "gantt_group", "gantt_color"] {
+                        @if let Some(problem) = problems.field(code) {
+                            span.nx-field-error role="alert" { (problem) }
+                        }
+                    }
+                    @let saved = grid.def.gantt.clone().unwrap_or_default();
+                    @let gantt_fields = grid.records.readable();
+                    @let gantt_dates: Vec<&Field> = gantt_fields.iter().copied().filter(|f| no50kyear_records::views::calendar_field(f.ty)).collect();
+                    @let gantt_numbers: Vec<&Field> = gantt_fields.iter().copied().filter(|f| f.ty == FieldType::Number).collect();
+                    @let gantt_links: Vec<&Field> = gantt_fields.iter().copied().chain(grid.records.link_lists()).filter(|f| grid.records.links_to_itself(f)).collect();
+                    @let gantt_groups: Vec<&Field> = gantt_fields.iter().copied().filter(|f| no50kyear_records::views::board_field(f.ty)).collect();
+                    @let gantt_choices: Vec<&Field> = gantt_fields.iter().copied().filter(|f| f.ty == FieldType::Choice).collect();
+                    @for (name, label, list, saved_value, none) in [
+                        ("gantt_start", "gantt.start", &gantt_dates, saved.start.as_str(), "gantt.none"),
+                        ("gantt_end", "gantt.end", &gantt_dates, saved.end.as_deref().unwrap_or(""), ""),
+                        ("gantt_progress", "gantt.progress", &gantt_numbers, saved.progress.as_deref().unwrap_or(""), ""),
+                        ("gantt_depends", "gantt.depends", &gantt_links, saved.depends.as_deref().unwrap_or(""), ""),
+                        ("gantt_group", "gantt.group", &gantt_groups, saved.group.as_deref().unwrap_or(""), ""),
+                        ("gantt_color", "gantt.color", &gantt_choices, saved.color.as_deref().unwrap_or(""), ""),
+                    ] {
+                        label.nx-field {
+                            span.nx-field-label { (gantt_label(l, label)) }
+                            select name=(name) {
+                                @let chosen = value(name, saved_value);
+                                option value="" { @if none.is_empty() { "—" } @else { (i18n::t(l, "gantt.none")) } }
+                                @for field in list {
+                                    option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                                }
+                            }
+                        }
+                    }
+                    p.nx-note { (i18n::t(l, "gantt.hint")) }
+                }
+
                 // Conditional formatting (plan 5.3): up to five rules of one test each.
                 fieldset.nx-view-part {
                     legend { (i18n::t(l, "highlight.settings")) }
@@ -631,6 +668,22 @@ fn definition(grid: &Grid, sent: &[(String, String)]) -> Result<ViewDef, Error> 
             color: other("calendar_color"),
         });
     }
+    // A start field for the Gantt chart: the view is one.
+    if let Some(start) = typed(sent, "gantt_start").filter(|f| !f.is_empty()) {
+        let other = |name: &str| {
+            typed(sent, name)
+                .filter(|f| !f.is_empty())
+                .map(String::from)
+        };
+        def.gantt = Some(no50kyear_core::catalog::Gantt {
+            start: start.to_string(),
+            end: other("gantt_end"),
+            progress: other("gantt_progress"),
+            depends: other("gantt_depends"),
+            group: other("gantt_group"),
+            color: other("gantt_color"),
+        });
+    }
     // A measure as the form sends it: `aggregate:field`, or nothing for the count.
     let measure = |name: &str| -> Result<Option<no50kyear_core::catalog::Measure>, Error> {
         match typed(sent, name).filter(|m| !m.is_empty()) {
@@ -843,5 +896,18 @@ pub async fn delete_view(
     match done {
         Ok(()) => page::go(&inside.visitor, &grid.place.base()),
         Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// The label of a control of the Gantt chart's settings: literal keys, so
+/// that the check of message keys sees them.
+fn gantt_label(l: Locale, key: &str) -> String {
+    match key {
+        "gantt.start" => i18n::t(l, "gantt.start"),
+        "gantt.end" => i18n::t(l, "gantt.end"),
+        "gantt.progress" => i18n::t(l, "gantt.progress"),
+        "gantt.depends" => i18n::t(l, "gantt.depends"),
+        "gantt.group" => i18n::t(l, "gantt.group"),
+        _ => i18n::t(l, "gantt.color"),
     }
 }

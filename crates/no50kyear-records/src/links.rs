@@ -227,6 +227,54 @@ impl<'a> Records<'a> {
         ))
     }
 
+    /// Whether a link field leads from this table to itself and says which
+    /// records a record follows: a link to one record, or a list of many
+    /// to many (whose side b is its own list). A list that is the other
+    /// side of a link to one says which records follow it instead.
+    pub fn links_to_itself(&self, field: &Field) -> bool {
+        let to_self = field
+            .link
+            .as_ref()
+            .is_some_and(|l| l.target_tbl_id == self.table.id);
+        to_self
+            && field.tbl_id == self.table.id
+            && match field.ty {
+                FieldType::LinkOne => field.physical_column.is_some(),
+                FieldType::LinkMany => self.is_set(field),
+                _ => false,
+            }
+    }
+
+    /// The joins of a list of many to many for several records of this
+    /// table: (record, joined record) pairs, as the caller sees the
+    /// junction. Empty for a field that is no such list.
+    pub async fn joins(
+        &self,
+        conn: &mut PgConnection,
+        field: &Field,
+        ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, Error> {
+        let Some((junction, side)) = self.junction(field) else {
+            return Ok(Vec::new());
+        };
+        if ids.is_empty() || !self.link_lists().iter().any(|f| f.id == field.id) {
+            return Ok(Vec::new());
+        }
+        let (sql, bound) = no50kyear_query::junction_pairs(
+            &self.catalog.workspace.schema_name,
+            junction,
+            side,
+            ids,
+        );
+        Ok(sqlx::query_with(sqlx::AssertSqlSafe(sql), bound)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(internal)?
+            .iter()
+            .map(|r| (r.get::<i64, _>(0), r.get::<i64, _>(1)))
+            .collect())
+    }
+
     /// Whether a list of links is edited as a set (many to many) rather
     /// than through the link fields of the records in it.
     pub fn is_set(&self, field: &Field) -> bool {

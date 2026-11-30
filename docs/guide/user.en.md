@@ -116,6 +116,31 @@ midnight is not on the next day). The last day of an entry that has an
 end has a handle at its right edge: drag it to another day and the entry
 ends there, at the same time of day — an end before the start is refused.
 
+## Gantt charts (since 0.6)
+
+A view can be a Gantt chart. An administrator chooses in the view's
+settings ("Gantt chart") where the bars begin — a date, date-time or
+appointment field — and optionally where they end, a number field that
+says how much of a record is done (0 to 100, drawn as the darker part of
+its bar), a link of the table to itself whose records a record waits for
+(a link to one record, or a list of many to many), a field to group the
+rows by (a single choice, a user or a link to one record) and a single
+choice whose colours the bars get.
+
+Every record is a row, with a bar from its first to its last day; today
+is a red line. "Days", "Weeks" and "Months" change the scale, the arrows
+go back and ahead, and the address says where the chart stands. A chart
+shows up to 300 records; filter to see the others.
+
+If you may edit the dates, drag a bar sideways to move it — start and
+end move by as many days — and drag its right edge to change its end;
+an end before the start is refused. If you may edit the link, drag the
+dot behind a bar onto another bar: that one now waits for the first,
+and an arrow shows it. Click an arrow to take that dependency away. With
+a link to one record, a record waits for one other only, and drawing a
+new arrow replaces the old one. A click on a bar or on a name opens the
+record. A Gantt chart can be a component of a page, like any view.
+
 ## Galleries, charts and pivot tables
 
 Since 0.4 a view can also be one of these; an administrator sets it in

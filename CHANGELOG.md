@@ -6,6 +6,12 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 ## Unreleased
 
+- A view can be a **Gantt chart** (plan 7.1): a bar per record from its
+  start to its end, by days, weeks or months, with progress, groups,
+  colours and today marked; bars are dragged to move them and stretched
+  at their end, and a dependency is drawn from one bar to another through
+  a link of the table to itself, shown as an arrow and taken away by a
+  click. Also as a component of a page. Migration 31.
 - `no50kyear restore --adopt`: a new workspace from a backup becomes the
   restoring person's, as when a sample is installed from the pages — no
   placeholders for the people the backup names.

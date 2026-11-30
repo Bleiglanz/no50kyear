@@ -95,7 +95,8 @@ async function stretched(entry, to) {
 }
 
 document.addEventListener('pointerdown', (event) => {
-  const handle = event.target instanceof Element ? event.target.closest('[data-end-handle]') : null;
+  // Only the handle of a calendar entry: other views have handles of their own.
+  const handle = event.target instanceof Element ? event.target.closest('.nx-centry [data-end-handle]') : null;
   if (!handle) return;
   event.preventDefault();
   event.stopPropagation();

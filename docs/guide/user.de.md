@@ -134,6 +134,36 @@ mit Ende hat am rechten Rand einen Griff: Ziehen Sie ihn auf einen anderen
 Tag, endet der Eintrag dort, zur selben Uhrzeit — ein Ende vor dem Beginn
 wird abgelehnt.
 
+## Gantt-Diagramme (ab 0.6)
+
+Eine Ansicht kann ein Gantt-Diagramm sein. Eine Administratorin wählt in
+den Einstellungen der Ansicht („Gantt-Diagramm“), wo die Balken beginnen
+– ein Datums-, Datum-Zeit- oder Termin-Feld – und wahlweise, wo sie
+enden, ein Zahlenfeld, das sagt, wie viel eines Datensatzes erledigt ist
+(0 bis 100, als dunklerer Teil des Balkens gezeichnet), eine Verknüpfung
+der Tabelle mit sich selbst, auf deren Datensätze ein Datensatz wartet
+(eine Verknüpfung zu einem Datensatz oder eine Liste von vielen zu
+vielen), ein Feld, nach dem die Zeilen gruppiert werden (eine einfache
+Auswahl, ein Benutzer oder eine Verknüpfung zu einem Datensatz), und eine
+einfache Auswahl, deren Farben die Balken bekommen.
+
+Jeder Datensatz ist eine Zeile mit einem Balken von seinem ersten bis zu
+seinem letzten Tag; heute ist eine rote Linie. „Tage“, „Wochen“ und
+„Monate“ ändern den Maßstab, die Pfeile gehen zurück und weiter, und die
+Adresse sagt, wo das Diagramm steht. Ein Diagramm zeigt bis zu 300
+Datensätze; ein Filter zeigt die anderen.
+
+Wer die Daten ändern darf, zieht einen Balken zur Seite, um ihn zu
+verschieben – Beginn und Ende rücken um ebenso viele Tage –, und zieht
+seinen rechten Rand, um sein Ende zu ändern; ein Ende vor dem Beginn
+wird abgelehnt. Wer die Verknüpfung ändern darf, zieht den Punkt hinter
+einem Balken auf einen anderen Balken: Dieser wartet dann auf den
+ersten, und ein Pfeil zeigt es. Ein Klick auf einen Pfeil nimmt diese
+Abhängigkeit weg. Mit einer Verknüpfung zu einem Datensatz wartet ein
+Datensatz nur auf einen anderen, und ein neuer Pfeil ersetzt den alten.
+Ein Klick auf einen Balken oder einen Namen öffnet den Datensatz. Ein
+Gantt-Diagramm kann wie jede Ansicht eine Komponente einer Seite sein.
+
 ## Galerien, Diagramme und Pivot-Tabellen
 
 Seit 0.4 kann eine Ansicht auch eines davon sein; ein Administrator legt

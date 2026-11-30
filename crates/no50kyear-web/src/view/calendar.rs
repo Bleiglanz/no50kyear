@@ -80,7 +80,7 @@ impl Period {
     }
 }
 
-fn month_name(l: Locale, month: u32) -> String {
+pub(super) fn month_name(l: Locale, month: u32) -> String {
     match month {
         1 => i18n::t(l, "calendar.january"),
         2 => i18n::t(l, "calendar.february"),
@@ -111,10 +111,10 @@ fn weekdays(l: Locale) -> [String; 7] {
 }
 
 /// The fields of the calendar as this visitor reads them.
-struct Fields<'a> {
-    start: &'a Field,
-    end: Option<&'a Field>,
-    color: Option<&'a Field>,
+pub(super) struct Fields<'a> {
+    pub(super) start: &'a Field,
+    pub(super) end: Option<&'a Field>,
+    pub(super) color: Option<&'a Field>,
 }
 
 fn fields<'a>(grid: &Grid<'a>, calendar: &Calendar) -> Result<Fields<'a>, Error> {
@@ -132,7 +132,7 @@ fn fields<'a>(grid: &Grid<'a>, calendar: &Calendar) -> Result<Fields<'a>, Error>
 
 /// The day of a value of the start or end field, in the visitor's time
 /// zone; of an appointment, the day it starts on.
-fn day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
+pub(super) fn day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
     match value {
         Value::Date(d) => Some(*d),
         Value::Instant(t) | Value::Span(t, _) => Some(t.with_timezone(&zone).date_naive()),
@@ -142,7 +142,7 @@ fn day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
 
 /// The last day an appointment is on: its end is not part of it, so one
 /// that ends at midnight ends the day before.
-fn last_day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
+pub(super) fn last_day(value: &Value, zone: chrono_tz::Tz) -> Option<NaiveDate> {
     match value {
         Value::Span(_, end) => Some(
             (*end - chrono::Duration::microseconds(1))
@@ -166,30 +166,31 @@ fn as_date(field: &Field) -> serde_json::Value {
     }
 }
 
-/// The records that are on one of the days of the period, and what the
-/// view's filter asks.
-fn within(
+/// The records that are on one of the days from `first` to `last`, and
+/// what the view's filter asks.
+pub(super) fn within(
     fields: &Fields,
-    period: &Period,
+    first: NaiveDate,
+    last: NaiveDate,
     filter: Option<serde_json::Value>,
 ) -> serde_json::Value {
     let date = |d: NaiveDate| serde_json::json!({ "op": "lit", "type": "date", "value": d.format("%Y-%m-%d").to_string() });
     let start = as_date(fields.start);
     let begins_before_the_end =
-        serde_json::json!({ "op": "le", "left": start, "right": date(period.last) });
-    let begins_in = serde_json::json!({ "op": "ge", "left": start, "right": date(period.first) });
+        serde_json::json!({ "op": "le", "left": start, "right": date(last) });
+    let begins_in = serde_json::json!({ "op": "ge", "left": start, "right": date(first) });
     let lasts_into = match fields.end {
         // Its own end: on or after the first day (one that ends at its
         // midnight is fetched and not shown there).
         None if fields.start.ty == FieldType::Appointment => serde_json::json!({
             "op": "ge",
             "left": { "op": "date_of", "arg": { "op": "end_of", "arg": { "op": "field", "name": fields.start.internal_name } } },
-            "right": date(period.first),
+            "right": date(first),
         }),
         None => begins_in,
         // Without an end it is a record of one day.
         Some(end) => serde_json::json!({ "op": "or", "args": [
-            { "op": "ge", "left": as_date(end), "right": date(period.first) },
+            { "op": "ge", "left": as_date(end), "right": date(first) },
             { "op": "and", "args": [{ "op": "is_empty", "arg": { "op": "field", "name": end.internal_name } }, begins_in] },
         ]}),
     };
@@ -214,7 +215,7 @@ async fn records(
     let filter = query.request(&grid.def)?.filter;
     let request = PageRequest {
         sort: Some(fields.start.internal_name.clone()),
-        filter: Some(within(fields, period, filter)),
+        filter: Some(within(fields, period.first, period.last, filter)),
         limit: ENTRIES_MAX,
         ..PageRequest::default()
     };
@@ -435,7 +436,7 @@ pub struct Shift {
 
 /// A value of the start or end field moved by a number of days; a
 /// date-time keeps its time of day where the visitor is.
-fn shifted(value: &Value, days: i64, zone: chrono_tz::Tz) -> Result<Value, Error> {
+pub(super) fn shifted(value: &Value, days: i64, zone: chrono_tz::Tz) -> Result<Value, Error> {
     let by = chrono::Duration::days(days);
     Ok(match value {
         Value::Date(d) => Value::Date(d.checked_add_signed(by).ok_or_else(bad_request)?),

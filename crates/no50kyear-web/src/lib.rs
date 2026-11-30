@@ -399,6 +399,22 @@ pub fn router(state: AppState) -> Router {
             patch(view::calendar::move_end),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt",
+            get(view::gantt::show),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt/move",
+            patch(view::gantt::move_bar),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt/end",
+            patch(view::gantt::move_end),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/gantt/link",
+            patch(view::gantt::link),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
             get(view::footer),
         )

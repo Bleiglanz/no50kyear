@@ -2471,6 +2471,7 @@ async fn views_are_saved_by_administrators_and_checked_against_the_table() {
         gallery: None,
         chart: None,
         pivot: None,
+        gantt: None,
         formats: Vec::new(),
         actions: Vec::new(),
     };
