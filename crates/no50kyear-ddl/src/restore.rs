@@ -1549,6 +1549,61 @@ pub async fn load<R: Read + Seek>(
             .map_err(internal)?;
         }
     }
+    // The automations of the tables (plan 6.1) with their versions. They
+    // name fields and tables by internal name, which a restore keeps.
+    for table in &prepared.tables {
+        for automation in list(catalog, "automations")
+            .iter()
+            .filter(|a| number(a, "tbl_id") == table.old_id)
+        {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, position, enabled, run_as, def, version, updated_by) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+                 ON CONFLICT (tbl_id, internal_name) DO UPDATE \
+                 SET name = EXCLUDED.name, position = EXCLUDED.position, enabled = EXCLUDED.enabled, \
+                     run_as = EXCLUDED.run_as, def = EXCLUDED.def, version = EXCLUDED.version \
+                 RETURNING id",
+            )
+            .bind(prepared.workspace)
+            .bind(table.new_id)
+            .bind(text(automation, "name"))
+            .bind(text(automation, "internal_name"))
+            .bind(number(automation, "position") as i32)
+            .bind(automation.get("enabled").and_then(Value::as_bool).unwrap_or(true))
+            .bind(match text(automation, "run_as") {
+                "automation" => "automation",
+                _ => "writer",
+            })
+            .bind(automation.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+            .bind((number(automation, "version") as i32).max(1))
+            .bind(user(automation, "updated_by"))
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(internal)?;
+            let old = number(automation, "id");
+            for version in list(catalog, "automation_versions")
+                .iter()
+                .filter(|v| number(v, "automation_id") == old)
+            {
+                sqlx::query(
+                    "INSERT INTO meta.automation_version (automation_id, workspace_id, version, name, run_as, def, saved_by, saved_at) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now())) \
+                     ON CONFLICT (automation_id, version) DO NOTHING",
+                )
+                .bind(id)
+                .bind(prepared.workspace)
+                .bind((number(version, "version") as i32).max(1))
+                .bind(text(version, "name"))
+                .bind(text(version, "run_as"))
+                .bind(version.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+                .bind(user(version, "saved_by"))
+                .bind(version.get("saved_at").and_then(Value::as_str))
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+            }
+        }
+    }
     // The pages of the apps (plan 5.4), by the internal name of their app,
     // and their components, each after the one that holds it. Their
     // settings name tables, views and fields by internal name and are

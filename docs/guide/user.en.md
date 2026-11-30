@@ -518,6 +518,41 @@ through the pages.
   everyone who uses the app can see and send too: a key for another
   server written into a script is not a secret.
 
+### Automations (since 0.5, being built)
+
+An **automation** of a table does something whenever a record of the
+table is made, changed or deleted: **Automations** on the page of the
+table's fields. It runs on the server, in the same step as the change —
+for a change made in a form, the grid, an import or the REST API alike —
+and if one of its actions fails or refuses, the change is not made.
+*In this version automations can be put together and saved; they run
+from the next one on.*
+
+- **When:** when a record is made, changed or deleted, any of these;
+  for a change, optionally only when one of the fields you tick changes.
+- **Condition:** tests of fields of the record against values — “is”,
+  “is less than”, “is empty” and so on — of which all or one must hold.
+  Without a condition it runs every time.
+- **Actions,** one after the other: set fields of the record; make a
+  record of a table, linked to this one if wanted; set fields of the
+  records a link leads to; delete the record or the records a link leads
+  to; refuse the change with a message in both languages. A field
+  “becomes” a value, or a number “grows by” or “shrinks by” one.
+- **Values** are put together by pointing, as in the formula of a
+  calculated field: fields of the record, numbers, texts, dates, sums,
+  “first with a value”, “if … then … else”, and every field once more as
+  it was **before the change** — “Stock grows by Quantity − Quantity
+  (before the change)” keeps a stock right when a movement is changed.
+- **Acts as** whoever makes the change, with their rights (what they
+  may not do, the automation may not do either), or as the automation of
+  the workspace.
+- **Versions:** every save is a version, listed under the editor with who
+  saved it and when. An automation can be switched off without being
+  deleted, and the automations of a table run in the order of the list
+  (“↑” moves one earlier).
+- A field or table an automation names can be neither renamed nor
+  removed while it does: change the automation first.
+
 ## Who may do what
 
 Members have a role in the workspace: **Administrator**, **Editor**,

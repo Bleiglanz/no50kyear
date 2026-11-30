@@ -778,6 +778,62 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/automations",
+        "GET",
+        "/w/4/a/lab/t/items/automations",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automations",
+        "POST",
+        "/w/4/a/lab/t/items/automations",
+        "name=Mine&ev.create=1&a.0.do=refuse&a.0.msg=No",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automations/order",
+        "POST",
+        "/w/4/a/lab/t/items/automations/order",
+        "order=low",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automations/{automation}",
+        "GET",
+        "/w/4/a/lab/t/items/automations/low",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automations/{automation}",
+        "PUT",
+        "/w/4/a/lab/t/items/automations/low",
+        "name=Low&rev=1&ev.create=1&a.0.do=refuse&a.0.msg=No",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automations/{automation}",
+        "DELETE",
+        "/w/4/a/lab/t/items/automations/low",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automations/{automation}/enabled",
+        "PATCH",
+        "/w/4/a/lab/t/items/automations/low/enabled",
+        "rev=1&enabled=0",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/automation-form",
+        "POST",
+        "/w/4/a/lab/t/items/automation-form",
+        "ev.create=1&do=step_more",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/import",
         "GET",
         "/w/4/a/lab/t/items/import",
@@ -1250,6 +1306,24 @@ async fn world(site: &Site) -> Browser {
         .post(site, "/w/4/a/lab/t/items/prints", "name=Sheet")
         .await;
     assert_eq!(sheet.status, StatusCode::NO_CONTENT, "{}", sheet.body);
+    // An automation, for the addresses of automations; switched off, so it
+    // never takes part in a write of this world.
+    let low = olga
+        .post(
+            site,
+            "/w/4/a/lab/t/items/automations",
+            "name=Low&ev.update=1&a.0.do=refuse&a.0.msg=Low",
+        )
+        .await;
+    assert_eq!(low.status, StatusCode::NO_CONTENT, "{}", low.body);
+    let off = olga
+        .patch(
+            site,
+            "/w/4/a/lab/t/items/automations/low/enabled",
+            "rev=1&enabled=0",
+        )
+        .await;
+    assert_eq!(off.status, StatusCode::NO_CONTENT, "{}", off.body);
     site.t
 .owner_sql(
             "INSERT INTO meta.membership SELECT 4, id, 'none' FROM meta.usr WHERE email = 'erin@example.org'; \

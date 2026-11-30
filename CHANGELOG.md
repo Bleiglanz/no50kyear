@@ -4,6 +4,19 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased (0.5)
+
+- **Automations** (being built): a table can have automations, which run
+  when its records are made, changed or deleted and a condition holds.
+  They set fields, make or change linked records, delete records, or
+  refuse the write with a message. Every save is kept as a version.
+  Fields and tables an automation names cannot be renamed or removed
+  while it names them. Automations are in backups (migration 22). They
+  are put together by pointing on the page “Automations” of a table —
+  conditions as tests of fields, values as in the formula builder, with
+  every field also as it was before the change — and listed there to
+  switch off, order and delete. The running itself follows.
+
 ## 0.4.0 — 2026-11-29
 
 (The number 0.3 is kept for the importer, which comes last. The AI module

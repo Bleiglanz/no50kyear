@@ -1019,6 +1019,58 @@ impl Page {
     }
 }
 
+/// As whom an automation acts (plan 6.1, PROGRESS amendment 7, Q5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunAs {
+    /// As whoever made the write that triggered it, under their rules.
+    Writer,
+    /// As the automation principal of the workspace.
+    Automation,
+}
+
+impl RunAs {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RunAs::Writer => "writer",
+            RunAs::Automation => "automation",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<RunAs> {
+        match s {
+            "writer" => Some(RunAs::Writer),
+            "automation" => Some(RunAs::Automation),
+            _ => None,
+        }
+    }
+}
+
+/// An automation of a table (`meta.automation`, plan 6.1): what runs when
+/// a record of it is made, changed or deleted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Automation {
+    pub id: i64,
+    pub tbl_id: i64,
+    pub name: String,
+    pub internal_name: String,
+    pub position: i32,
+    pub enabled: bool,
+    pub run_as: RunAs,
+    pub def: Opaque,
+    /// The number of the saved version that runs.
+    pub version: i32,
+    pub rev: i64,
+}
+
+impl Automation {
+    /// The definition, read. None for one this release cannot read.
+    pub fn definition(&self) -> Option<crate::automation::AutomationDef> {
+        let mut body = self.def.body.clone();
+        body.insert("v".into(), Value::from(self.def.v));
+        crate::document::decode(&Value::Object(body)).ok()
+    }
+}
+
 /// A saved print layout of a table (`meta.print_layout`, plan 3.7).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrintLayout {
@@ -1073,6 +1125,7 @@ pub struct Parts {
     pub views: Vec<View>,
     pub forms: Vec<FormLayout>,
     pub prints: Vec<PrintLayout>,
+    pub automations: Vec<Automation>,
     pub scripts: Vec<Script>,
     pub pages: Vec<Page>,
     pub translations: Vec<Translation>,
@@ -1121,6 +1174,7 @@ pub struct WorkspaceCatalog {
     views: Vec<View>,
     forms: Vec<FormLayout>,
     prints: Vec<PrintLayout>,
+    automations: Vec<Automation>,
     scripts: Vec<Script>,
     pages: Vec<Page>,
     translations: HashMap<(Labelled, i64, Locale), String>,
@@ -1152,6 +1206,14 @@ impl WorkspaceCatalog {
                 return Err(bad(what, "bad internal name"));
             }
             check_roles(&what, p.roles.as_deref())?;
+        }
+        parts.automations.sort_by_key(|a| (a.position, a.id));
+        if let Some(a) = parts
+            .automations
+            .iter()
+            .find(|a| !is_internal_name(&a.internal_name))
+        {
+            return Err(bad(format!("automation {}", a.id), "bad internal name"));
         }
         parts.choice_options.sort_by_key(|o| (o.position, o.id));
 
@@ -1368,6 +1430,7 @@ impl WorkspaceCatalog {
             views: parts.views,
             forms: parts.forms,
             prints: parts.prints,
+            automations: parts.automations,
             scripts: parts.scripts,
             pages: parts.pages,
             translations,
@@ -1492,6 +1555,17 @@ impl WorkspaceCatalog {
     }
 
     /// The print layouts of a table, in their order.
+    /// The automations of a table, in their order.
+    pub fn automations(&self, tbl_id: i64) -> impl Iterator<Item = &Automation> {
+        self.automations.iter().filter(move |a| a.tbl_id == tbl_id)
+    }
+
+    /// An automation of a table by internal name.
+    pub fn automation(&self, tbl_id: i64, internal_name: &str) -> Option<&Automation> {
+        self.automations(tbl_id)
+            .find(|a| a.internal_name == internal_name)
+    }
+
     pub fn prints(&self, tbl_id: i64) -> impl Iterator<Item = &PrintLayout> {
         self.prints.iter().filter(move |p| p.tbl_id == tbl_id)
     }
@@ -1794,6 +1868,7 @@ mod tests {
             }],
             forms: Vec::new(),
             prints: Vec::new(),
+            automations: Vec::new(),
             scripts: Vec::new(),
             pages: Vec::new(),
             translations: vec![Translation {

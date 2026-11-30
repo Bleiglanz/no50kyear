@@ -151,7 +151,7 @@ async fn a_backup_has_the_catalog_the_rows_the_history_and_the_files_of_one_work
 
     let manifest: serde_json::Value = serde_json::from_str(&text(&path, "manifest.json")).unwrap();
     assert_eq!(manifest["format"], 1);
-    assert_eq!(manifest["migration"], 21);
+    assert_eq!(manifest["migration"], 22);
     assert_eq!(manifest["workspace"]["internal_name"], "lab");
     assert_eq!(manifest["workspace"]["settings"]["main_locale"], "en");
     assert_eq!(manifest["documents"], 2);
@@ -410,6 +410,21 @@ async fn a_backup_is_restored_as_a_new_workspace_that_works_like_the_old_one() {
         .await;
     assert_eq!(placed.status, StatusCode::OK, "{}", placed.body);
 
+    // An automation of the table (plan 6.1), switched off, at its second
+    // version; its definition names fields by internal name.
+    site.t
+        .owner_sql(
+            "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, enabled, def, version) \
+             SELECT 4, id, 'Low stock', 'low_stock', false, \
+                    '{\"v\": 1, \"trigger\": {\"on\": \"record\", \"events\": [\"update\"], \"fields\": [\"stock\"]}, \
+                      \"actions\": [{\"do\": \"refuse\", \"message\": \"No.\"}]}', 2 \
+             FROM meta.tbl WHERE workspace_id = 4 AND internal_name = 'items'; \
+             INSERT INTO meta.automation_version (automation_id, workspace_id, version, name, run_as, def) \
+             SELECT a.id, 4, v, 'Low stock', 'writer', a.def FROM meta.automation a, generate_series(1, 2) v \
+             WHERE a.workspace_id = 4",
+        )
+        .await;
+
     // A record that was moved on a board has a place of its own.
     site.t
         .owner_sql(
@@ -466,6 +481,17 @@ async fn a_backup_is_restored_as_a_new_workspace_that_works_like_the_old_one() {
         .await,
         "Sheet:{editor}:a5:Item {name}",
         "print layouts come back with their roles"
+    );
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT format('%s %s %s %s %s', a.name, a.enabled, a.version, a.def -> 'trigger' -> 'fields' ->> 0, \
+                    (SELECT count(*) FROM meta.automation_version v WHERE v.automation_id = a.id)) \
+             FROM meta.automation a JOIN meta.tbl t ON t.id = a.tbl_id WHERE a.workspace_id = 5 AND t.internal_name = 'items'"
+        )
+        .await,
+        "Low stock f 2 stock 2",
+        "automations come back with their versions"
     );
     assert_eq!(
         restored.loaded.history as i64,

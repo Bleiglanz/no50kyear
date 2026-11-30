@@ -3464,3 +3464,385 @@ async fn pages_are_arranged_by_administrators_and_their_settings_are_checked() {
     tx.commit().await.unwrap();
     assert_eq!(lab.t.count("SELECT count(*) FROM meta.component").await, 0);
 }
+
+#[tokio::test]
+async fn automations_are_made_by_administrators_checked_kept_as_versions_and_hold_what_they_name() {
+    use no50kyear_core::automation::AutomationDef;
+    use no50kyear_core::catalog::RunAs;
+    use no50kyear_records::automations::AutomationInput;
+    let lab = lab().await;
+    // Movements of stock: a quantity, the item it moves, a note.
+    apply(
+        &lab.t,
+        &lab.root,
+        lab.ws,
+        Change::CreateTable {
+            app: "lab".into(),
+            table: TableInput {
+                name: "Movements".into(),
+                ..TableInput::default()
+            },
+        },
+    )
+    .await;
+    for field in [
+        FieldInput::new("Qty", FieldType::Number),
+        FieldInput::new("Note", FieldType::Text),
+        FieldInput {
+            link: Some(LinkInput {
+                reverse_name: "Movements".into(),
+                ..LinkInput::to("items")
+            }),
+            ..FieldInput::new("Item", FieldType::LinkOne)
+        },
+    ] {
+        apply(
+            &lab.t,
+            &lab.root,
+            lab.ws,
+            Change::AddField {
+                table: "movements".into(),
+                field,
+            },
+        )
+        .await;
+    }
+    no50kyear_ddl::followup::run_pending(&lab.t.db, lab.ws)
+        .await
+        .unwrap();
+
+    let def = |value: serde_json::Value| -> AutomationDef {
+        no50kyear_core::document::validate_for_write(&value).unwrap()
+    };
+    // A movement changes the stock of its item by its quantity.
+    let stock = def(json!({
+        "v": 1,
+        "trigger": {"on": "record", "events": ["create", "update"], "fields": ["qty"]},
+        "condition": {"op": "not", "arg": {"op": "is_empty", "arg": {"op": "field", "name": "item"}}},
+        "actions": [{"do": "update_linked", "link": "item", "set": [{"field": "stock", "mode": "add", "value":
+            {"op": "sub", "left": {"op": "coalesce", "args": [{"op": "field", "name": "qty"}, {"op": "lit", "type": "number", "value": "0"}]},
+             "right": {"op": "coalesce", "args": [{"op": "old", "name": "qty"}, {"op": "lit", "type": "number", "value": "0"}]}}}]}]
+    }));
+    let input = |name: &str, def: &AutomationDef| AutomationInput {
+        name: name.into(),
+        internal_name: String::new(),
+        run_as: RunAs::Writer,
+        def: def.clone(),
+    };
+
+    // Only administrators make them, and only they see them; but the
+    // catalog every member loads has them, for the writes they make.
+    let (mut tx, catalog) = lab.session(&lab.alice, lab.ws).await;
+    let as_alice = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    refused(
+        as_alice
+            .create_automation(&mut tx, &input("Mine", &stock))
+            .await,
+        ErrorKind::Forbidden,
+        "record.forbidden",
+    );
+    drop(tx);
+
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let movements = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let made = movements
+        .create_automation(&mut tx, &input("Stock follows movements", &stock))
+        .await
+        .unwrap();
+    assert_eq!(made, "stock_follows_movements");
+
+    // What does not fit is refused, naming what is wrong.
+    let wrong = |value: serde_json::Value| def(value);
+    for (case, code) in [
+        // Fields to watch are for a change only.
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"], "fields": ["qty"]},
+                   "actions": [{"do": "refuse", "message": "No."}]}),
+            "automation.trigger_not_valid",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": []},
+                   "actions": [{"do": "refuse", "message": "No."}]}),
+            "automation.trigger_not_valid",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["update"], "fields": ["weight"]},
+                   "actions": [{"do": "refuse", "message": "No."}]}),
+            "automation.field_unknown",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]},
+                   "condition": {"op": "eq", "left": {"op": "field", "name": "weight"}, "right": {"op": "lit", "type": "number", "value": "1"}},
+                   "actions": [{"do": "refuse", "message": "No."}]}),
+            "automation.condition_not_valid",
+        ),
+        // The value before the change is for values, not for the condition.
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["update"]},
+                   "condition": {"op": "is_empty", "arg": {"op": "old", "name": "qty"}},
+                   "actions": [{"do": "refuse", "message": "No."}]}),
+            "automation.condition_not_valid",
+        ),
+        // Text into a number.
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]},
+                   "actions": [{"do": "set_field", "set": [{"field": "qty", "value": {"op": "lit", "type": "text", "value": "a"}}]}]}),
+            "automation.value_not_valid",
+        ),
+        // Adding is for numbers.
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]},
+                   "actions": [{"do": "set_field", "set": [{"field": "note", "mode": "add", "value": {"op": "lit", "type": "text", "value": "a"}}]}]}),
+            "automation.value_not_valid",
+        ),
+        // A deleted record has nothing to set.
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["delete"]},
+                   "actions": [{"do": "set_field", "set": [{"field": "note", "value": {"op": "lit", "type": "text", "value": "a"}}]}]}),
+            "automation.actions_not_valid",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]}, "actions": []}),
+            "automation.actions_not_valid",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]},
+                   "actions": [{"do": "update_linked", "link": "note", "set": [{"field": "stock", "value": {"op": "field", "name": "qty"}}]}]}),
+            "automation.field_unknown",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]},
+                   "actions": [{"do": "create_record", "table": "nowhere"}]}),
+            "automation.table_unknown",
+        ),
+        (
+            json!({"v": 1, "trigger": {"on": "record", "events": ["create"]},
+                   "actions": [{"do": "refuse", "message": "  "}]}),
+            "automation.message_not_valid",
+        ),
+    ] {
+        assert_eq!(
+            problems(
+                movements
+                    .create_automation(&mut tx, &input("Wrong", &wrong(case.clone())))
+                    .await
+            ),
+            one("definition", code),
+            "{case}"
+        );
+    }
+    // A new movement for each new item, linked to it.
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    let opening = def(json!({
+        "v": 1,
+        "trigger": {"on": "record", "events": ["create"]},
+        "actions": [{"do": "create_record", "table": "movements", "link": "item", "set": [
+            {"field": "qty", "value": {"op": "field", "name": "stock"}},
+            {"field": "note", "value": {"op": "lit", "type": "text", "value": "Opening stock"}}]}]
+    }));
+    items
+        .create_automation(&mut tx, &input("Opening stock", &opening))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // Each save is a version; a stale revision is refused; switching off
+    // keeps the version.
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let movements = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    let current = movements.automations()[0].clone();
+    assert_eq!(
+        (current.version, current.rev, current.enabled),
+        (1, 1, true)
+    );
+    let mut changed = stock.clone();
+    changed.condition = None;
+    let saved = movements
+        .update_automation(
+            &mut tx,
+            "stock_follows_movements",
+            1,
+            &AutomationInput {
+                internal_name: "stock".into(),
+                ..input("Stock", &changed)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved, "stock");
+    refused(
+        movements
+            .update_automation(
+                &mut tx,
+                "stock_follows_movements",
+                1,
+                &input("Again", &changed),
+            )
+            .await,
+        ErrorKind::Conflict,
+        "record.conflict",
+    );
+    tx.commit().await.unwrap();
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let movements = Records::open(&mut tx, &catalog, "movements").await.unwrap();
+    refused(
+        movements
+            .enable_automation(&mut tx, "stock", 1, false)
+            .await,
+        ErrorKind::Conflict,
+        "record.conflict",
+    );
+    movements
+        .enable_automation(&mut tx, "stock", 2, false)
+        .await
+        .unwrap();
+    let versions = movements
+        .automation_versions(&mut tx, "stock")
+        .await
+        .unwrap();
+    assert_eq!(
+        versions
+            .iter()
+            .map(|v| (
+                v.version,
+                v.name.as_str(),
+                v.def.as_ref().map(|d| d.condition.is_some())
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (2, "Stock", Some(false)),
+            (1, "Stock follows movements", Some(true))
+        ]
+    );
+    assert_eq!(versions[0].saved_by, Some(lab.root.user_id));
+    tx.commit().await.unwrap();
+    let (mut tx, catalog) = lab.session(&lab.bob, lab.ws).await;
+    let table = catalog.table("movements").unwrap();
+    let seen = catalog.automations(table.id).next().unwrap();
+    assert_eq!(
+        (seen.version, seen.enabled, seen.internal_name.as_str()),
+        (2, false, "stock")
+    );
+    let as_bob = Records::open(&mut tx, &catalog, "items").await;
+    // Bob reads the catalog, not the list.
+    if let Ok(as_bob) = as_bob {
+        assert!(as_bob.automations().is_empty());
+    }
+    // Versions are the administrators'.
+    assert_eq!(
+        lab.t
+            .count(&format!(
+                "SELECT count(*) FROM meta.automation_version WHERE workspace_id = {}",
+                lab.ws
+            ))
+            .await,
+        3
+    );
+    let seen_by_bob: i64 = sqlx::query_scalar("SELECT count(*) FROM meta.automation_version")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(seen_by_bob, 0);
+    drop(tx);
+
+    // What an automation names keeps its name, its type and its place.
+    let held = |e: Error| (e.kind, e.code);
+    let rename = engine::apply(
+        &lab.t.db,
+        &lab.root,
+        lab.ws,
+        &Change::UpdateField {
+            table: "items".into(),
+            field: "stock".into(),
+            input: FieldInput {
+                internal_name: "quantity".into(),
+                ..FieldInput::new("Stock", FieldType::Number)
+            },
+        },
+        true,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        held(rename),
+        (ErrorKind::Conflict, "field.used_in_automation")
+    );
+    let trash = engine::apply(
+        &lab.t.db,
+        &lab.root,
+        lab.ws,
+        &Change::TrashField {
+            table: "movements".into(),
+            field: "qty".into(),
+        },
+        true,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        held(trash),
+        (ErrorKind::Conflict, "field.used_in_automation")
+    );
+    let renamed = engine::apply(
+        &lab.t.db,
+        &lab.root,
+        lab.ws,
+        &Change::UpdateTable {
+            table: "movements".into(),
+            input: TableInput {
+                name: "Moves".into(),
+                internal_name: "moves".into(),
+                ..TableInput::default()
+            },
+        },
+        true,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        held(renamed),
+        (ErrorKind::Conflict, "table.used_in_automation")
+    );
+    // A field nobody names is free.
+    apply(
+        &lab.t,
+        &lab.root,
+        lab.ws,
+        Change::UpdateField {
+            table: "items".into(),
+            field: "notes".into(),
+            input: FieldInput {
+                internal_name: "remarks".into(),
+                ..FieldInput::new("Remarks", FieldType::Multiline)
+            },
+        },
+    )
+    .await;
+
+    // Ordered, then deleted with their versions.
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let items = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    items
+        .order_automations(&mut tx, &["opening_stock".into()])
+        .await
+        .unwrap();
+    refused(
+        items.order_automations(&mut tx, &["nothing".into()]).await,
+        ErrorKind::NotFound,
+        "automation.not_found",
+    );
+    items
+        .delete_automation(&mut tx, "opening_stock")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        lab.t
+            .count(&format!(
+                "SELECT count(*) FROM meta.automation_version WHERE workspace_id = {}",
+                lab.ws
+            ))
+            .await,
+        2
+    );
+}

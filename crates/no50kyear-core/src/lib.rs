@@ -2,6 +2,7 @@
 
 //! Domain types shared by every crate. No I/O happens here.
 
+pub mod automation;
 pub mod catalog;
 pub mod config;
 pub mod decimal;

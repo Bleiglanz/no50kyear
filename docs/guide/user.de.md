@@ -590,6 +590,47 @@ die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
   die App benutzt: Ein Schlüssel für einen anderen Server im Skript ist
   kein Geheimnis.
 
+### Automatisierungen (ab 0.5, im Aufbau)
+
+Eine **Automatisierung** einer Tabelle tut etwas, wann immer ein
+Datensatz der Tabelle angelegt, geändert oder gelöscht wird:
+**Automatisierungen** auf der Seite der Felder der Tabelle. Sie läuft auf
+dem Server, im selben Schritt wie die Änderung — gleich, ob die Änderung
+in einem Formular, im Raster, durch einen Import oder über die REST-API
+gemacht wird —, und schlägt eine ihrer Aktionen fehl oder lehnt ab, wird
+die Änderung nicht gemacht. *In dieser Version lassen sich
+Automatisierungen zusammenstellen und speichern; laufen werden sie ab der
+nächsten.*
+
+- **Wann:** wenn ein Datensatz angelegt, geändert oder gelöscht wird,
+  beliebig kombiniert; bei einer Änderung auf Wunsch nur, wenn sich eines
+  der angekreuzten Felder ändert.
+- **Bedingung:** Prüfungen von Feldern des Datensatzes gegen Werte — „ist“,
+  „ist kleiner als“, „ist leer“ usw. —, von denen alle oder eine gelten
+  müssen. Ohne Bedingung läuft sie jedes Mal.
+- **Aktionen,** nacheinander: Felder des Datensatzes setzen; einen
+  Datensatz einer Tabelle anlegen, auf Wunsch mit diesem verknüpft;
+  Felder der Datensätze setzen, zu denen eine Verknüpfung führt; den
+  Datensatz oder die verknüpften Datensätze löschen; die Änderung mit
+  einer Meldung in beiden Sprachen ablehnen. Ein Feld „wird“ zu einem
+  Wert, oder eine Zahl „wächst um“ bzw. „sinkt um“ einen Wert.
+- **Werte** werden durch Zeigen zusammengesetzt, wie die Formel eines
+  berechneten Feldes: Felder des Datensatzes, Zahlen, Texte, Daten,
+  Summen, „erster mit Wert“, „wenn … dann … sonst“, und jedes Feld noch
+  einmal so, wie es **vor der Änderung** war — „Bestand wächst um Menge −
+  Menge (vor der Änderung)“ hält einen Bestand auch dann richtig, wenn
+  eine Bewegung geändert wird.
+- **Handelt als** wer die Änderung macht, mit dessen Rechten (was diese
+  Person nicht darf, darf auch die Automatisierung nicht), oder als die
+  Automatisierung des Arbeitsbereichs.
+- **Versionen:** jedes Speichern ist eine Version, unter dem Editor
+  aufgeführt mit wer und wann. Eine Automatisierung lässt sich
+  ausschalten, ohne sie zu löschen, und die Automatisierungen einer
+  Tabelle laufen in der Reihenfolge der Liste („↑“ zieht eine vor).
+- Ein Feld oder eine Tabelle, die eine Automatisierung nennt, lässt sich
+  weder umbenennen noch entfernen, solange sie das tut: zuerst die
+  Automatisierung ändern.
+
 ## Wer was darf
 
 Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,

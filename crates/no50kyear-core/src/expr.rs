@@ -777,6 +777,17 @@ impl Eval<'_> {
         ))
     }
 
+    /// The value of an expression for a record, with its type: a value
+    /// node, or a condition as a yes / no (plan 6.1: what an automation
+    /// writes).
+    pub fn value_of(&self, e: &Expr, rec: &Record, table: &str) -> Result<(Ty, Value)> {
+        self.value(e, rec, table).or_else(|first| {
+            self.eval(e, rec, table)
+                .map(|b| (Ty::Bool, Value::Bool(b)))
+                .map_err(|_| first)
+        })
+    }
+
     pub fn eval(&self, e: &Expr, rec: &Record, table: &str) -> Result<bool> {
         use Ordering::*;
         Ok(match e {

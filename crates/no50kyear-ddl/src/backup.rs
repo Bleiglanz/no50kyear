@@ -165,6 +165,15 @@ pub async fn dump<W: Write + Seek>(
             "script_versions",
             "SELECT to_jsonb(t) FROM meta.js_version t WHERE workspace_id = $1 ORDER BY module_id, version",
         ),
+        // The automations of the tables and their versions (plan 6.1).
+        (
+            "automations",
+            "SELECT to_jsonb(t) FROM meta.automation t WHERE workspace_id = $1 ORDER BY id",
+        ),
+        (
+            "automation_versions",
+            "SELECT to_jsonb(t) FROM meta.automation_version t WHERE workspace_id = $1 ORDER BY automation_id, version",
+        ),
         // The pages of the apps and their components (plan 5.4).
         (
             "pages",
@@ -188,8 +197,10 @@ pub async fn dump<W: Write + Seek>(
     ] {
         // Print layouts: migration 14.
         // Scripts: migration 18; pages: 19.
+        // Automations: migration 22.
         if (name.starts_with("script") && migration < 18)
             || (matches!(name, "pages" | "components") && migration < 19)
+            || (name.starts_with("automation") && migration < 22)
         {
             catalog.insert(name.to_string(), Value::Array(Vec::new()));
             continue;

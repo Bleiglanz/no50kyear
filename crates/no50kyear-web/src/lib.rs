@@ -251,6 +251,28 @@ pub fn router(state: AppState) -> Router {
             get(table::rules::show).put(table::rules::save),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/automations",
+            get(table::automations::list).post(table::automations::create),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/automations/order",
+            post(table::automations::order),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/automations/{automation}",
+            get(table::automations::show)
+                .put(table::automations::save)
+                .delete(table::automations::delete),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/automations/{automation}/enabled",
+            patch(table::automations::enable),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/automation-form",
+            post(table::automations::rebuild),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/import",
             get(import::show).post(import::apply),
         )

@@ -51,6 +51,7 @@ use no50kyear_jobs::NewJob;
 use serde_json::{Value, json};
 use sqlx::Row;
 
+mod automations;
 mod links;
 mod rules;
 
@@ -1598,6 +1599,11 @@ async fn update_table(work: &mut Work, name: &str, input: &TableInput) -> Result
     let (new_name, internal_name, icon) = checked_table(input)?;
     let internal_name = match internal_name {
         Some(given) if given != table.internal_name => {
+            if let Some(automation) =
+                automations::naming_table(work, table.id, &table.internal_name).await?
+            {
+                return Err(automations::table_used(&automation));
+            }
             free_name(
                 &mut work.tx,
                 TABLE_NAME_EXISTS,
@@ -1682,6 +1688,11 @@ async fn trash_table(work: &mut Work, name: &str) -> Result<Touched, Error> {
     .map_err(internal)?;
     if linked {
         return Err(Error::new(ErrorKind::Conflict, "table.has_links"));
+    }
+    if let Some(automation) =
+        automations::naming_table(work, table.id, &table.internal_name).await?
+    {
+        return Err(automations::table_used(&automation));
     }
     let before = work.snapshot(table.id).await?;
     let schema = work.schema.clone();
@@ -2680,6 +2691,11 @@ async fn update_field(
         return Err(links::used_in_link(&link));
     }
     if (renamed || input.ty != old.ty)
+        && let Some(automation) = automations::naming_field(work, old.id).await?
+    {
+        return Err(automations::field_used(&automation));
+    }
+    if (renamed || input.ty != old.ty)
         && let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await?
     {
         return Err(overlap_scope_kept(&appointment));
@@ -3489,6 +3505,11 @@ async fn trash_link(work: &mut Work, table: &TableRow, link: &LinkRow) -> Result
     if let Some(named) = links::names(work, link.a_field).await? {
         return Err(links::used_in_link(&named));
     }
+    for side in [link.a_field, link.b_field] {
+        if let Some(automation) = automations::naming_field(work, side).await? {
+            return Err(automations::field_used(&automation));
+        }
+    }
     // A rollup is made from the list of links of either side.
     for side in [link.a_field, link.b_field] {
         if let Some(rollup) = rollup_naming(work, side).await? {
@@ -4116,6 +4137,9 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
     }
     if let Some(link) = links::names(work, old.id).await? {
         return Err(links::used_in_link(&link));
+    }
+    if let Some(automation) = automations::naming_field(work, old.id).await? {
+        return Err(automations::field_used(&automation));
     }
     if let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await? {
         return Err(overlap_scope_kept(&appointment));

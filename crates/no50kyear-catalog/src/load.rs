@@ -282,6 +282,39 @@ pub async fn load(
     }
 
     for r in sqlx::query(
+        "SELECT id, tbl_id, name, internal_name::text, position, enabled, run_as, def, version, rev \
+         FROM meta.automation WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        let id: i64 = r.get("id");
+        let what = format!("automation {id}");
+        let run_as: String = r.get("run_as");
+        parts.automations.push(Automation {
+            id,
+            tbl_id: r.get("tbl_id"),
+            name: r.get("name"),
+            internal_name: r.get("internal_name"),
+            position: r.get("position"),
+            enabled: r.get("enabled"),
+            run_as: RunAs::parse(&run_as).ok_or_else(|| CatalogError {
+                object: what.clone(),
+                problem: format!("unknown run_as {run_as}"),
+            })?,
+            def: Opaque::read("automation", &r.get::<Value, _>("def")).map_err(|e| {
+                CatalogError {
+                    object: what.clone(),
+                    problem: e.to_string(),
+                }
+            })?,
+            version: r.get("version"),
+            rev: r.get("rev"),
+        });
+    }
+
+    for r in sqlx::query(
         "SELECT id, app_id, kind, name, internal_name::text, published \
          FROM meta.js_module WHERE workspace_id = $1 ORDER BY id",
     )
