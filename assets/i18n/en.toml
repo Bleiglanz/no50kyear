@@ -1840,3 +1840,22 @@ name_taken = "There is a folder of that name here already."
 too_deep = "Folders go at most eight deep."
 folder_not_empty = "Only an empty folder can be deleted."
 days_not_valid = "A link is valid for 1 to {most} days."
+
+[model]
+title = "Data model"
+hint = "The tables of the app with their fields and the links between them. Drag a table to move it; drag from the dot at the top right of a table onto another table to link the two. Click a table's name to open its fields."
+link_hint = "Drag onto another table to link the two"
+more_fields = "+ {count} more"
+other_app = "in the app {app}"
+table = "Table"
+new_relation = "New link"
+from = "From table"
+to = "To table"
+kind = "Kind"
+kind_one = "Each record links to one record"
+kind_many = "Many to many"
+
+[error.diagram]
+too_many = "Too many tables at once."
+no_spot = "The place of the table could not be read."
+not_of_app = "Choose a table of this app."

@@ -1003,6 +1003,18 @@ async fn build(
         .map_err(internal)?;
         let Some(row) = row else { continue };
         let new_id: i64 = row.get("id");
+        // The table's settings (where it stands in the graph, plan 7.6),
+        // if it was made here: over an app, the app keeps its own.
+        if !existing.iter().any(|e| e == text(table, "internal_name"))
+            && let Some(settings) = table.get("settings").filter(|s| readable_table_settings(s))
+        {
+            sqlx::query("UPDATE meta.tbl SET settings = $2 WHERE id = $1")
+                .bind(new_id)
+                .bind(settings)
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+        }
         let mut columns = Vec::new();
         for field in fields
             .iter()
@@ -2477,4 +2489,11 @@ pub async fn load<R: Read + Seek>(
         records,
         history,
     })
+}
+
+/// Whether the settings of a table in an archive are what this program
+/// reads: anything else is left out rather than make the catalog
+/// unreadable.
+fn readable_table_settings(settings: &Value) -> bool {
+    no50kyear_core::document::decode::<no50kyear_core::catalog::TableSettings>(settings).is_ok()
 }

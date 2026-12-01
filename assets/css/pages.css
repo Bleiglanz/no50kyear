@@ -77,3 +77,25 @@ nx-component.nx-custom { display: block; }
 /* The documents area (plan 7.4). */
 table.nx-documents th, table.nx-documents td { padding: 0.3rem 0.75rem; text-align: left; }
 .nx-crumbs { margin-bottom: 0.5rem; }
+
+/* The data-model graph (plan 7.6): SVG drawn by the server, moved by model.js. */
+.nx-model-canvas { overflow: auto; max-height: 75vh; border: 1px solid var(--nx-line); border-radius: var(--nx-radius); background: var(--nx-bg); margin: 0.75rem 0; }
+svg.nx-model { display: block; font-size: 13px; touch-action: none; user-select: none; }
+.nx-model-box { fill: var(--nx-surface); stroke: var(--nx-line); }
+.nx-model-head { fill: var(--nx-accent); opacity: 0.15; }
+.nx-model-name { font-weight: 600; fill: var(--nx-fg); }
+.nx-model-table a .nx-model-name { text-decoration: underline; }
+.nx-model-field { fill: var(--nx-fg); }
+.nx-model-type { fill: var(--nx-muted); font-size: 11px; }
+.nx-model-table:not(.nx-model-other) { cursor: grab; }
+.nx-model-table.nx-model-moving { cursor: grabbing; opacity: 0.85; }
+.nx-model-other .nx-model-box { stroke-dasharray: 4 3; }
+.nx-model-other .nx-model-head { fill: var(--nx-muted); }
+.nx-model-handle { fill: var(--nx-accent); stroke: var(--nx-bg); stroke-width: 2; cursor: crosshair; }
+.nx-model-edge path { fill: none; stroke: var(--nx-muted); stroke-width: 1.5; }
+.nx-model-edge.nx-model-many path { stroke-dasharray: 6 4; }
+#nx-model-arrow path { fill: var(--nx-muted); }
+.nx-model-drawing { stroke: var(--nx-accent); stroke-width: 2; stroke-dasharray: 4 3; fill: none; pointer-events: none; }
+.nx-model-target .nx-model-box { stroke: var(--nx-accent); stroke-width: 2; }
+.nx-model-forms { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
+.nx-model-forms form { flex: 1 1 16rem; }

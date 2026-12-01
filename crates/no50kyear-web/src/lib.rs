@@ -23,6 +23,7 @@ pub mod live;
 mod login;
 mod members;
 pub mod metrics;
+mod model;
 mod page;
 mod pages;
 mod scripts;
@@ -43,7 +44,7 @@ pub use table::automations::scheduled_job;
 pub use webhooks::deliver_job;
 
 use axum::Router;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 
 fn open_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
@@ -279,6 +280,14 @@ pub fn router(state: AppState) -> Router {
             get(components::frame),
         )
         .route("/w/{ws}/a/{app}/tables", post(table::create))
+        .route("/w/{ws}/a/{app}/model", get(model::show))
+        .route("/w/{ws}/a/{app}/model/positions", put(model::place))
+        .route("/w/{ws}/a/{app}/model/tables", post(model::create_table))
+        .route("/w/{ws}/a/{app}/model/fields", post(model::create_field))
+        .route(
+            "/w/{ws}/a/{app}/model/relations",
+            post(model::create_relation),
+        )
         .route(
             "/w/{ws}/a/{app}/t/{table}",
             get(table::show).patch(table::change).delete(table::remove),

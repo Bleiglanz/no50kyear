@@ -677,6 +677,8 @@ fn app_content(inside: &Inside, app: &App) -> Markup {
                 }
                 " · "
                 a href={ "/w/" (ws) "/a/" (app.internal_name) "/scripts" } { (i18n::t(l, "script.list")) }
+                " · "
+                (crate::model::link(l, ws, &app.internal_name))
             }
             (crate::bundles::export_form(l, ws, &app.internal_name))
             (crate::templates::publish_form(l, &inside.principal.csrf(), ws, &app.internal_name, &inside.label(app), &crate::page::Problems::none()))

@@ -873,6 +873,28 @@ Betreiber können dasselbe auf der Kommandozeile (`no50kyear bundle
 export` / `import`, siehe Betriebshandbuch); `no50kyear restore …
 --adopt` macht aus einem Paket einen eigenen Arbeitsbereich.
 
+### Das Datenmodell (ab 0.8)
+
+**Datenmodell** auf der Seite einer App (für Administratoren des
+Arbeitsbereichs) zeichnet die Tabellen der App mit ihren Feldern und den
+Verknüpfungen zwischen ihnen: eine Linie vom Verknüpfungsfeld zur
+Tabelle, auf die es verweist, gestrichelt bei viele zu viele. Tabellen
+anderer Apps, die eine Verknüpfung erreicht, stehen grau am Rand.
+
+- **Verschieben:** eine Tabelle ziehen; sie bleibt, wo sie hingestellt
+  wird, für alle Administratoren. Noch nicht verschobene Tabellen stehen
+  in Reihen darunter.
+- **Verknüpfen:** vom Punkt oben rechts an einer Tabelle auf eine andere
+  ziehen: das Formular **Neue Verknüpfung** darunter wird mit den beiden
+  gefüllt; der Verknüpfung einen Namen geben (und den ihrer Gegenseite),
+  „Jeder Datensatz verweist auf einen“ oder „Viele zu viele“ wählen,
+  **Anlegen**.
+- **Neue Tabelle** und **Neues Feld** unter dem Bild legen sie an wie auf
+  den Seiten der Tabelle; ein neues Auswahlfeld führt weiter zu seinen
+  Optionen. Ein Klick auf den Namen einer Tabelle öffnet ihre Felder, wo
+  alles Weitere eingestellt wird.
+- Wo die Tabellen stehen, geht in Sicherungen und Pakete mit.
+
 ## Wer was darf
 
 Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,

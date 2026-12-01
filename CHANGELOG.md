@@ -26,6 +26,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   condition looked at the wrong option or none: the sample's automation
   that acts when an order is received did not run. They are now
   renumbered as everything else is.
+- **Data model** (plan 7.6): a graph of an app's tables, fields and
+  links on a page of its own, for administrators. Tables are moved by
+  dragging and stay where they are put (kept in the table's settings,
+  carried by backups and bundles); a link is started by dragging from one
+  table onto another; tables, fields and links are made from the page.
 
 ## 0.7.0 — 2026-11-30
 

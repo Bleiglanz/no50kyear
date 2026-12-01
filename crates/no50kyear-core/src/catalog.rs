@@ -268,14 +268,27 @@ impl Document for WorkspaceSettings {
     const KEYS: &'static [&'static str] = &["main_locale", "icon", "color"];
 }
 
-/// Nothing yet; the packages that add table options add keys.
+/// What a table says beyond its name; the packages that add table options
+/// add keys.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TableSettings {}
+pub struct TableSettings {
+    /// Where the table stands in the data-model graph of its app (plan
+    /// 7.6); None: placed by the graph itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagram: Option<Spot>,
+}
+
+/// A point of the data-model graph, in its own units.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spot {
+    pub x: i32,
+    pub y: i32,
+}
 
 impl Document for TableSettings {
     const KIND: &'static str = "table settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &[];
+    const KEYS: &'static [&'static str] = &["diagram"];
 }
 
 /// What a field of some types says beyond its type (plan 5.1).

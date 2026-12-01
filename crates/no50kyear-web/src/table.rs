@@ -33,7 +33,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// The field types a builder can choose in this release.
-const TYPES: [FieldType; 26] = [
+pub(crate) const TYPES: [FieldType; 26] = [
     FieldType::Text,
     FieldType::Multiline,
     FieldType::RichText,

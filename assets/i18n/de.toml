@@ -1840,3 +1840,22 @@ name_taken = "Hier gibt es schon einen Ordner dieses Namens."
 too_deep = "Ordner gehen höchstens acht tief."
 folder_not_empty = "Nur ein leerer Ordner kann gelöscht werden."
 days_not_valid = "Ein Link gilt 1 bis {most} Tage."
+
+[model]
+title = "Datenmodell"
+hint = "Die Tabellen der App mit ihren Feldern und den Verknüpfungen zwischen ihnen. Eine Tabelle ziehen, um sie zu verschieben; vom Punkt oben rechts an einer Tabelle auf eine andere ziehen, um die beiden zu verknüpfen. Ein Klick auf den Namen einer Tabelle öffnet ihre Felder."
+link_hint = "Auf eine andere Tabelle ziehen, um die beiden zu verknüpfen"
+more_fields = "+ {count} weitere"
+other_app = "in der App {app}"
+table = "Tabelle"
+new_relation = "Neue Verknüpfung"
+from = "Von Tabelle"
+to = "Zu Tabelle"
+kind = "Art"
+kind_one = "Jeder Datensatz verweist auf einen"
+kind_many = "Viele zu viele"
+
+[error.diagram]
+too_many = "Zu viele Tabellen auf einmal."
+no_spot = "Der Platz der Tabelle war nicht lesbar."
+not_of_app = "Bitte eine Tabelle dieser App wählen."

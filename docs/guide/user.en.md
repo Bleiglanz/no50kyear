@@ -765,6 +765,24 @@ Operators can do the same on the command line (`no50kyear bundle export`
 / `import`, see the operator guide); `no50kyear restore … --adopt` makes
 a bundle a workspace of its own.
 
+### The data model (since 0.8)
+
+**Data model** on an app's page (for administrators of the workspace)
+draws the app's tables with their fields and the links between them: a
+line from the link field to the table it leads to, dashed for many to
+many. Tables of other apps that a link reaches stand greyed at the side.
+
+- **Move** a table by dragging it; it stays where it is put, for every
+  administrator. Tables not moved yet are placed in rows below.
+- **Link** two tables by dragging from the dot at the top right of one
+  onto the other: the form **New link** below is filled with the two;
+  give the link a name (and the name of its other side), choose “each
+  record links to one record” or “many to many”, **Create**.
+- **New table** and **New field** below the graph make them as on the
+  table's pages; a new choice field goes on to its options. A click on a
+  table's name opens its fields, where everything else is set.
+- Where the tables stand goes along in backups and bundles.
+
 ## Who may do what
 
 Members have a role in the workspace: **Administrator**, **Editor**,
