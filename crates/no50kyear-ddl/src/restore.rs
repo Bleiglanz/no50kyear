@@ -48,24 +48,24 @@ fn internal(e: sqlx::Error) -> Error {
     Error::internal(e)
 }
 
-fn unreadable() -> Error {
+pub(crate) fn unreadable() -> Error {
     Error::new(ErrorKind::BadRequest, "restore.not_a_backup")
 }
 
-fn text<'v>(row: &'v Value, key: &str) -> &'v str {
+pub(crate) fn text<'v>(row: &'v Value, key: &str) -> &'v str {
     row.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-fn number(row: &Value, key: &str) -> i64 {
+pub(crate) fn number(row: &Value, key: &str) -> i64 {
     row.get(key).and_then(Value::as_i64).unwrap_or(0)
 }
 
-fn flag(row: &Value, key: &str) -> bool {
+pub(crate) fn flag(row: &Value, key: &str) -> bool {
     row.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// A list of texts (`props` of a component); none in older backups.
-fn texts(row: &Value, key: &str) -> Vec<String> {
+pub(crate) fn texts(row: &Value, key: &str) -> Vec<String> {
     row.get(key)
         .and_then(Value::as_array)
         .map(|all| {
@@ -77,7 +77,7 @@ fn texts(row: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn list<'v>(catalog: &'v Value, key: &str) -> &'v [Value] {
+pub(crate) fn list<'v>(catalog: &'v Value, key: &str) -> &'v [Value] {
     catalog
         .get(key)
         .and_then(Value::as_array)
@@ -130,6 +130,9 @@ pub struct Prepared {
     pub replaced: Vec<String>,
     /// (custom role of the backup, the role of the same name here).
     roles: HashMap<i64, Option<i64>>,
+    /// Built over an app that is there (plan 7.5): definitions are written
+    /// over those of the same names.
+    over: bool,
 }
 
 /// Makes the folders of the documents area of the backup (plan 7.4), as
@@ -190,7 +193,7 @@ pub struct Loaded {
 /// A role token of the backup as one of this organization: base roles as
 /// they are, a custom role by its name, or nothing if there is none of
 /// that name here.
-fn role_token(token: &str, roles: &HashMap<i64, Option<i64>>) -> Option<String> {
+pub(crate) fn role_token(token: &str, roles: &HashMap<i64, Option<i64>>) -> Option<String> {
     match token.strip_prefix('r').and_then(|n| n.parse::<i64>().ok()) {
         None => Some(token.to_string()),
         Some(old) => roles
@@ -201,7 +204,11 @@ fn role_token(token: &str, roles: &HashMap<i64, Option<i64>>) -> Option<String> 
     }
 }
 
-fn role_tokens(row: &Value, key: &str, roles: &HashMap<i64, Option<i64>>) -> Option<Vec<String>> {
+pub(crate) fn role_tokens(
+    row: &Value,
+    key: &str,
+    roles: &HashMap<i64, Option<i64>>,
+) -> Option<Vec<String>> {
     row.get(key).and_then(Value::as_array).map(|tokens| {
         tokens
             .iter()
@@ -274,7 +281,7 @@ async fn apply(batch: &mut Batch, change: Change) -> Result<engine::Applied, Err
 }
 
 /// The manifest and the catalog of an archive this release can read.
-async fn opened<R: Read + Seek>(
+pub(crate) async fn opened<R: Read + Seek>(
     db: &Db,
     archive: &mut zip::ZipArchive<R>,
 ) -> Result<(Value, Value), Error> {
@@ -341,6 +348,7 @@ pub async fn prepare_replace<R: Read + Seek>(
         organization,
         manifest,
         catalog,
+        false,
         false,
         false,
     )
@@ -429,9 +437,111 @@ pub async fn prepare_app<R: Read + Seek>(
         catalog,
         true,
         false,
+        false,
     )
     .await?;
     Ok((prepared, batch))
+}
+
+/// Compares the bundle of an app with the app `app` of a workspace `who`
+/// administers: what an import over it would do (`crate::bundle`).
+pub async fn compare_over<R: Read + Seek>(
+    db: &Db,
+    who: &Principal,
+    content: R,
+    workspace: i64,
+    app: &str,
+) -> Result<crate::bundle::Comparison, Error> {
+    let mut archive = zip::ZipArchive::new(content)
+        .map_err(|_| Error::new(ErrorKind::BadRequest, "bundle.not_an_app"))?;
+    let (manifest, catalog) = opened(db, &mut archive).await?;
+    if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
+        return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));
+    }
+    let (mut tx, actor) = structure::begin(db, who).await?;
+    structure::for_apps(&mut tx, &actor, workspace).await?;
+    let compared = crate::bundle::compare(&mut tx, workspace, app, &catalog, who.user_id).await?;
+    tx.rollback().await.map_err(internal)?;
+    Ok(compared)
+}
+
+/// Reads the bundle of an app and writes it over the app `app` of a
+/// workspace `who` administers (plan 7.5, PROGRESS Q148): the tables and
+/// fields it has that the app has not are made; its views, form layouts,
+/// print layouts, rules, automations, scripts and pages are written over
+/// those of the same names, or added. Nothing is taken away, no type is
+/// changed, no record is loaded. Refused if a table of the bundle is a
+/// table of another app (`bundle.tables_elsewhere`).
+///
+/// Nothing has happened until the caller commits the batch.
+pub async fn prepare_over<R: Read + Seek>(
+    db: &Db,
+    who: &Principal,
+    archive: &mut zip::ZipArchive<R>,
+    workspace: i64,
+    app: &str,
+) -> Result<(Prepared, Batch, crate::bundle::Comparison), Error> {
+    let (mut manifest, mut catalog) = opened(db, archive).await?;
+    if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
+        return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));
+    }
+    let mut batch = Batch::start(db, who, workspace).await?;
+    let compared =
+        crate::bundle::compare(batch.conn(), workspace, app, &catalog, who.user_id).await?;
+    if !compared.elsewhere.is_empty() {
+        return Err(Error::new(ErrorKind::BadRequest, "bundle.tables_elsewhere")
+            .param("tables", compared.elsewhere.join(", ")));
+    }
+    // Only the fields that are made; the others are there.
+    let all = catalog["fields"].clone();
+    let added: Vec<Value> = list(&catalog, "fields")
+        .iter()
+        .filter(|f| compared.added_fields.contains(&number(f, "id")))
+        .cloned()
+        .collect();
+    catalog["all_fields"] = all;
+    catalog["fields"] = Value::Array(added);
+    catalog["apps"][0]["internal_name"] = Value::String(app.to_string());
+    // Definitions only: no records, no files.
+    catalog["documents"] = Value::Array(Vec::new());
+    manifest["tables"] = Value::Array(Vec::new());
+    manifest["junctions"] = Value::Array(Vec::new());
+    let organization: i64 =
+        sqlx::query_scalar("SELECT organization_id FROM meta.workspace WHERE id = $1")
+            .bind(workspace)
+            .fetch_one(&mut *batch.conn())
+            .await
+            .map_err(internal)?;
+    let prepared = build(
+        &mut batch,
+        who,
+        organization,
+        manifest,
+        catalog,
+        true,
+        false,
+        true,
+    )
+    .await?;
+    Ok((prepared, batch, compared))
+}
+
+/// [`prepare_over`], the definitions written, committed: all of it or
+/// nothing. Returns the comparison it acted on.
+pub async fn import_over<R: Read + Seek>(
+    db: &Db,
+    who: &Principal,
+    content: R,
+    workspace: i64,
+    app: &str,
+) -> Result<crate::bundle::Comparison, Error> {
+    let mut archive = zip::ZipArchive::new(content)
+        .map_err(|_| Error::new(ErrorKind::BadRequest, "bundle.not_an_app"))?;
+    let (prepared, mut batch, compared) =
+        prepare_over(db, who, &mut archive, workspace, app).await?;
+    load(&mut batch, &prepared, &mut archive, &[]).await?;
+    batch.commit().await?;
+    Ok(compared)
 }
 
 /// The internal name of the app a bundle was imported as.
@@ -546,6 +656,7 @@ pub async fn prepare<R: Read + Seek>(
             catalog,
             adopt,
             true,
+            false,
         )
         .await?;
         Ok::<_, Error>((prepared, batch))
@@ -570,6 +681,7 @@ pub async fn prepare<R: Read + Seek>(
 
 /// The structure of the workspace of an archive, built into a workspace
 /// that is there and empty.
+#[allow(clippy::too_many_arguments)]
 async fn build(
     batch: &mut Batch,
     who: &Principal,
@@ -578,6 +690,7 @@ async fn build(
     catalog: Value,
     adopt: bool,
     members: bool,
+    over: bool,
 ) -> Result<Prepared, Error> {
     let workspace = batch.workspace();
     let mut notes = Vec::new();
@@ -611,6 +724,11 @@ async fn build(
             access_roles: None,
             translations: translations(&catalog, "app", number(app, "id")),
         };
+        // Over an app that is there: it stays as it is.
+        if over {
+            app_names.insert(number(app, "id"), text(app, "internal_name").to_string());
+            continue;
+        }
         {
             let (tx, actor) = batch.parts();
             structure::create_app_on(tx, actor, workspace, input.clone()).await?;
@@ -636,10 +754,24 @@ async fn build(
         .iter()
         .filter(|t| matches!(text(t, "state"), "active" | "trash"))
         .collect();
+    // The tables that are there already (over an app): not made again.
+    let mut existing: Vec<String> = Vec::new();
+    if over {
+        existing = sqlx::query_scalar(
+            "SELECT internal_name::text FROM meta.tbl WHERE workspace_id = $1 AND state = 'active'",
+        )
+        .bind(workspace)
+        .fetch_all(&mut *batch.conn())
+        .await
+        .map_err(internal)?;
+    }
     for table in &tables {
         let Some(app) = app_names.get(&number(table, "app_id")) else {
             continue;
         };
+        if existing.iter().any(|e| e == text(table, "internal_name")) {
+            continue;
+        }
         apply(
             batch,
             Change::CreateTable {
@@ -942,6 +1074,18 @@ async fn build(
                 .map(|(o, n)| (number(o, "id") as i32, n)),
         );
     }
+    // Over an app: every option by its label in its field here (the
+    // fields that were there keep theirs).
+    if over {
+        let app = crate::structure::app_id(
+            &mut *tx,
+            workspace,
+            text(&list(&catalog, "apps")[0], "internal_name"),
+        )
+        .await?;
+        let here = Value::Object(crate::backup::app_rows(&mut *tx, workspace, app).await?);
+        options = crate::bundle::label_options(&catalog, &here);
+    }
     // Junction tables of the many-to-many relations, and which side is which now.
     let mut junctions = Vec::new();
     for found in list(&catalog, "relations")
@@ -1071,7 +1215,7 @@ async fn build(
                 Some(number(f, "id")) == table.get("display_field_id").and_then(Value::as_i64)
             })
             .map(|f| text(f, "internal_name").to_string());
-        if display.is_some() {
+        if display.is_some() && !existing.iter().any(|e| e == name) {
             apply(
                 batch,
                 Change::UpdateTable {
@@ -1130,6 +1274,7 @@ async fn build(
         junctions,
         replaced: Vec::new(),
         roles,
+        over,
     })
 }
 
@@ -1598,11 +1743,17 @@ pub async fn load<R: Read + Seek>(
 
     // Saved views and form layouts, and the translations of what was made.
     for table in &prepared.tables {
-        sqlx::query("UPDATE meta.view SET is_default = false WHERE tbl_id = $1")
-            .bind(table.new_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
+        // Over an app, the default view changes only if the bundle has one.
+        let has_default = list(catalog, "views")
+            .iter()
+            .any(|v| number(v, "tbl_id") == table.old_id && flag(v, "is_default"));
+        if !prepared.over || has_default {
+            sqlx::query("UPDATE meta.view SET is_default = false WHERE tbl_id = $1")
+                .bind(table.new_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+        }
         for view in list(catalog, "views")
             .iter()
             .filter(|v| number(v, "tbl_id") == table.old_id)
@@ -1646,6 +1797,19 @@ pub async fn load<R: Read + Seek>(
             .iter()
             .filter(|f| number(f, "tbl_id") == table.old_id)
         {
+            // Over an app: in the place of the layout of that name (and of
+            // the default one, if this is the default).
+            if prepared.over {
+                sqlx::query(
+                    "DELETE FROM meta.form_layout WHERE tbl_id = $1 AND (name = $2 OR ($3 AND is_default))",
+                )
+                .bind(table.new_id)
+                .bind(text(form, "name"))
+                .bind(flag(form, "is_default"))
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+            }
             sqlx::query(
                 "INSERT INTO meta.form_layout (workspace_id, tbl_id, name, is_default, def) VALUES ($1, $2, $3, $4, $5)",
             )
@@ -1736,7 +1900,84 @@ pub async fn load<R: Read + Seek>(
         else {
             continue;
         };
-        let id: Option<i64> = sqlx::query_scalar(
+        let old = number(module, "id");
+        // Over an app, a script of that name gets the bundle's draft, and
+        // its newest version as a new version if it differs from what runs.
+        let mut fresh = true;
+        if prepared.over {
+            let found: Option<(i64, i32)> = sqlx::query_as(
+                "SELECT m.id, m.published FROM meta.js_module m JOIN meta.app a ON a.id = m.app_id \
+                 WHERE m.workspace_id = $1 AND a.internal_name = $2 AND m.internal_name = $3",
+            )
+            .bind(prepared.workspace)
+            .bind(text(app, "internal_name"))
+            .bind(text(module, "internal_name"))
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(internal)?;
+            if let Some((id, published)) = found {
+                fresh = false;
+                let newest = list(catalog, "script_versions")
+                    .iter()
+                    .filter(|v| number(v, "module_id") == old)
+                    .max_by_key(|v| number(v, "version"));
+                if let Some(v) = newest {
+                    let same: bool = sqlx::query_scalar(
+                        "SELECT EXISTS (SELECT FROM meta.js_version WHERE module_id = $1 AND version = $2 \
+                         AND source = $3 AND template = $4 AND style = $5 AND props = $6 AND sandboxed = $7)",
+                    )
+                    .bind(id)
+                    .bind(published)
+                    .bind(text(v, "source"))
+                    .bind(text(v, "template"))
+                    .bind(text(v, "style"))
+                    .bind(texts(v, "props"))
+                    .bind(flag(v, "sandboxed"))
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(internal)?;
+                    if !same {
+                        sqlx::query(
+                            "WITH next AS (SELECT coalesce(max(version), 0) + 1 AS n FROM meta.js_version WHERE module_id = $1), \
+                                  made AS (INSERT INTO meta.js_version (module_id, workspace_id, version, source, published_by, \
+                                                                       template, style, props, sandboxed) \
+                                           SELECT $1, $2, n, $3, $4, $5, $6, $7, $8 FROM next RETURNING version) \
+                             UPDATE meta.js_module SET published = (SELECT version FROM made), name = $9 WHERE id = $1",
+                        )
+                        .bind(id)
+                        .bind(prepared.workspace)
+                        .bind(text(v, "source"))
+                        .bind(prepared.restorer)
+                        .bind(text(v, "template"))
+                        .bind(text(v, "style"))
+                        .bind(texts(v, "props"))
+                        .bind(flag(v, "sandboxed"))
+                        .bind(text(module, "name"))
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(internal)?;
+                    }
+                }
+                sqlx::query("DELETE FROM meta.js_draft WHERE module_id = $1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(internal)?;
+            }
+        }
+        let id: Option<i64> = if !fresh {
+            sqlx::query_scalar(
+                "SELECT m.id FROM meta.js_module m JOIN meta.app a ON a.id = m.app_id \
+                 WHERE m.workspace_id = $1 AND a.internal_name = $2 AND m.internal_name = $3",
+            )
+            .bind(prepared.workspace)
+            .bind(text(app, "internal_name"))
+            .bind(text(module, "internal_name"))
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(internal)?
+        } else {
+            sqlx::query_scalar(
             "INSERT INTO meta.js_module (workspace_id, app_id, kind, name, internal_name, published) \
              SELECT $1, a.id, $3, $4, $5, $6 FROM meta.app a WHERE a.workspace_id = $1 AND a.internal_name = $2 \
              RETURNING id",
@@ -1749,11 +1990,11 @@ pub async fn load<R: Read + Seek>(
         .bind(number(module, "published") as i32)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(internal)?;
+        .map_err(internal)?
+        };
         let Some(id) = id else {
             continue;
         };
-        let old = number(module, "id");
         for draft in list(catalog, "script_drafts")
             .iter()
             .filter(|d| number(d, "module_id") == old)
@@ -1777,7 +2018,7 @@ pub async fn load<R: Read + Seek>(
         }
         for version in list(catalog, "script_versions")
             .iter()
-            .filter(|v| number(v, "module_id") == old)
+            .filter(|v| fresh && number(v, "module_id") == old)
         {
             sqlx::query(
                 "INSERT INTO meta.js_version (module_id, workspace_id, version, source, published_by, published_at, \
@@ -1806,6 +2047,58 @@ pub async fn load<R: Read + Seek>(
             .iter()
             .filter(|a| number(a, "tbl_id") == table.old_id)
         {
+            // Over an app: one of that name that differs gets the bundle's
+            // definition as its next version; its history stays.
+            if prepared.over {
+                let run_as = match text(automation, "run_as") {
+                    "automation" => "automation",
+                    _ => "writer",
+                };
+                let kind = match text(automation, "kind") {
+                    "schedule" => "schedule",
+                    _ => "record",
+                };
+                let def = as_here(automation.get("def"));
+                let found: Option<(i64, bool)> = sqlx::query_as(
+                    "SELECT id, (name = $3 AND enabled = $4 AND run_as = $5 AND def = $6 AND kind = $7) \
+                     FROM meta.automation WHERE tbl_id = $1 AND internal_name = $2",
+                )
+                .bind(table.new_id)
+                .bind(text(automation, "internal_name"))
+                .bind(text(automation, "name"))
+                .bind(automation.get("enabled").and_then(Value::as_bool).unwrap_or(true))
+                .bind(run_as)
+                .bind(&def)
+                .bind(kind)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(internal)?;
+                match found {
+                    Some((_, true)) => continue,
+                    Some((id, false)) => {
+                        sqlx::query(
+                            "WITH changed AS (UPDATE meta.automation SET name = $3, enabled = $4, run_as = $5, def = $6, \
+                                                     kind = $7, version = version + 1, updated_by = $8 \
+                                              WHERE id = $1 RETURNING version) \
+                             INSERT INTO meta.automation_version (automation_id, workspace_id, version, name, run_as, def, saved_by) \
+                             SELECT $1, $2, version, $3, $5, $6, $8 FROM changed",
+                        )
+                        .bind(id)
+                        .bind(prepared.workspace)
+                        .bind(text(automation, "name"))
+                        .bind(automation.get("enabled").and_then(Value::as_bool).unwrap_or(true))
+                        .bind(run_as)
+                        .bind(&def)
+                        .bind(kind)
+                        .bind(prepared.restorer)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(internal)?;
+                        continue;
+                    }
+                    None => {}
+                }
+            }
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO meta.automation (workspace_id, tbl_id, name, internal_name, position, enabled, run_as, def, version, updated_by, kind) \
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
@@ -1870,13 +2163,38 @@ pub async fn load<R: Read + Seek>(
         else {
             continue;
         };
-        let roles: Option<Vec<String>> = page.get("roles").and_then(Value::as_array).map(|r| {
-            r.iter()
-                .filter_map(Value::as_str)
-                .map(String::from)
-                .collect()
-        });
-        let id: Option<i64> = sqlx::query_scalar(
+        // Custom roles by their name here, as everywhere.
+        let roles: Option<Vec<String>> = role_tokens(page, "roles", &prepared.roles);
+        // Over an app, a page of that name is the bundle's afterwards,
+        // with its components.
+        let mut id: Option<i64> = None;
+        if prepared.over {
+            id = sqlx::query_scalar(
+                "UPDATE meta.page p SET name = $3, position = $5, hidden = $6, roles = $7::meta.role_token[], updated_by = $8 \
+                 FROM meta.app a WHERE a.id = p.app_id AND p.workspace_id = $1 AND a.internal_name = $2 \
+                   AND p.internal_name = $4 RETURNING p.id",
+            )
+            .bind(prepared.workspace)
+            .bind(text(app, "internal_name"))
+            .bind(text(page, "name"))
+            .bind(text(page, "internal_name"))
+            .bind(number(page, "position") as i32)
+            .bind(flag(page, "hidden"))
+            .bind(&roles)
+            .bind(prepared.restorer)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(internal)?;
+            if let Some(id) = id {
+                sqlx::query("DELETE FROM meta.component WHERE page_id = $1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(internal)?;
+            }
+        }
+        if id.is_none() {
+            id = sqlx::query_scalar(
             "INSERT INTO meta.page (workspace_id, app_id, name, internal_name, position, hidden, roles, updated_by) \
              SELECT $1, a.id, $3, $4, $5, $6, $7::meta.role_token[], $8 FROM meta.app a \
              WHERE a.workspace_id = $1 AND a.internal_name = $2 RETURNING id",
@@ -1892,6 +2210,7 @@ pub async fn load<R: Read + Seek>(
         .fetch_optional(&mut *tx)
         .await
         .map_err(internal)?;
+        }
         let Some(id) = id else {
             continue;
         };

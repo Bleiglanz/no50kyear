@@ -67,8 +67,13 @@ enum BundleCommand {
         #[arg(long)]
         workspace: i64,
         /// Another name for the new app
-        #[arg(long)]
+        #[arg(long, conflicts_with = "into")]
         name: Option<String>,
+        /// The internal name of an app the bundle is written over: its new
+        /// tables and fields are made, its definitions written; nothing is
+        /// taken away and no record is loaded
+        #[arg(long)]
+        into: Option<String>,
         /// The address of an administrator of the workspace, in whose name it is done;
         /// everything in the bundle becomes theirs
         #[arg(long = "as")]
@@ -1306,6 +1311,34 @@ async fn bundle(config: &Config, command: BundleCommand) -> Result<(), Failure> 
                 std::fs::write(&out, &bytes).map_err(no50kyear_core::Error::internal)?;
                 Ok(format!("wrote the bundle of app {app} to {out} ({} bytes)", bytes.len()))
             }),
+        BundleCommand::Import {
+            file,
+            workspace,
+            into: Some(app),
+            ..
+        } => match std::fs::File::open(&file) {
+            Ok(content) => no50kyear_ddl::restore::import_over(&db, &who, content, workspace, &app)
+                .await
+                .map(|compared| {
+                    let mut said = format!("imported over app {app} of workspace {workspace}:");
+                    for item in compared.items.iter().filter(|i| {
+                        i.status != no50kyear_ddl::bundle::Status::Same
+                    }) {
+                        said.push_str(&format!(
+                            "\n  {} {}{} {}",
+                            item.kind.as_str(),
+                            item.table.as_deref().map(|t| format!("{t}.")).unwrap_or_default(),
+                            item.name,
+                            item.status.as_str()
+                        ));
+                    }
+                    said
+                }),
+            Err(_) => Err(no50kyear_core::Error::new(
+                no50kyear_core::ErrorKind::NotFound,
+                "restore.no_such_file",
+            )),
+        },
         BundleCommand::Import {
             file,
             workspace,

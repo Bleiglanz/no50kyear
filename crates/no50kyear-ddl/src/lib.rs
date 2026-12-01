@@ -10,6 +10,7 @@
 
 pub mod backup;
 pub mod bi;
+pub mod bundle;
 pub mod documents;
 pub mod engine;
 pub mod followup;

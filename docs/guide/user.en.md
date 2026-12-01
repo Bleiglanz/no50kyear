@@ -734,6 +734,15 @@ pages.
   new app beside the others, with new numbers inside and everything
   attributed to you. All or nothing: a bundle that cannot be imported
   leaves the workspace as it was.
+- **Over an app that is there:** choose “over the app …” under *Into*.
+  A newer bundle of the same app is then first compared with it: a page
+  lists what it adds (tables, fields, views, …), what it changes and what
+  is only here. **Import over the app** writes it: new tables and fields
+  are made, and views, form layouts, print layouts, rules, automations,
+  scripts and pages of the same names become the bundle's (an automation
+  and a script as their next version, their history stays). Nothing is
+  taken away, the type of a field is never changed, and no records are
+  imported — the app keeps its own.
 - **Names:** scripts and definitions name tables by their internal name,
   so a bundle is not imported into a workspace that already has a table
   of one of those names; the message names them. The app itself gets

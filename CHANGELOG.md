@@ -12,7 +12,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   files — and imported into another workspace as a new app, attributed
   to whoever imports it. A bundle names nobody. On the command line:
   `no50kyear bundle export` / `import`; `no50kyear restore … --adopt`
-  makes a bundle a workspace of its own.
+  makes a bundle a workspace of its own. A newer bundle of an app goes
+  over the app after a comparison of what it adds and changes; nothing is
+  taken away and the app keeps its records (`bundle import --into`).
 - Fixed: a restore (and the installed sample) kept the numbers of choice
   options and people inside conditions — filters and highlighting of
   views, rules, form conditions, automations, components — as they were

@@ -276,7 +276,11 @@ pub async fn show(
         }
         @if inside.admin() {
             (new_app_form(l, &inside.principal.csrf(), w.id, "", &Problems::none()))
-            (crate::bundles::import_form(l, &inside.principal.csrf(), w.id, &Problems::none()))
+            @let apps: Vec<(String, String)> = inside
+                .apps()
+                .map(|a| (a.internal_name.clone(), inside.label(a)))
+                .collect();
+            (crate::bundles::import_form(l, &inside.principal.csrf(), w.id, &apps, &Problems::none()))
         }
     };
     inside.page(&i18n::t(l, "workspace.apps"), None, content, None)

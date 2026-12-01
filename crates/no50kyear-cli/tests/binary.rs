@@ -1285,6 +1285,17 @@ fn an_app_is_exported_as_a_bundle_and_restored_as_a_workspace_of_its_own() {
         err.contains("bundle.tables_taken") && err.contains("categories"),
         "{err}"
     );
+    // Over the app it came from: everything is alike, nothing is listed.
+    let (code, out, err) = run(no50kyear_on(&t)
+        .args(["bundle", "import"])
+        .arg(&bundle)
+        .args(["--workspace", &from.to_string(), "--into", "inventory"])
+        .args(["--as", "builder@example.org"]));
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        out.trim(),
+        format!("imported over app inventory of workspace {from}:")
+    );
     // A bundle replaces no workspace.
     let (code, _, err) = run(no50kyear_on(&t).arg("restore").arg(&bundle).args([
         "--replace",

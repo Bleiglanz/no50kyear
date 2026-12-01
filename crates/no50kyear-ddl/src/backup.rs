@@ -695,6 +695,23 @@ pub async fn dump_scoped<W: Write + Seek>(
         .collect())
 }
 
+/// The catalog rows of an app as a bundle holds them, read on `conn` as
+/// they are now: what an import over the app is compared with.
+pub(crate) async fn app_rows(
+    conn: &mut PgConnection,
+    workspace: i64,
+    app: i64,
+) -> Result<serde_json::Map<String, Value>, Error> {
+    let mut catalog = serde_json::Map::new();
+    for (name, sql) in app_catalog() {
+        catalog.insert(
+            name.to_string(),
+            rows(conn, &sql, workspace, Some(app)).await?,
+        );
+    }
+    Ok(catalog)
+}
+
 /// The scope of the bundle of an app, for an administrator of its
 /// workspace: whoever exports an app gets its definitions and, with data,
 /// every record of it, past the rules — what an administrator reads anyway.

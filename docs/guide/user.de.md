@@ -839,6 +839,16 @@ Berechtigungsregeln, Automatisierungen, Skripten und Seiten.
   Nummern im Inneren, und alles wird Ihnen zugeschrieben. Alles oder
   nichts: Ein Paket, das sich nicht importieren lässt, lässt den
   Arbeitsbereich, wie er war.
+- **Über eine vorhandene App:** unter *Wohin* „über die App …“ wählen.
+  Ein neueres Paket derselben App wird dann zuerst mit ihr verglichen:
+  Eine Seite zeigt, was es hinzufügt (Tabellen, Felder, Ansichten, …), was
+  es ändert und was nur hier ist. **Über die App importieren** schreibt
+  es: Neue Tabellen und Felder werden angelegt, und Ansichten,
+  Formularlayouts, Drucklayouts, Regeln, Automatisierungen, Skripte und
+  Seiten gleichen Namens werden die des Pakets (eine Automatisierung und
+  ein Skript als ihre nächste Version, ihr Verlauf bleibt). Nichts wird
+  entfernt, der Typ eines Felds wird nie geändert, und es werden keine
+  Datensätze importiert — die App behält ihre eigenen.
 - **Namen:** Skripte und Definitionen nennen Tabellen beim internen
   Namen. Ein Paket wird deshalb nicht in einen Arbeitsbereich importiert,
   der schon eine Tabelle eines dieser Namen hat; die Meldung nennt sie.

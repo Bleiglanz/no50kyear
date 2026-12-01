@@ -348,3 +348,240 @@ async fn an_app_goes_from_one_workspace_into_another_as_a_bundle() {
         others.body
     );
 }
+
+/// The internal names of the tables of an app, in order.
+async fn tables_of(site: &Site, ws: i64, app: &str) -> String {
+    scalar_text(
+        &site.t,
+        &format!(
+            "SELECT coalesce(string_agg(t.internal_name, ',' ORDER BY t.internal_name), '') FROM meta.tbl t \
+             JOIN meta.app a ON a.id = t.app_id WHERE t.workspace_id = {ws} AND a.internal_name = '{app}' AND t.state = 'active'"
+        ),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_newer_bundle_goes_over_the_app_after_a_comparison_and_takes_nothing_away() {
+    let site = site().await;
+    with_administrators(&site).await;
+    let mut plain = Browser::of(&site, "olga").await;
+    let mut olga = plain.htmx(&site, None).await;
+    olga.post(&site, "/o/1/samples/inventory", "").await;
+    no50kyear_ddl::followup::run_pending(&site.t.db, 4)
+        .await
+        .unwrap();
+    let first = plain.get(&site, "/w/4/a/inventory/bundle").await.bytes;
+
+    // The app grows in workspace 4: a table of brands that items link to,
+    // a note on items, a view renamed, a script changed.
+    olga.post(&site, "/w/4/a/inventory/tables", "name=Brands")
+        .await;
+    olga.post(
+        &site,
+        "/w/4/a/inventory/t/brands/fields",
+        "name=Name&type=text",
+    )
+    .await;
+    for field in [
+        "name=Shelf+note&type=text",
+        "name=Brand&type=link_one&target=brands&reverse_name=Items",
+    ] {
+        let made = olga
+            .post(&site, "/w/4/a/inventory/t/items/fields", field)
+            .await;
+        assert!(
+            made.status.is_success() || made.status.is_redirection(),
+            "{}",
+            made.body
+        );
+    }
+    site.t
+        .owner_sql("UPDATE meta.view SET name = 'Stock levels' WHERE workspace_id = 4 AND internal_name = 'stock'")
+        .await;
+    site.t
+        .owner_sql(
+            "WITH m AS (SELECT id, published FROM meta.js_module WHERE workspace_id = 4 AND internal_name = 'take_one_out'), \
+                  v AS (INSERT INTO meta.js_version (module_id, workspace_id, version, source, template, style, props, sandboxed) \
+                        SELECT m.id, 4, m.published + 1, x.source || '\n// two', x.template, x.style, x.props, x.sandboxed \
+                        FROM m JOIN meta.js_version x ON x.module_id = m.id AND x.version = m.published RETURNING version) \
+             UPDATE meta.js_module SET published = (SELECT version FROM v) WHERE id = (SELECT id FROM m)",
+        )
+        .await;
+    site.t
+        .owner_sql("UPDATE meta.workspace SET structure_rev = structure_rev + 1 WHERE id = 4")
+        .await;
+    let second = plain.get(&site, "/w/4/a/inventory/bundle").await.bytes;
+
+    // Workspace 5 has the first one, with records, and a field of its own.
+    olga.post(&site, "/o/1/workspaces", "name=Copy&main_locale=en")
+        .await;
+    let doc = upload(&site, &olga, 5, &first).await;
+    olga.post(&site, "/w/5/apps/import", &format!("doc={doc}"))
+        .await;
+    olga.post(
+        &site,
+        "/w/5/a/inventory/t/items/fields",
+        "name=Local+note&type=text",
+    )
+    .await;
+    let records_before = records(&site, 5).await;
+    let page = plain.get(&site, "/w/5").await;
+    assert!(
+        page.body.contains("over the app “Inventory”"),
+        "{}",
+        page.body
+    );
+
+    // The comparison: what comes, what changes, what stays; nothing yet.
+    let doc = upload(&site, &olga, 5, &second).await;
+    let compared = olga
+        .post(
+            &site,
+            "/w/5/apps/import",
+            &format!("doc={doc}&into=inventory"),
+        )
+        .await;
+    assert_eq!(compared.status, StatusCode::OK, "{}", compared.body);
+    let rows: Vec<&str> = compared.body.split("<tr data-status=").skip(1).collect();
+    let row = |status: &str, kind: &str, name: &str| {
+        rows.iter().any(|r| {
+            r.starts_with(&format!("\"{status}\" data-kind=\"{kind}\""))
+                && r.contains(&format!("<code>{name}</code>"))
+        })
+    };
+    assert!(row("added", "table", "brands"), "{}", compared.body);
+    assert!(row("added", "field", "shelf_note"), "{}", compared.body);
+    assert!(row("added", "field", "brand"), "{}", compared.body);
+    assert!(row("changed", "view", "stock"), "{}", compared.body);
+    assert!(
+        row("changed", "script", "take_one_out"),
+        "{}",
+        compared.body
+    );
+    assert!(row("only_here", "field", "local_note"), "{}", compared.body);
+    assert!(
+        !rows
+            .iter()
+            .any(|r| r.starts_with("\"changed\" data-kind=\"automation\"")),
+        "{}",
+        compared.body
+    );
+    assert!(compared.body.contains("name=\"confirm\" value=\"1\""));
+    assert_eq!(
+        tables_of(&site, 5, "inventory").await.matches(',').count(),
+        6
+    );
+
+    // Written over the app.
+    let applied = olga
+        .post(
+            &site,
+            "/w/5/apps/import",
+            &format!("doc={doc}&into=inventory&confirm=1"),
+        )
+        .await;
+    assert_eq!(applied.status, StatusCode::NO_CONTENT, "{}", applied.body);
+    assert_eq!(applied.header("hx-redirect"), "/w/5/a/inventory");
+    no50kyear_ddl::followup::run_pending(&site.t.db, 5)
+        .await
+        .unwrap();
+    assert_eq!(
+        tables_of(&site, 5, "inventory").await,
+        "brands,categories,items,order_lines,purchase_orders,stock_movements,storage_locations,suppliers"
+    );
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT string_agg(f.internal_name, ',' ORDER BY f.internal_name) FROM meta.field f JOIN meta.tbl t ON t.id = f.tbl_id \
+             WHERE t.workspace_id = 5 AND t.internal_name = 'items' AND f.internal_name IN ('shelf_note', 'brand', 'local_note')"
+        )
+        .await,
+        "brand,local_note,shelf_note"
+    );
+    assert_eq!(records(&site, 5).await, records_before);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT name FROM meta.view WHERE workspace_id = 5 AND internal_name = 'stock'"
+        )
+        .await,
+        "Stock levels"
+    );
+    assert!(
+        scalar_text(
+            &site.t,
+            "SELECT v.source FROM meta.js_module m JOIN meta.js_version v ON v.module_id = m.id AND v.version = m.published \
+             WHERE m.workspace_id = 5 AND m.internal_name = 'take_one_out'"
+        )
+        .await
+        .ends_with("// two")
+    );
+    // The older versions stay; the new one is the next.
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.js_version v JOIN meta.js_module m ON m.id = v.module_id WHERE m.workspace_id = 5 AND m.internal_name = 'take_one_out'")
+            .await,
+        2
+    );
+    let items = plain.get(&site, "/w/5/a/inventory/t/items/v/all").await;
+    assert_eq!(items.status, StatusCode::OK, "{}", items.body);
+
+    // The same bundle once more: the app is what it holds.
+    let doc = upload(&site, &olga, 5, &second).await;
+    let again = olga
+        .post(
+            &site,
+            "/w/5/apps/import",
+            &format!("doc={doc}&into=inventory"),
+        )
+        .await;
+    let changed: Vec<&str> = again
+        .body
+        .split("<tr data-status=")
+        .skip(1)
+        .filter(|r| r.starts_with("\"added\"") || r.starts_with("\"changed\""))
+        .collect();
+    assert!(changed.is_empty(), "{changed:?}");
+    assert!(!again.body.contains("name=\"confirm\""), "{}", again.body);
+
+    // Where a table of the bundle is another app's, it is refused.
+    olga.post(&site, "/o/1/workspaces", "name=Third&main_locale=en")
+        .await;
+    let doc = upload(&site, &olga, 6, &first).await;
+    olga.post(&site, "/w/6/apps/import", &format!("doc={doc}"))
+        .await;
+    olga.post(&site, "/w/6/apps", "name=Extra").await;
+    olga.post(&site, "/w/6/a/extra/tables", "name=Brands").await;
+    let doc = upload(&site, &olga, 6, &second).await;
+    let refused = olga
+        .post(
+            &site,
+            "/w/6/apps/import",
+            &format!("doc={doc}&into=inventory"),
+        )
+        .await;
+    assert!(
+        refused
+            .body
+            .contains("Tables of the bundle are tables of other apps here"),
+        "{}",
+        refused.body
+    );
+    assert!(!refused.body.contains("name=\"confirm\""));
+    let forced = olga
+        .post(
+            &site,
+            "/w/6/apps/import",
+            &format!("doc={doc}&into=inventory&confirm=1"),
+        )
+        .await;
+    assert!(
+        forced
+            .body
+            .contains("Tables of the bundle are tables of other apps here"),
+        "{}",
+        forced.body
+    );
+    assert!(!tables_of(&site, 6, "inventory").await.contains("brands"));
+}

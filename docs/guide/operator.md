@@ -306,13 +306,17 @@ to be read. It names nobody (see the user guide).
 
     no50kyear bundle export <workspace> <app> --out FILE [--data] --as <address>
     no50kyear bundle import FILE --workspace <n> [--name NAME] --as <address>
+    no50kyear bundle import FILE --workspace <n> --into <app> --as <address>
 
 Both for an administrator of the workspace. An import makes a new app
 and attributes everything to the importing person; it is refused if a
 table of the bundle has the internal name of a table that is there.
 `no50kyear restore FILE --organization <n> --as <address> --adopt`
 makes a bundle a workspace of its own, named after the app; a bundle
-replaces no workspace (`--replace` refuses it).
+replaces no workspace (`--replace` refuses it). With `--into` the bundle
+is written over an app that is there, as the page does after its
+comparison (new tables and fields, definitions of the same names; nothing
+removed, no records); the command prints what it added and changed.
 
 ## Large imports and exports
 
