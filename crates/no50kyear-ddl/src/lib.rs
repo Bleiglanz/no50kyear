@@ -17,3 +17,4 @@ pub mod followup;
 pub mod history;
 pub mod restore;
 pub mod structure;
+pub mod templates;

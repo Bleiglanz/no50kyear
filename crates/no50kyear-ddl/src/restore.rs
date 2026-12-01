@@ -372,7 +372,8 @@ pub fn manifest_of<R: Read + Seek>(archive: &mut zip::ZipArchive<R>) -> Result<V
 /// with new ids, new physical names, and everything it attributes to
 /// someone attributed to `who`. `name` is the app's name if given (its
 /// internal name is made from it); otherwise the bundle's, with `_2`, `_3`
-/// … if that is taken. A table of the bundle whose internal name a table of
+/// … if that is taken; without `records` the bundle's records are left
+/// out. A table of the bundle whose internal name a table of
 /// the workspace has is refused: scripts and definitions name tables by it.
 ///
 /// Nothing has happened until the caller commits the batch.
@@ -382,10 +383,17 @@ pub async fn prepare_app<R: Read + Seek>(
     archive: &mut zip::ZipArchive<R>,
     workspace: i64,
     name: Option<&str>,
+    records: bool,
 ) -> Result<(Prepared, Batch), Error> {
-    let (manifest, mut catalog) = opened(db, archive).await?;
+    let (mut manifest, mut catalog) = opened(db, archive).await?;
     if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
         return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));
+    }
+    // Without its records: the definitions alone, as if it had none.
+    if !records {
+        catalog["documents"] = Value::Array(Vec::new());
+        manifest["tables"] = Value::Array(Vec::new());
+        manifest["junctions"] = Value::Array(Vec::new());
     }
     let mut batch = Batch::start(db, who, workspace).await?;
     let wanted: Vec<String> = list(&catalog, "tables")

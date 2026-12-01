@@ -92,7 +92,8 @@ pub(crate) fn import_form(
 ) -> Markup {
     let action = format!("/w/{ws}/apps/import");
     html! {
-        form.nx-form.nx-bundle-import method="post" action=(action) hx-post=(action) {
+        // A plain post: what comes back is a page of its own (the comparison).
+        form.nx-form.nx-bundle-import method="post" action=(action) {
             h2 { (i18n::t(l, "bundle.import")) }
             (form_start(csrf, problems))
             p.nx-note { (i18n::t(l, "bundle.import_hint")) }
@@ -162,7 +163,7 @@ fn status_label(l: Locale, status: Status) -> String {
 }
 
 /// What an import over an app would do, and the button that does it.
-fn comparison(inside: &Inside, app: &str, doc: &str, compared: &Comparison) -> Markup {
+fn comparison(inside: &Inside, app: &str, label: &str, doc: &str, compared: &Comparison) -> Markup {
     let l = inside.visitor.locale;
     let ws = inside.ws();
     let action = format!("/w/{ws}/apps/import");
@@ -173,7 +174,7 @@ fn comparison(inside: &Inside, app: &str, doc: &str, compared: &Comparison) -> M
         .collect();
     let alike = compared.items.len() - shown.len();
     html! {
-        h1 { (i18n::t_with(l, "bundle.compare_title", &[("app", app.to_string())])) }
+        h1 { (i18n::t_with(l, "bundle.compare_title", &[("app", label.to_string())])) }
         p.nx-note { (i18n::t(l, "bundle.compare_hint")) }
         @if !compared.elsewhere.is_empty() {
             p.nx-message-error role="alert" {
@@ -271,6 +272,7 @@ pub async fn import(
                 content,
                 ws,
                 Some(given.name.as_str()),
+                true,
             )
             .await
         {
@@ -283,7 +285,11 @@ pub async fn import(
         return match compared {
             Ok(compared) => {
                 let l = inside.visitor.locale;
-                let content = comparison(&inside, into, given.doc.trim(), &compared);
+                let label = inside
+                    .app(into)
+                    .map(|a| inside.label(a))
+                    .unwrap_or_else(|_| into.to_string());
+                let content = comparison(&inside, into, &label, given.doc.trim(), &compared);
                 inside.page(&i18n::t(l, "bundle.import"), None, content, None)
             }
             Err(e) => respond(&e, &inside.visitor),

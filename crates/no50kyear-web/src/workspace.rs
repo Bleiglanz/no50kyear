@@ -280,6 +280,7 @@ pub async fn show(
                 .apps()
                 .map(|a| (a.internal_name.clone(), inside.label(a)))
                 .collect();
+            p { a.nx-templates-link href={ "/w/" (w.id) "/templates" } { (i18n::t(l, "template.gallery")) } }
             (crate::bundles::import_form(l, &inside.principal.csrf(), w.id, &apps, &Problems::none()))
         }
     };
@@ -678,6 +679,7 @@ fn app_content(inside: &Inside, app: &App) -> Markup {
                 a href={ "/w/" (ws) "/a/" (app.internal_name) "/scripts" } { (i18n::t(l, "script.list")) }
             }
             (crate::bundles::export_form(l, ws, &app.internal_name))
+            (crate::templates::publish_form(l, &inside.principal.csrf(), ws, &app.internal_name, &inside.label(app), &crate::page::Problems::none()))
         }
         (crate::pages::pages_of(inside, app))
         (crate::table::tables_of(inside, app))

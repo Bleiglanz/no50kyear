@@ -39,9 +39,11 @@ pub fn url(path: &str) -> String {
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../assets"]
 #[include = "samples/*.zip"]
+#[include = "templates/*.zip"]
 struct Samples;
 
-/// The content of a sample bundle (`samples/<name>.zip`).
+/// The content of a sample bundle (`samples/<name>.zip`) or of a starter
+/// template (`templates/<name>.zip`, plan 7.5).
 pub fn content(path: &str) -> Option<Vec<u8>> {
     Samples::get(path).map(|file| file.data.into_owned())
 }

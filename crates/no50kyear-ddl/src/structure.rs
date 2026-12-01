@@ -160,7 +160,7 @@ pub(crate) async fn begin(db: &Db, who: &Principal) -> Result<(Tx, Actor), Error
     }
 }
 
-async fn manages_organization(
+pub(crate) async fn manages_organization(
     conn: &mut PgConnection,
     actor: &Actor,
     organization: i64,

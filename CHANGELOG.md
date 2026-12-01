@@ -15,6 +15,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   makes a bundle a workspace of its own. A newer bundle of an app goes
   over the app after a comparison of what it adds and changes; nothing is
   taken away and the app keeps its records (`bundle import --into`).
+- **Templates** (plan 7.5): a gallery in every workspace with the starter
+  templates Inventory and Tasks and the templates of the organization,
+  installed as a new app with or without their sample records; an app is
+  published as a template of the organization from its page. Migration 35.
 - Fixed: a restore (and the installed sample) kept the numbers of choice
   options and people inside conditions — filters and highlighting of
   views, rules, form conditions, automations, components — as they were

@@ -30,6 +30,7 @@ mod search;
 pub mod session;
 mod shares;
 mod table;
+mod templates;
 mod trace;
 pub mod view;
 mod webhooks;
@@ -109,6 +110,10 @@ pub fn router(state: AppState) -> Router {
         .route("/w/{ws}/apps", post(workspace::create_app))
         .route("/w/{ws}/apps/import", post(bundles::import))
         .route("/w/{ws}/a/{app}/bundle", get(bundles::export))
+        .route("/w/{ws}/a/{app}/template", post(templates::publish))
+        .route("/w/{ws}/templates", get(templates::show))
+        .route("/w/{ws}/templates/install", post(templates::install))
+        .route("/w/{ws}/templates/{template}", delete(templates::remove))
         .route(
             "/w/{ws}/settings",
             get(workspace::settings).patch(workspace::change_settings),

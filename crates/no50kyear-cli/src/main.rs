@@ -1346,7 +1346,7 @@ async fn bundle(config: &Config, command: BundleCommand) -> Result<(), Failure> 
             ..
         } => match std::fs::File::open(&file) {
             Ok(content) => files
-                .import_app(&db, &who, content, workspace, name.as_deref())
+                .import_app(&db, &who, content, workspace, name.as_deref(), true)
                 .await
                 .map(|(restored, app)| {
                     let mut said = format!(

@@ -712,7 +712,7 @@ change.
   organization, like a member's. Until it has one, automations that run
   as automation refuse the change.
 
-### App bundles (since 0.8)
+### App bundles and templates (since 0.8)
 
 An app can go from one workspace into another — of this instance or of
 another — as a **bundle**: one `.zip` file with its tables and fields,
@@ -749,6 +749,17 @@ pages.
   `_2`, `_3`, … if its internal name is taken.
 - A custom role that the organization here does not have is left out of
   rules and field permissions.
+
+**Templates.** **Templates** on the workspace's page (for its
+administrators) is the gallery: the **starter templates** that come with
+No50kyear — *Inventory* and *Tasks* — and the **templates of the
+organization**. **Install** makes the template a new app here, as an
+imported bundle does, with its sample records if you leave “with its
+sample records” ticked. On an app's page, **Publish as a template** keeps
+its bundle — with its records if you tick that — as a template of the
+organization, for the administrators of all its workspaces. Whoever
+published a template, and the administrators of the organization, remove
+it; apps installed from it stay.
 
 Operators can do the same on the command line (`no50kyear bundle export`
 / `import`, see the operator guide); `no50kyear restore … --adopt` makes
@@ -823,7 +834,7 @@ the view's settings.
 
 ## Not in 0.7
 
-App bundles and templates, a graph of the data model and a free canvas
+A graph of the data model and a free canvas
 for print layouts come later; the AI
 module waits; the importer from the generic Low Code Database comes
 last. `parity.csv` says

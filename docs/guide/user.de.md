@@ -815,7 +815,7 @@ der Sprache dessen, der die Änderung macht.
   lehnen Automatisierungen, die als Automatisierung laufen, die Änderung
   ab.
 
-### App-Pakete (ab 0.8)
+### App-Pakete und Vorlagen (ab 0.8)
 
 Eine App kann als **Paket** von einem Arbeitsbereich in einen anderen
 gehen — dieser Instanz oder einer anderen: eine `.zip`-Datei mit ihren
@@ -856,6 +856,18 @@ Berechtigungsregeln, Automatisierungen, Skripten und Seiten.
   ist.
 - Eine eigene Rolle, die die Organisation hier nicht hat, fehlt in Regeln
   und Feldberechtigungen.
+
+**Vorlagen.** **Vorlagen** auf der Seite des Arbeitsbereichs (für seine
+Administratoren) ist die Galerie: die **Startvorlagen**, die mit
+No50kyear kommen — *Lager* und *Aufgaben* — und die **Vorlagen der
+Organisation**. **Installieren** macht die Vorlage hier zu einer neuen
+App, wie ein importiertes Paket, mit ihren Beispieldatensätzen, wenn „mit
+ihren Beispieldatensätzen“ angehakt bleibt. Auf der Seite einer App
+speichert **Als Vorlage veröffentlichen** ihr Paket — mit ihren
+Datensätzen, wenn das angehakt ist — als Vorlage der Organisation, für die
+Administratoren all ihrer Arbeitsbereiche. Wer eine Vorlage veröffentlicht
+hat, und die Administratoren der Organisation entfernen sie; Apps, die aus
+ihr installiert wurden, bleiben.
 
 Betreiber können dasselbe auf der Kommandozeile (`no50kyear bundle
 export` / `import`, siehe Betriebshandbuch); `no50kyear restore …
@@ -936,7 +948,7 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
 
 ## Nicht in 0.7
 
-App-Pakete und Vorlagen, ein Graph des Datenmodells und eine freie Fläche
+Ein Graph des Datenmodells und eine freie Fläche
 für Drucklayouts kommen später; das KI-Modul wartet; der Import aus der generischen
 Low-Code-Datenbank kommt zuletzt. `parity.csv` sagt, was für welche
 Version geplant ist.

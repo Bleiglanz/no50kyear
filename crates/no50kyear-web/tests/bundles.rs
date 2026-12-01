@@ -171,7 +171,7 @@ async fn an_app_goes_from_one_workspace_into_another_as_a_bundle() {
         .await;
     let home = plain.get(&site, "/w/5").await;
     assert!(
-        home.body.contains("hx-post=\"/w/5/apps/import\""),
+        home.body.contains("action=\"/w/5/apps/import\""),
         "{}",
         home.body
     );
