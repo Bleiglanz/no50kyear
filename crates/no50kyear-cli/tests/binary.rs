@@ -104,11 +104,11 @@ fn temp_file(name: &str, content: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn help_lists_the_eight_subcommands() {
+fn help_lists_the_nine_subcommands() {
     let (code, out, _) = run(no50kyear().arg("--help"));
     assert_eq!(code, 0);
     for name in [
-        "serve", "worker", "init", "doctor", "migrate", "backup", "restore", "admin",
+        "serve", "worker", "init", "doctor", "migrate", "backup", "bundle", "restore", "admin",
     ] {
         assert!(
             out.lines().any(|l| l.trim_start().starts_with(name)),
@@ -1224,4 +1224,101 @@ fn restore_with_adopt_makes_everything_the_restorers_and_adds_nobody() {
     ]));
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("--adopt"), "{err}");
+}
+
+#[test]
+fn an_app_is_exported_as_a_bundle_and_restored_as_a_workspace_of_its_own() {
+    let t = block(block(TestDb::migrated()).with_inventory());
+    let (code, _, err) = run(no50kyear_on(&t).args([
+        "admin",
+        "create-user",
+        "--email",
+        "builder@example.org",
+        "--name",
+        "Builder",
+    ]));
+    assert_eq!(code, 0, "{err}");
+    block(t.owner_sql(
+        "INSERT INTO meta.organization_member \
+         SELECT 1, id, true FROM meta.usr WHERE email = 'builder@example.org'",
+    ));
+    let sample =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/samples/inventory.zip");
+    let (code, out, err) = run(no50kyear_on(&t).arg("restore").arg(&sample).args([
+        "--organization",
+        "1",
+        "--as",
+        "builder@example.org",
+        "--adopt",
+    ]));
+    assert_eq!(code, 0, "{out}{err}");
+    let from = block(t.count("SELECT max(id) FROM meta.workspace"));
+    let bundle = std::env::temp_dir().join(format!("no50kyear-bundle-{}.zip", std::process::id()));
+
+    // Only an administrator of the workspace exports it.
+    let (code, _, err) = run(no50kyear_on(&t)
+        .args(["bundle", "export", &from.to_string(), "inventory", "--data"])
+        .arg("--out")
+        .arg(&bundle)
+        .args(["--as", "nobody@example.org"]));
+    assert_eq!(code, 2, "{err}");
+    let (code, out, err) = run(no50kyear_on(&t)
+        .args(["bundle", "export", &from.to_string(), "inventory", "--data"])
+        .arg("--out")
+        .arg(&bundle)
+        .args(["--as", "builder@example.org"]));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("wrote the bundle of app inventory"), "{out}");
+
+    // Into the same workspace: its tables are there.
+    let (code, _, err) = run(no50kyear_on(&t)
+        .args(["bundle", "import"])
+        .arg(&bundle)
+        .args([
+            "--workspace",
+            &from.to_string(),
+            "--as",
+            "builder@example.org",
+        ]));
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("bundle.tables_taken") && err.contains("categories"),
+        "{err}"
+    );
+    // A bundle replaces no workspace.
+    let (code, _, err) = run(no50kyear_on(&t).arg("restore").arg(&bundle).args([
+        "--replace",
+        &from.to_string(),
+        "--as",
+        "builder@example.org",
+    ]));
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("restore.app_bundle"), "{err}");
+
+    // Restored, it is a workspace named after the app, with its records.
+    let (code, out, err) = run(no50kyear_on(&t).arg("restore").arg(&bundle).args([
+        "--organization",
+        "1",
+        "--as",
+        "builder@example.org",
+        "--adopt",
+    ]));
+    assert_eq!(code, 0, "{out}{err}");
+    let made = block(t.count("SELECT max(id) FROM meta.workspace"));
+    assert!(made > from);
+    assert_eq!(
+        block(no50kyear_catalog::testing::scalar_text(
+            &t,
+            &format!("SELECT name FROM meta.workspace WHERE id = {made}")
+        )),
+        "Inventory"
+    );
+    for table in ["items", "stock_movements"] {
+        assert_eq!(
+            block(t.count(&format!("SELECT count(*) FROM ws_{made}_v.{table}"))),
+            block(t.count(&format!("SELECT count(*) FROM ws_{from}_v.{table}"))),
+            "{table}"
+        );
+    }
+    let _ = std::fs::remove_file(&bundle);
 }

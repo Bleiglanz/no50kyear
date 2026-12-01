@@ -41,6 +41,42 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum BundleCommand {
+    /// Write the bundle of an app: its tables, fields, views, forms, print
+    /// layouts, rules, automations, scripts and pages
+    Export {
+        /// The number of the workspace
+        workspace: i64,
+        /// The internal name of the app
+        app: String,
+        /// Where the archive is written
+        #[arg(long)]
+        out: String,
+        /// With the records of its tables and their files
+        #[arg(long)]
+        data: bool,
+        /// The address of an administrator of the workspace, in whose name it is done
+        #[arg(long = "as")]
+        acting: String,
+    },
+    /// Import the bundle of an app into a workspace, as a new app
+    Import {
+        /// The archive `no50kyear bundle export` wrote
+        file: String,
+        /// The number of the workspace
+        #[arg(long)]
+        workspace: i64,
+        /// Another name for the new app
+        #[arg(long)]
+        name: Option<String>,
+        /// The address of an administrator of the workspace, in whose name it is done;
+        /// everything in the bundle becomes theirs
+        #[arg(long = "as")]
+        acting: String,
+    },
+}
+
+#[derive(Subcommand)]
 enum Command {
     /// Run the web server and the job workers
     Serve {
@@ -80,6 +116,9 @@ enum Command {
         #[arg(long)]
         out: Option<String>,
     },
+    /// The bundle of an app: its definitions (and records) as one archive
+    #[command(subcommand)]
+    Bundle(BundleCommand),
     /// Restore a backup: as a new workspace of an organization, or in the place of a workspace
     Restore {
         /// The archive `no50kyear backup` wrote
@@ -1223,6 +1262,82 @@ async fn restore(config: &Config, file: &str, target: Target, acting: &str) -> R
     Ok(())
 }
 
+async fn bundle(config: &Config, command: BundleCommand) -> Result<(), Failure> {
+    let (db, _) = ready(config).await?;
+    let files = file_store(config)?;
+    let auth = no50kyear_auth::Auth::new(db.clone(), no50kyear_auth::Settings::default());
+    let told = |e: no50kyear_core::Error| {
+        Failure(
+            if e.kind == no50kyear_core::ErrorKind::Internal {
+                1
+            } else {
+                EXIT_CONFIG
+            },
+            format!(
+                "bundle failed: {} {:?} ({:?})",
+                e.code,
+                e.params,
+                std::error::Error::source(&e)
+            ),
+        )
+    };
+    let acting = match &command {
+        BundleCommand::Export { acting, .. } | BundleCommand::Import { acting, .. } => {
+            acting.clone()
+        }
+    };
+    let who = auth.act_as(&acting).await.map_err(|_| {
+        Failure(
+            EXIT_CONFIG,
+            format!("--as {acting}: there is no active user with this address"),
+        )
+    })?;
+    let done = match command {
+        BundleCommand::Export {
+            workspace,
+            app,
+            out,
+            data,
+            ..
+        } => files
+            .export_app(&db, &who, workspace, &app, data)
+            .await
+            .and_then(|bytes| {
+                std::fs::write(&out, &bytes).map_err(no50kyear_core::Error::internal)?;
+                Ok(format!("wrote the bundle of app {app} to {out} ({} bytes)", bytes.len()))
+            }),
+        BundleCommand::Import {
+            file,
+            workspace,
+            name,
+            ..
+        } => match std::fs::File::open(&file) {
+            Ok(content) => files
+                .import_app(&db, &who, content, workspace, name.as_deref())
+                .await
+                .map(|(restored, app)| {
+                    let mut said = format!(
+                        "imported as app {app} of workspace {workspace}: {} tables, {} records, {} files",
+                        restored.loaded.tables, restored.loaded.records, restored.files
+                    );
+                    for note in &restored.notes {
+                        said.push_str(&format!("\n  not carried over: {note}"));
+                    }
+                    said
+                }),
+            Err(_) => Err(no50kyear_core::Error::new(
+                no50kyear_core::ErrorKind::NotFound,
+                "restore.no_such_file",
+            )),
+        },
+    };
+    let _ = auth.end(&who).await;
+    let said = done.map_err(told)?;
+    db.close().await;
+    println!("{said}");
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -1244,6 +1359,7 @@ async fn main() -> ExitCode {
         }
         Command::Migrate { check, no_backup } => run_migrations(&config, check, no_backup).await,
         Command::Backup { workspace, out } => backup(&config, workspace, out).await,
+        Command::Bundle(command) => bundle(&config, command).await,
         Command::Restore {
             file,
             organization,

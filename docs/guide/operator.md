@@ -297,6 +297,23 @@ What a restore does with what it finds:
 Restoring into another instance follows the same code and has not been
 run on a second machine yet.
 
+### App bundles (since 0.8)
+
+The bundle of one app — its definitions, and with `--data` its records
+and their files — is the same kind of archive, with `"kind": "app"` in
+its `manifest.json` and the scripts once more as files under `scripts/`
+to be read. It names nobody (see the user guide).
+
+    no50kyear bundle export <workspace> <app> --out FILE [--data] --as <address>
+    no50kyear bundle import FILE --workspace <n> [--name NAME] --as <address>
+
+Both for an administrator of the workspace. An import makes a new app
+and attributes everything to the importing person; it is refused if a
+table of the bundle has the internal name of a table that is there.
+`no50kyear restore FILE --organization <n> --as <address> --adopt`
+makes a bundle a workspace of its own, named after the app; a bundle
+replaces no workspace (`--replace` refuses it).
+
 ## Large imports and exports
 
 An import of more than 20 000 rows and an export of more than 20 000

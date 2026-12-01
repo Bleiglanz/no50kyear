@@ -1392,6 +1392,21 @@ not_a_backup = "Diese Datei ist keine Sicherung eines Arbeitsbereichs."
 no_such_file = "Die Sicherungsdatei lässt sich nicht öffnen."
 format_unknown = "Diese Sicherung hat ein Format, das diese Version nicht liest."
 from_newer_release = "Diese Sicherung stammt aus einer neueren Version. Bitte erst aktualisieren, dann wiederherstellen."
+app_bundle = "Diese Datei ist das Paket einer App, keine Sicherung eines Arbeitsbereichs: Bitte in einen Arbeitsbereich importieren."
+
+[bundle]
+export = "Als Paket exportieren"
+with_data = "mit Datensätzen und Dateien"
+import = "App importieren"
+import_hint = "Ein Paket, das ein anderer Arbeitsbereich exportiert hat (eine .zip-Datei), wird hier zu einer neuen App mit ihren Tabellen, Ansichten, Formularen, Drucklayouts, Regeln, Automationen, Skripten und Seiten — und ihren Datensätzen, wenn es sie enthält."
+file = "Paket"
+name_optional = "Name der neuen App (optional)"
+import_button = "Importieren"
+
+[error.bundle]
+no_file = "Bitte zuerst das Paket wählen."
+not_an_app = "Diese Datei ist kein Paket einer App."
+tables_taken = "Dieser Arbeitsbereich hat schon Tabellen mit diesen internen Namen: {tables}. Bitte das Paket in einen anderen Arbeitsbereich importieren oder diese Tabellen zuerst umbenennen."
 
 [sample]
 install_inventory = "Beispiel-Arbeitsbereich „Lager“ installieren"

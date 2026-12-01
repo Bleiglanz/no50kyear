@@ -4,6 +4,23 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **App bundles** (plan 7.5): an app is exported from its page as one
+  `.zip` file — its tables, fields, views, forms, print layouts, rules,
+  automations, scripts and pages, and if asked its records and their
+  files — and imported into another workspace as a new app, attributed
+  to whoever imports it. A bundle names nobody. On the command line:
+  `no50kyear bundle export` / `import`; `no50kyear restore … --adopt`
+  makes a bundle a workspace of its own.
+- Fixed: a restore (and the installed sample) kept the numbers of choice
+  options and people inside conditions — filters and highlighting of
+  views, rules, form conditions, automations, components — as they were
+  in the backup. Where the instance already had other options, such a
+  condition looked at the wrong option or none: the sample's automation
+  that acts when an order is received did not run. They are now
+  renumbered as everything else is.
+
 ## 0.7.0 — 2026-11-30
 
 Custom components and the documents area. The sample's dashboard has a

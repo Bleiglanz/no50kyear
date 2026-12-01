@@ -211,6 +211,55 @@ fn role_tokens(row: &Value, key: &str, roles: &HashMap<i64, Option<i64>>) -> Opt
     })
 }
 
+/// A definition with the options and people it names as they are
+/// numbered here. Conditions (ADR 3) name an option by its id and a person
+/// by theirs — `{"op": "lit", "type": "choice", "value": 5}` — wherever they
+/// stand: filters and highlighting of views, rules, conditions of forms and
+/// fields, automations, components of pages. One the restore did not make
+/// names nothing afterwards (option 0, the nil person) rather than
+/// whatever has that number here.
+pub(crate) fn renumbered(value: &Value, options: &[(i32, i32)], users: &[(Uuid, Uuid)]) -> Value {
+    match value {
+        Value::Object(map) => {
+            let literal = map.get("op").and_then(Value::as_str) == Some("lit");
+            match (literal, map.get("type").and_then(Value::as_str)) {
+                (true, Some("choice")) => {
+                    let mut map = map.clone();
+                    let old = map.get("value").and_then(Value::as_i64);
+                    let new = options
+                        .iter()
+                        .find(|(o, _)| Some(i64::from(*o)) == old)
+                        .map_or(0, |(_, n)| *n);
+                    map.insert("value".into(), Value::from(new));
+                    Value::Object(map)
+                }
+                (true, Some("user")) => {
+                    let mut map = map.clone();
+                    let old = map
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .and_then(|u| u.parse::<Uuid>().ok());
+                    let new = users
+                        .iter()
+                        .find(|(o, _)| Some(*o) == old)
+                        .map_or(Uuid::nil(), |(_, n)| *n);
+                    map.insert("value".into(), Value::String(new.to_string()));
+                    Value::Object(map)
+                }
+                _ => Value::Object(
+                    map.iter()
+                        .map(|(k, v)| (k.clone(), renumbered(v, options, users)))
+                        .collect(),
+                ),
+            }
+        }
+        Value::Array(all) => {
+            Value::Array(all.iter().map(|v| renumbered(v, options, users)).collect())
+        }
+        other => other.clone(),
+    }
+}
+
 /// The translations of an object of the backup: (language, label).
 fn translations(catalog: &Value, kind: &str, id: i64) -> Vec<(String, String)> {
     list(catalog, "translations")
@@ -266,6 +315,10 @@ pub async fn prepare_replace<R: Read + Seek>(
     workspace: i64,
 ) -> Result<(Prepared, Batch), Error> {
     let (manifest, catalog) = opened(db, archive).await?;
+    // The bundle of an app is no backup of a workspace: it is imported.
+    if is_bundle(&manifest) {
+        return Err(Error::new(ErrorKind::BadRequest, "restore.app_bundle"));
+    }
     let mut batch = Batch::start(db, who, workspace).await?;
     let replaced = empty(&mut batch, workspace).await?;
     let organization: i64 = sqlx::query_scalar(
@@ -294,6 +347,98 @@ pub async fn prepare_replace<R: Read + Seek>(
     .await?;
     prepared.replaced = replaced;
     Ok((prepared, batch))
+}
+
+/// Whether an archive is the bundle of one app (plan 7.5).
+pub fn is_bundle(manifest: &Value) -> bool {
+    manifest.get("kind").and_then(Value::as_str) == Some("app")
+}
+
+/// The manifest of an archive, to say what it is before anything is done.
+pub fn manifest_of<R: Read + Seek>(archive: &mut zip::ZipArchive<R>) -> Result<Value, Error> {
+    serde_json::from_str(&read_text(archive, "manifest.json")?).map_err(|_| unreadable())
+}
+
+/// Reads the bundle of an app (plan 7.5, PROGRESS Q148) and builds the
+/// app, empty, in a workspace `who` administers, beside the apps there:
+/// with new ids, new physical names, and everything it attributes to
+/// someone attributed to `who`. `name` is the app's name if given (its
+/// internal name is made from it); otherwise the bundle's, with `_2`, `_3`
+/// … if that is taken. A table of the bundle whose internal name a table of
+/// the workspace has is refused: scripts and definitions name tables by it.
+///
+/// Nothing has happened until the caller commits the batch.
+pub async fn prepare_app<R: Read + Seek>(
+    db: &Db,
+    who: &Principal,
+    archive: &mut zip::ZipArchive<R>,
+    workspace: i64,
+    name: Option<&str>,
+) -> Result<(Prepared, Batch), Error> {
+    let (manifest, mut catalog) = opened(db, archive).await?;
+    if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
+        return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));
+    }
+    let mut batch = Batch::start(db, who, workspace).await?;
+    let wanted: Vec<String> = list(&catalog, "tables")
+        .iter()
+        .map(|t| text(t, "internal_name").to_string())
+        .collect();
+    let taken: Vec<String> = sqlx::query_scalar(
+        "SELECT internal_name::text FROM meta.tbl WHERE workspace_id = $1 AND internal_name = ANY ($2) ORDER BY 1",
+    )
+    .bind(workspace)
+    .bind(&wanted)
+    .fetch_all(&mut *batch.conn())
+    .await
+    .map_err(internal)?;
+    if !taken.is_empty() {
+        return Err(Error::new(ErrorKind::BadRequest, "bundle.tables_taken")
+            .param("tables", taken.join(", ")));
+    }
+    let given = name.map(str::trim).filter(|n| !n.is_empty());
+    let app = &mut catalog["apps"][0];
+    let label = given.unwrap_or(text(app, "name")).to_string();
+    let base = if given.is_some() {
+        label.clone()
+    } else {
+        text(app, "internal_name").to_string()
+    };
+    let free = structure::free_name(
+        batch.conn(),
+        structure::APP_NAME_EXISTS,
+        workspace,
+        None,
+        &base,
+        "app",
+    )
+    .await?;
+    app["name"] = Value::String(label);
+    app["internal_name"] = Value::String(free);
+    let organization: i64 =
+        sqlx::query_scalar("SELECT organization_id FROM meta.workspace WHERE id = $1")
+            .bind(workspace)
+            .fetch_one(&mut *batch.conn())
+            .await
+            .map_err(internal)?;
+    let prepared = build(
+        &mut batch,
+        who,
+        organization,
+        manifest,
+        catalog,
+        true,
+        false,
+    )
+    .await?;
+    Ok((prepared, batch))
+}
+
+/// The internal name of the app a bundle was imported as.
+pub fn imported_app(prepared: &Prepared) -> &str {
+    prepared.manifest["catalog"]["apps"][0]["internal_name"]
+        .as_str()
+        .unwrap_or("")
 }
 
 /// Takes away everything a workspace holds — its tables with their rows,
@@ -888,6 +1033,32 @@ async fn build(
         }
     }
 
+    // Settings that name options or people (conditions, highlighting), as
+    // they are numbered here now that both are known.
+    for map in &maps {
+        for field in fields.iter().filter(|f| number(f, "tbl_id") == map.old_id) {
+            let Some(settings) = field.get("settings") else {
+                continue;
+            };
+            let mut here = renumbered(settings, &options, &users);
+            if &here == settings {
+                continue;
+            }
+            if let Some(all) = here.as_object_mut() {
+                all.remove("no_overlap");
+            }
+            sqlx::query(
+                "UPDATE meta.field SET settings = $3 WHERE tbl_id = $1 AND internal_name = $2",
+            )
+            .bind(map.new_id)
+            .bind(text(field, "internal_name"))
+            .bind(here)
+            .execute(&mut *tx)
+            .await
+            .map_err(internal)?;
+        }
+    }
+
     // The label of each table, its rules, and the defaults of its choices.
     for table in &tables {
         let Some(map) = maps.iter().find(|m| m.old_id == number(table, "id")) else {
@@ -924,7 +1095,7 @@ async fn build(
                     r.get(key)
                         .and_then(|c| c.get("expr"))
                         .filter(|e| !e.is_null())
-                        .cloned()
+                        .map(|e| renumbered(e, &options, &users))
                 };
                 Some(RuleInput {
                     action: Action::parse(text(r, "action"))?,
@@ -994,6 +1165,11 @@ pub async fn load<R: Read + Seek>(
     let manifest = &prepared.manifest["manifest"];
     let catalog = &prepared.manifest["catalog"];
     let schema = &prepared.schema;
+    // A definition as it is written here: its options and people renumbered.
+    let as_here = |def: Option<&Value>| -> Value {
+        def.map(|d| renumbered(d, &prepared.options, &prepared.users))
+            .unwrap_or_else(|| serde_json::json!({ "v": 1 }))
+    };
     let tx = batch.conn();
     for create in [
         "CREATE TEMP TABLE nx_opt (old integer PRIMARY KEY, new integer) ON COMMIT DROP",
@@ -1445,7 +1621,7 @@ pub async fn load<R: Read + Seek>(
             .bind(text(view, "kind"))
             .bind(number(view, "position") as i32)
             .bind(flag(view, "is_default"))
-            .bind(view.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+            .bind(as_here(view.get("def")))
             .execute(&mut *tx)
             .await
             .map_err(internal)?;
@@ -1477,7 +1653,7 @@ pub async fn load<R: Read + Seek>(
             .bind(table.new_id)
             .bind(text(form, "name"))
             .bind(flag(form, "is_default"))
-            .bind(form.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+            .bind(as_here(form.get("def")))
             .execute(&mut *tx)
             .await
             .map_err(internal)?;
@@ -1500,7 +1676,7 @@ pub async fn load<R: Read + Seek>(
             .bind(text(print, "internal_name"))
             .bind(number(print, "position") as i32)
             .bind(role_tokens(print, "roles", &prepared.roles))
-            .bind(print.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+            .bind(as_here(print.get("def")))
             .execute(&mut *tx)
             .await
             .map_err(internal)?;
@@ -1648,7 +1824,7 @@ pub async fn load<R: Read + Seek>(
                 "automation" => "automation",
                 _ => "writer",
             })
-            .bind(automation.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+            .bind(as_here(automation.get("def")))
             .bind((number(automation, "version") as i32).max(1))
             .bind(user(automation, "updated_by"))
             // A scheduled automation (plan 6.4a) gets its schedule by the trigger of migration 26.
@@ -1674,7 +1850,7 @@ pub async fn load<R: Read + Seek>(
                 .bind((number(version, "version") as i32).max(1))
                 .bind(text(version, "name"))
                 .bind(text(version, "run_as"))
-                .bind(version.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+                .bind(as_here(version.get("def")))
                 .bind(user(version, "saved_by"))
                 .bind(version.get("saved_at").and_then(Value::as_str))
                 .execute(&mut *tx)
@@ -1750,7 +1926,7 @@ pub async fn load<R: Read + Seek>(
                 .bind(number(component, "position") as i32)
                 .bind((number(component, "width") as i32).clamp(1, 12))
                 .bind(text(component, "kind"))
-                .bind(component.get("def").cloned().unwrap_or_else(|| serde_json::json!({ "v": 1 })))
+                .bind(as_here(component.get("def")))
                 .bind(user(component, "updated_by"))
                 .fetch_one(&mut *tx)
                 .await
@@ -1791,7 +1967,8 @@ pub async fn load<R: Read + Seek>(
         let default = field.get("default_value").filter(|d| !d.is_null());
         let settings: Option<FieldSettings> = field
             .get("settings")
-            .and_then(|s| no50kyear_core::document::decode(s).ok());
+            .map(|s| renumbered(s, &prepared.options, &prepared.users))
+            .and_then(|s| no50kyear_core::document::decode(&s).ok());
         let no_overlap = settings.as_ref().is_some_and(|s| s.no_overlap.is_some());
         let needs = flag(field, "required")
             || flag(field, "unique_values")

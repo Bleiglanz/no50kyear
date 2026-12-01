@@ -9,7 +9,7 @@ use std::io::Write;
 use futures_util::StreamExt;
 use no50kyear_catalog::Db;
 use no50kyear_core::error::Error;
-use no50kyear_ddl::backup::{StoredDocument, dump};
+use no50kyear_ddl::backup::{Scope, StoredDocument, dump_scoped};
 use object_store::ObjectStoreExt;
 use object_store::path::Path;
 use zip::write::SimpleFileOptions;
@@ -62,10 +62,46 @@ impl Files {
         }
         let file = std::fs::File::create(path).map_err(internal)?;
         let mut archive = zip::ZipWriter::new(file);
-        let documents: Vec<StoredDocument> = dump(db, workspace, &mut archive).await?;
+        let documents: Vec<StoredDocument> =
+            dump_scoped(db, workspace, Scope::Workspace, &mut archive).await?;
+        let files = self.add_files(&mut archive, &documents).await?;
+        let file = archive.finish().map_err(internal)?;
+        let bytes = file.metadata().map_err(internal)?.len();
+        file.sync_all().map_err(internal)?;
+        Ok(Written {
+            documents: documents.len(),
+            files,
+            bytes,
+        })
+    }
+
+    /// The bundle of an app (plan 7.5) in memory: its definitions and, with
+    /// `data`, its records and their files. For an administrator of the
+    /// workspace (`no50kyear_ddl::backup::app_scope`).
+    pub async fn export_app(
+        &self,
+        db: &Db,
+        who: &no50kyear_auth::Principal,
+        workspace: i64,
+        app: &str,
+        data: bool,
+    ) -> Result<Vec<u8>, Error> {
+        let scope = no50kyear_ddl::backup::app_scope(db, who, workspace, app, data).await?;
+        let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let documents = dump_scoped(db, workspace, scope, &mut archive).await?;
+        self.add_files(&mut archive, &documents).await?;
+        Ok(archive.finish().map_err(internal)?.into_inner())
+    }
+
+    /// Adds the content of documents as `files/<id>`; returns how many were in the store.
+    async fn add_files<W: Write + std::io::Seek>(
+        &self,
+        archive: &mut zip::ZipWriter<W>,
+        documents: &[StoredDocument],
+    ) -> Result<usize, Error> {
         let mut files = 0;
         if let Some(store) = &self.store {
-            for document in &documents {
+            for document in documents {
                 let found = match store.get(&Path::from(document.storage_key.as_str())).await {
                     Ok(found) => found,
                     Err(object_store::Error::NotFound { .. }) => {
@@ -94,14 +130,7 @@ impl Files {
                 files += 1;
             }
         }
-        let file = archive.finish().map_err(internal)?;
-        let bytes = file.metadata().map_err(internal)?.len();
-        file.sync_all().map_err(internal)?;
-        Ok(Written {
-            documents: documents.len(),
-            files,
-            bytes,
-        })
+        Ok(files)
     }
 }
 

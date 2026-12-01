@@ -1392,6 +1392,21 @@ not_a_backup = "This file is not a backup of a workspace."
 no_such_file = "The backup file cannot be opened."
 format_unknown = "This backup has a format this release does not read."
 from_newer_release = "This backup was made by a newer release. Update first, then restore."
+app_bundle = "This file is the bundle of an app, not a backup of a workspace: import it into a workspace instead."
+
+[bundle]
+export = "Export as a bundle"
+with_data = "with its records and files"
+import = "Import an app"
+import_hint = "A bundle that another workspace exported (a .zip file) becomes a new app here, with its tables, views, forms, print layouts, rules, automations, scripts and pages — and its records, if it has them."
+file = "Bundle"
+name_optional = "Name of the new app (optional)"
+import_button = "Import"
+
+[error.bundle]
+no_file = "Choose the bundle first."
+not_an_app = "This file is not the bundle of an app."
+tables_taken = "This workspace already has tables of these internal names: {tables}. Import the bundle into another workspace, or rename those tables first."
 
 [sample]
 install_inventory = "Install the sample workspace “Inventory”"

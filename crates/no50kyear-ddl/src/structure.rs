@@ -1289,7 +1289,7 @@ pub async fn set_label(
     tx.commit().await.map_err(internal)
 }
 
-const APP_NAME_EXISTS: &str =
+pub(crate) const APP_NAME_EXISTS: &str =
     "SELECT EXISTS (SELECT FROM meta.app WHERE workspace_id = $1 AND internal_name = $2)";
 
 /// Creates an app at the end of the workspace's app list. Returns its

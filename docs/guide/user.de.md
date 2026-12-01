@@ -815,6 +815,42 @@ der Sprache dessen, der die Änderung macht.
   lehnen Automatisierungen, die als Automatisierung laufen, die Änderung
   ab.
 
+### App-Pakete (ab 0.8)
+
+Eine App kann als **Paket** von einem Arbeitsbereich in einen anderen
+gehen — dieser Instanz oder einer anderen: eine `.zip`-Datei mit ihren
+Tabellen und Feldern, Ansichten, Formularen, Drucklayouts,
+Berechtigungsregeln, Automatisierungen, Skripten und Seiten.
+
+- **Export:** auf der Seite der App **Als Paket exportieren**. Mit
+  „mit Datensätzen und Dateien“ enthält das Paket alle Datensätze der
+  Tabellen der App und deren Dateien — an den Berechtigungsregeln vorbei,
+  so wie ein Administrator sie liest; der Export steht im Prüfprotokoll.
+  Ohne das nur die Definitionen.
+- **Was es weglässt:** die Personen. Ein Paket nennt niemanden — keine
+  Adressen, keine Namen, keine Mitglieder; was es jemandem zuschreibt,
+  wird dem zugeschrieben, der es importiert. Außerdem fehlen der Verlauf
+  der Datensätze, Kommentare, der Dokumentenbereich, was im Papierkorb
+  liegt, und Verknüpfungen zu Tabellen anderer Apps (das
+  Verknüpfungsfeld ist nicht im Paket).
+- **Import:** auf der Seite des Arbeitsbereichs **App importieren**: das
+  Paket wählen, der neuen App wenn gewünscht einen Namen geben,
+  **Importieren**. Sie wird eine neue App neben den anderen, mit neuen
+  Nummern im Inneren, und alles wird Ihnen zugeschrieben. Alles oder
+  nichts: Ein Paket, das sich nicht importieren lässt, lässt den
+  Arbeitsbereich, wie er war.
+- **Namen:** Skripte und Definitionen nennen Tabellen beim internen
+  Namen. Ein Paket wird deshalb nicht in einen Arbeitsbereich importiert,
+  der schon eine Tabelle eines dieser Namen hat; die Meldung nennt sie.
+  Die App selbst bekommt `_2`, `_3`, …, wenn ihr interner Name vergeben
+  ist.
+- Eine eigene Rolle, die die Organisation hier nicht hat, fehlt in Regeln
+  und Feldberechtigungen.
+
+Betreiber können dasselbe auf der Kommandozeile (`no50kyear bundle
+export` / `import`, siehe Betriebshandbuch); `no50kyear restore …
+--adopt` macht aus einem Paket einen eigenen Arbeitsbereich.
+
 ## Wer was darf
 
 Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,

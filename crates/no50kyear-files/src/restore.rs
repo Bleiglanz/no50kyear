@@ -10,7 +10,9 @@ use no50kyear_auth::Principal;
 use no50kyear_catalog::Db;
 use no50kyear_core::error::{Error, ErrorKind};
 use no50kyear_ddl::engine::Batch;
-use no50kyear_ddl::restore::{Loaded, Prepared, load, prepare, prepare_replace};
+use no50kyear_ddl::restore::{
+    Loaded, Prepared, imported_app, load, prepare, prepare_app, prepare_replace,
+};
 use no50kyear_ddl::structure;
 use object_store::ObjectStoreExt;
 use object_store::path::Path;
@@ -237,6 +239,43 @@ impl Files {
                 &written
             };
             for key in gone {
+                let _ = store.delete(&Path::from(key.as_str())).await;
+            }
+        }
+        done
+    }
+
+    /// Imports the bundle of an app (plan 7.5) into a workspace that `who`
+    /// administers, as a new app (see `no50kyear-ddl::restore::prepare_app`);
+    /// `name` instead of the bundle's. Returns what was made and the
+    /// internal name of the new app. All of it or nothing.
+    pub async fn import_app<R: Read + std::io::Seek>(
+        &self,
+        db: &Db,
+        who: &Principal,
+        content: R,
+        workspace: i64,
+        name: Option<&str>,
+    ) -> Result<(Restored, String), Error> {
+        let mut archive = zip::ZipArchive::new(content)
+            .map_err(|_| Error::new(ErrorKind::BadRequest, "bundle.not_an_app"))?;
+        let (prepared, mut batch) = prepare_app(db, who, &mut archive, workspace, name).await?;
+        let app = imported_app(&prepared).to_string();
+        let mut written = Vec::new();
+        let done = match self
+            .fill(&mut batch, &prepared, &mut archive, &mut written)
+            .await
+        {
+            Ok(restored) => batch.commit().await.map(|()| (restored, app)),
+            Err(e) => {
+                drop(batch);
+                Err(e)
+            }
+        };
+        if done.is_err()
+            && let Some(store) = &self.store
+        {
+            for key in &written {
                 let _ = store.delete(&Path::from(key.as_str())).await;
             }
         }

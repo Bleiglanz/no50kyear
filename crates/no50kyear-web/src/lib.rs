@@ -5,6 +5,7 @@
 mod account;
 mod admin;
 pub mod assets;
+mod bundles;
 mod collab;
 mod components;
 pub mod cookie;
@@ -106,6 +107,8 @@ pub fn router(state: AppState) -> Router {
         .route("/o/{org}/workspaces/{ws}/join", post(admin::join_workspace))
         .route("/w/{ws}", get(workspace::show))
         .route("/w/{ws}/apps", post(workspace::create_app))
+        .route("/w/{ws}/apps/import", post(bundles::import))
+        .route("/w/{ws}/a/{app}/bundle", get(bundles::export))
         .route(
             "/w/{ws}/settings",
             get(workspace::settings).patch(workspace::change_settings),

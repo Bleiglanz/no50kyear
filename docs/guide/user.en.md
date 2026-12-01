@@ -712,6 +712,39 @@ change.
   organization, like a member's. Until it has one, automations that run
   as automation refuse the change.
 
+### App bundles (since 0.8)
+
+An app can go from one workspace into another — of this instance or of
+another — as a **bundle**: one `.zip` file with its tables and fields,
+views, forms, print layouts, permission rules, automations, scripts and
+pages.
+
+- **Export:** on the app's page, **Export as a bundle**. Ticked “with its
+  records and files”, the bundle holds every record of the app's tables
+  and the files they hold — past the permission rules, as an
+  administrator reads them; the export is noted in the audit log.
+  Without it, only the definitions.
+- **What it leaves out:** the people. A bundle names nobody — no
+  addresses, no names, no members; what it attributes to someone is
+  attributed to whoever imports it. Also left out: the history of the
+  records, comments, the documents area, what is in the trash, and
+  links to tables of other apps (the link field is not in the bundle).
+- **Import:** on the workspace's page, **Import an app**: choose the
+  bundle, give the new app a name if you like, **Import**. It becomes a
+  new app beside the others, with new numbers inside and everything
+  attributed to you. All or nothing: a bundle that cannot be imported
+  leaves the workspace as it was.
+- **Names:** scripts and definitions name tables by their internal name,
+  so a bundle is not imported into a workspace that already has a table
+  of one of those names; the message names them. The app itself gets
+  `_2`, `_3`, … if its internal name is taken.
+- A custom role that the organization here does not have is left out of
+  rules and field permissions.
+
+Operators can do the same on the command line (`no50kyear bundle export`
+/ `import`, see the operator guide); `no50kyear restore … --adopt` makes
+a bundle a workspace of its own.
+
 ## Who may do what
 
 Members have a role in the workspace: **Administrator**, **Editor**,

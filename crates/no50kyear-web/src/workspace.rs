@@ -276,6 +276,7 @@ pub async fn show(
         }
         @if inside.admin() {
             (new_app_form(l, &inside.principal.csrf(), w.id, "", &Problems::none()))
+            (crate::bundles::import_form(l, &inside.principal.csrf(), w.id, &Problems::none()))
         }
     };
     inside.page(&i18n::t(l, "workspace.apps"), None, content, None)
@@ -672,6 +673,7 @@ fn app_content(inside: &Inside, app: &App) -> Markup {
                 " · "
                 a href={ "/w/" (ws) "/a/" (app.internal_name) "/scripts" } { (i18n::t(l, "script.list")) }
             }
+            (crate::bundles::export_form(l, ws, &app.internal_name))
         }
         (crate::pages::pages_of(inside, app))
         (crate::table::tables_of(inside, app))

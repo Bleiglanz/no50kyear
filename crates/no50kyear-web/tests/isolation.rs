@@ -351,6 +351,20 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/apps/import",
+        "POST",
+        "/w/4/apps/import",
+        "doc=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/bundle",
+        "GET",
+        "/w/4/a/lab/bundle",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings",
         "GET",
         "/w/4/settings",
@@ -1966,6 +1980,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/footer")
             || route.0.contains("/files/")
             || route.0.ends_with("/export")
+            || route.0.ends_with("/bundle")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")
@@ -2004,6 +2019,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/footer")
             || route.0.contains("/files/")
             || route.0.ends_with("/export")
+            || route.0.ends_with("/bundle")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")
