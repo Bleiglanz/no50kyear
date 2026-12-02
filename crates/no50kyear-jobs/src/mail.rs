@@ -84,6 +84,43 @@ pub fn job(
     }
 }
 
+/// Whether one more mail of the workspace may go out now; if so, the job
+/// is marked as sending. Mails of one workspace can be sent by several
+/// jobs at once: the count and the mark are made under a lock of the
+/// workspace's mails, and a running job with the mark counts as sent — or
+/// two jobs would both find room for one.
+pub async fn may_send(
+    db: &no50kyear_catalog::Db,
+    workspace: i64,
+    job: i64,
+    per_hour: u32,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = db.owner().begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('no50kyear.mail.send'), $1::int4)")
+        .bind(i32::try_from(workspace).unwrap_or(i32::MAX))
+        .execute(&mut *tx)
+        .await?;
+    let sent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM meta.job WHERE workspace_id = $1 AND kind = $2 AND id <> $3 \
+           AND ((state = 'done' AND finished_at > now() - interval '1 hour') \
+             OR (state = 'running' AND result ? 'sending'))",
+    )
+    .bind(workspace)
+    .bind(MAIL_JOB)
+    .bind(job)
+    .fetch_one(&mut *tx)
+    .await?;
+    if sent >= i64::from(per_hour) {
+        return Ok(false);
+    }
+    sqlx::query("UPDATE meta.job SET result = '{\"sending\": true}' WHERE id = $1")
+        .bind(job)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 async fn send(mailer: Option<&Mailer>, per_hour: u32, job: Job, ctx: Context) -> Outcome {
     let Some(mailer) = mailer else {
         return Err(Failure::permanent("no mail server is configured"));
@@ -91,16 +128,10 @@ async fn send(mailer: Option<&Mailer>, per_hour: u32, job: Job, ctx: Context) ->
     let Some(workspace) = job.workspace_id else {
         return Err(Failure::permanent("a mail belongs to a workspace"));
     };
-    let sent: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM meta.job WHERE workspace_id = $1 AND kind = $2 AND state = 'done' \
-           AND finished_at > now() - interval '1 hour'",
-    )
-    .bind(workspace)
-    .bind(MAIL_JOB)
-    .fetch_one(ctx.db.owner())
-    .await
-    .map_err(Failure::retry)?;
-    if sent >= i64::from(per_hour) {
+    if !may_send(&ctx.db, workspace, job.id, per_hour)
+        .await
+        .map_err(Failure::retry)?
+    {
         return Err(Failure::retry(format!(
             "the workspace has sent {per_hour} mails in the last hour (mail.per_hour); this one waits"
         )));

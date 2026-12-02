@@ -4,6 +4,13 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## 0.8.1 — 2026-12-02
+
+- Fixed: mails of one workspace sent by two jobs at the same moment could
+  both find room for the last mail of the hour, so `mail.per_hour` was
+  passed by one now and then (since 0.5). The count is now taken under a
+  lock of the workspace's mails, and a mail being sent counts.
+
 ## 0.8.0 — 2026-12-02
 
 App bundles, templates and the data-model graph. The sample's data model

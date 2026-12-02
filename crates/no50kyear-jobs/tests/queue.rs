@@ -988,3 +988,93 @@ async fn the_built_in_schedules_are_created_once_and_their_jobs_purge() {
         "only the session expired for more than a day is gone: {live:?}"
     );
 }
+
+/// Mail jobs of one workspace that run at the same moment find room for
+/// no more mails than the hourly limit leaves (`mail.per_hour`): the count
+/// and the mark of a sending job are taken under one lock of the
+/// workspace. Two jobs used to both find room for the last mail.
+#[tokio::test]
+async fn running_mail_jobs_keep_together_to_the_hourly_limit() {
+    let t = inventory().await;
+    let mut ids = Vec::new();
+    for _ in 0..8 {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO meta.job (workspace_id, kind, state, attempts) \
+             VALUES (1, 'mail.send', 'running', 1) RETURNING id",
+        )
+        .fetch_one(t.db.owner())
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    // One mail went out in the last hour already; the limit is three.
+    sqlx::query(
+        "INSERT INTO meta.job (workspace_id, kind, state, finished_at) \
+         VALUES (1, 'mail.send', 'done', now() - interval '10 minutes')",
+    )
+    .execute(t.db.owner())
+    .await
+    .unwrap();
+    let asked = ids.iter().map(|&id| {
+        let db = t.db.clone();
+        tokio::spawn(async move { no50kyear_jobs::mail::may_send(&db, 1, id, 3).await.unwrap() })
+    });
+    let mut allowed = 0;
+    for answer in asked.collect::<Vec<_>>() {
+        if answer.await.unwrap() {
+            allowed += 1;
+        }
+    }
+    assert_eq!(allowed, 2, "room for two more");
+    assert_eq!(
+        t.count("SELECT count(*) FROM meta.job WHERE result ? 'sending'")
+            .await,
+        2
+    );
+
+    // Another job in the middle of its count and mark: whoever asks now
+    // waits for it and then counts its mark (without the lock it would
+    // find room that is no longer there).
+    sqlx::query("UPDATE meta.job SET result = NULL")
+        .execute(t.db.owner())
+        .await
+        .unwrap();
+    let mut other_job = t.db.owner().begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('no50kyear.mail.send'), 1)")
+        .execute(&mut *other_job)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE meta.job SET result = '{\"sending\": true}' WHERE id = $1")
+        .bind(ids[0])
+        .execute(&mut *other_job)
+        .await
+        .unwrap();
+    let db = t.db.clone();
+    let second = ids[1];
+    let asking = tokio::spawn(async move {
+        no50kyear_jobs::mail::may_send(&db, 1, second, 2)
+            .await
+            .unwrap()
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!asking.is_finished(), "it waits for the other job");
+    other_job.commit().await.unwrap();
+    assert!(
+        !asking.await.unwrap(),
+        "one done and one sending: no room for a third"
+    );
+
+    // A mail of another workspace is counted on its own.
+    let other: i64 = sqlx::query_scalar(
+        "INSERT INTO meta.job (workspace_id, kind, state, attempts) \
+         VALUES (2, 'mail.send', 'running', 1) RETURNING id",
+    )
+    .fetch_one(t.db.owner())
+    .await
+    .unwrap();
+    assert!(
+        no50kyear_jobs::mail::may_send(&t.db, 2, other, 3)
+            .await
+            .unwrap()
+    );
+}
