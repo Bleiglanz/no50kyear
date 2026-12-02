@@ -514,6 +514,22 @@ Hauptteil. Jeder Teil enthält Blöcke, einer unter dem anderen:
 - *Spalten* – Blöcke nebeneinander. *Abstand*, *Seitenumbruch*,
   *Seitenzahl* („Seite 1 von 3“).
 
+**Blöcke frei platzieren** (ab 0.9): „Platzieren“ an einem Text,
+Feldern, einem Bild oder der Seitenzahl nimmt ihn aus dem Fluss und
+stellt ihn an eine Stelle seines Teils. Unter jedem Teil ist seine
+Fläche maßstäblich mit einem Raster gezeichnet („Raster (mm)“ unter
+„Seite“: 1, 2, 5 oder 10 mm); einen platzierten Block ziehen, um ihn zu
+verschieben, und an seiner Ecke ziehen, um seine Größe zu ändern, oder
+„Von links“, „Von oben“, Breite und Höhe in Millimetern eintippen. Ein
+Block mit Höhe wird abgeschnitten, wo sein Text nicht hineinpasst; ohne
+Höhe ist er so hoch wie nötig. Platzierte Blöcke der Kopf- und Fußzeile
+stehen auf jeder Seite (der Teil braucht eine Höhe), die des Hauptteils
+auf der ersten Seite, und die fließenden Blöcke beginnen unter dem
+untersten von ihnen – der Platz für ein Adressfeld oder einen Kasten mit
+Bestelldaten über einer Liste. „Zurück in den Fluss“ stellt einen Block
+wieder ans Ende seines Teils. Listen, Spalten, Abstände und
+Seitenumbrüche fließen immer.
+
 „Vorschau“ zeigt einen Datensatz – den ersten oder den mit der
 angegebenen Nummer – durch das Layout, wie es im Formular steht, ohne
 es zu speichern. „Wer damit drucken darf“: alle, die die Tabelle lesen,
@@ -970,7 +986,6 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
 
 ## Nicht in 0.8
 
-Eine freie Fläche für Drucklayouts und eine Seite für Sicherungen kommen
-später; das KI-Modul wartet; der Import aus der generischen
+Eine Seite für Sicherungen kommt später; das KI-Modul wartet; der Import aus der generischen
 Low-Code-Datenbank kommt zuletzt. `parity.csv` sagt, was für welche
 Version geplant ist.

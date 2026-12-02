@@ -12,13 +12,18 @@
 //! asks for the page again with the controls and what to do (`do`), and
 //! gets it back changed; "save" sends the controls (PUT) and the record
 //! service checks and stores the layout.
+//!
+//! Placed blocks (plan 7.7) are drawn on a canvas per part, where
+//! `assets/js/printcanvas.js` moves and resizes them: it only writes the
+//! numbers of their controls (`b.placed.<n>.x`, `.y`, `.width`,
+//! `.height`), which can as well be typed.
 
 use super::*;
 use crate::members::{role_choices, role_limit, sent_roles};
 use crate::view::bad_request;
 use no50kyear_core::catalog::{Aggregate, FieldState, PrintLayout, ViewSort};
 use no50kyear_core::print::{
-    Align, Paper, Part, PrintBlock, PrintColumn, PrintDef, PrintPage, Typeface,
+    Align, GRIDS, Paper, Part, Placed, PrintBlock, PrintColumn, PrintDef, PrintPage, Typeface,
 };
 use no50kyear_records::prints::PrintInput;
 use no50kyear_records::{PageRequest, Records};
@@ -156,6 +161,30 @@ fn read_blocks(pairs: &[(String, String)], prefix: &str, other: &str) -> Vec<Pri
     out
 }
 
+/// The placed blocks of the controls: `b.placed.<n>` with their part and
+/// spot beside the controls of the block itself.
+fn read_placed(pairs: &[(String, String)], other: &str) -> Vec<Placed> {
+    read_blocks(pairs, "b.placed", other)
+        .into_iter()
+        .enumerate()
+        .map(|(n, block)| {
+            let at = format!("b.placed.{n}");
+            Placed {
+                part: sent(pairs, &format!("{at}.part"))
+                    .and_then(Part::parse)
+                    .unwrap_or(Part::Body),
+                x: number(pairs, &format!("{at}.x"), 0),
+                y: number(pairs, &format!("{at}.y"), 0),
+                width: number(pairs, &format!("{at}.width"), 60),
+                height: sent(pairs, &format!("{at}.height"))
+                    .and_then(|h| h.trim().parse().ok())
+                    .filter(|h| *h > 0),
+                block,
+            }
+        })
+        .collect()
+}
+
 /// What the designer's controls hold.
 struct Draft {
     name: String,
@@ -181,12 +210,14 @@ fn read(pairs: &[(String, String)], other: &str) -> Option<Draft> {
             Typeface::Sans
         },
         size: number(pairs, "p.size", 10),
+        grid: number(pairs, "p.grid", 5),
     };
     let def = PrintDef {
         page,
         header: read_blocks(pairs, "b.header", other),
         body: read_blocks(pairs, "b.body", other),
         footer: read_blocks(pairs, "b.footer", other),
+        placed: read_placed(pairs, other),
     };
     Some(Draft {
         name: sent(pairs, "name").unwrap_or("").to_string(),
@@ -316,6 +347,7 @@ fn starting(place: &Place) -> PrintDef {
         footer: vec![PrintBlock::PageNumber {
             align: Align::Right,
         }],
+        placed: Vec::new(),
     }
 }
 
@@ -331,10 +363,47 @@ fn swap(list: &mut [PrintBlock], at: usize, down: bool) {
 /// `down:`, `del:` with the path of a block, `col:<path>` (with
 /// `addcol.<path>`), `delcol:<path>.<n>`, `cond:<path>` (with
 /// `view.<path>`: the condition and order of that view of the other
-/// table), `nocond:<path>`, `colplus:<path>`.
+/// table), `nocond:<path>`, `colplus:<path>`; `place:<part>.<k>` puts a
+/// block of the flow at a spot of its part, `flow:<n>` puts placed block
+/// `n` back at the end of the flow, `unplace:<n>` removes it.
 fn act(def: &mut PrintDef, action: &str, pairs: &[(String, String)], place: &Place) {
     let (verb, path) = action.split_once(':').unwrap_or((action, ""));
     match verb {
+        "place" => {
+            let Some((part, k)) = path
+                .split_once('.')
+                .and_then(|(p, k)| Some((Part::parse(p)?, k.parse::<usize>().ok()?)))
+            else {
+                return;
+            };
+            let (width, _) = def.page.area(part);
+            let y = match part {
+                Part::Body => def.placed_in(part).map(Placed::bottom).max().unwrap_or(0),
+                _ => 0,
+            };
+            let list = def.part_mut(part);
+            if k < list.len() && list[k].placeable() {
+                let block = list.remove(k);
+                def.placed.push(Placed {
+                    part,
+                    x: 0,
+                    y,
+                    width: width.clamp(5, 80),
+                    height: None,
+                    block,
+                });
+            }
+        }
+        "flow" | "unplace" => {
+            if let Ok(n) = path.parse::<usize>()
+                && n < def.placed.len()
+            {
+                let placed = def.placed.remove(n);
+                if verb == "flow" {
+                    def.part_mut(placed.part).push(placed.block);
+                }
+            }
+        }
         "add" => {
             if let (Some(part), Some(block)) = (
                 Part::parse(path),
@@ -493,6 +562,7 @@ fn block_controls(
     block: &PrintBlock,
     other: &str,
     address: &str,
+    spot: Option<&Placed>,
 ) -> Markup {
     let l = place.inside.visitor.locale;
     let at = format!("b.{path}");
@@ -503,11 +573,39 @@ fn block_controls(
         .filter(|f| f.physical_column.is_some())
         .map(|f| (f.internal_name.as_str(), f.name.clone()))
         .collect();
+    // A placed block goes back into the flow or away; a block of the flow
+    // that can be placed (not one inside columns) can be put at a spot.
+    let placed_n = path.strip_prefix("placed.");
+    let top_level = placed_n.is_none() && path.split('.').count() == 2;
     let moves = html! {
         span.nx-form-moves {
-            button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "up:" (path) } aria-label=(i18n::t(l, "form_layout.up")) { "↑" }
-            button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "down:" (path) } aria-label=(i18n::t(l, "form_layout.down")) { "↓" }
-            button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "del:" (path) } aria-label=(i18n::t(l, "form_layout.remove")) { "×" }
+            @if let Some(n) = placed_n {
+                button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "flow:" (n) } { (i18n::t(l, "print_layout.to_flow")) }
+                button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "unplace:" (n) } aria-label=(i18n::t(l, "form_layout.remove")) { "×" }
+            } @else {
+                button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "up:" (path) } aria-label=(i18n::t(l, "form_layout.up")) { "↑" }
+                button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "down:" (path) } aria-label=(i18n::t(l, "form_layout.down")) { "↓" }
+                @if top_level && block.placeable() {
+                    button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "place:" (path) } { (i18n::t(l, "print_layout.place")) }
+                }
+                button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "del:" (path) } aria-label=(i18n::t(l, "form_layout.remove")) { "×" }
+            }
+        }
+    };
+    // Where a placed block stands: the numbers the canvas writes.
+    let where_placed = html! {
+        @if let Some(spot) = spot {
+            input type="hidden" name={ (at) ".part" } value=(spot.part.as_str());
+            div.nx-row.nx-print-spot {
+                label { (i18n::t(l, "print_layout.from_left")) " "
+                    input type="number" min="0" max="500" name={ (at) ".x" } value=(spot.x); }
+                label { (i18n::t(l, "print_layout.from_top")) " "
+                    input type="number" min="0" max="500" name={ (at) ".y" } value=(spot.y); }
+                label { (i18n::t(l, "print_layout.width_mm")) " "
+                    input type="number" min="5" max="500" name={ (at) ".width" } value=(spot.width); }
+                label { (i18n::t(l, "print_layout.height_auto")) " "
+                    input type="number" min="0" max="500" name={ (at) ".height" } value=[spot.height]; }
+            }
         }
     };
     let align_select = |name: String, chosen: Align| {
@@ -641,7 +739,7 @@ fn block_controls(
                         @for (m, column) in columns.iter().enumerate() {
                             div.nx-print-column {
                                 @for (n, inside_block) in column.iter().enumerate() {
-                                    (block_controls(place, &format!("{path}.c.{m}.{n}"), inside_block, other, address))
+                                    (block_controls(place, &format!("{path}.c.{m}.{n}"), inside_block, other, address, None))
                                 }
                                 div.nx-row {
                                     select name={ "new." (path) "." (m) } aria-label=(i18n::t(l, "form_layout.add")) {
@@ -673,6 +771,68 @@ fn block_controls(
                     input type="hidden" name={ (at) ".kind" } value="page_number";
                     (align_select(format!("{at}.align"), *align))
                 }
+            }
+            (where_placed)
+        }
+    }
+}
+
+/// Pixels per millimetre on the canvas.
+const SCALE: u32 = 2;
+
+/// The canvas of a part (plan 7.7): its area at scale, with its placed
+/// blocks as boxes to drag and resize, and under it their controls.
+fn canvas(place: &Place, draft: &Draft, part: Part, other: &str, address: &str) -> Markup {
+    let l = place.inside.visitor.locale;
+    let page = &draft.def.page;
+    let (width, height) = page.area(part);
+    let placed: Vec<(usize, &Placed)> = draft
+        .def
+        .placed
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.part == part)
+        .collect();
+    let label = |block: &PrintBlock| -> String {
+        let kind = match block {
+            PrintBlock::Text { .. } => "text",
+            PrintBlock::Fields { .. } => "fields",
+            PrintBlock::Image { .. } => "image",
+            _ => "page_number",
+        };
+        match block {
+            PrintBlock::Text { text, .. } => {
+                let short: String = text.chars().take(40).collect();
+                format!("{}: {short}", kind_label(l, kind))
+            }
+            _ => kind_label(l, kind),
+        }
+    };
+    // A part without placed blocks shows no canvas: "Place" makes one.
+    if placed.is_empty() {
+        return html! {};
+    }
+    html! {
+        div.nx-print-area {
+            @if height == 0 {
+                p.nx-note { (i18n::t(l, "print_layout.no_height")) }
+            } @else {
+                div.nx-print-canvas data-part=(part.as_str()) data-grid=(page.grid) data-scale=(SCALE)
+                  data-width=(width) data-height=(height)
+                  role="group" aria-label=(i18n::t_with(l, "print_layout.canvas", &[("part", part_label(l, part))]))
+                  style={ "width:" (width * SCALE) "px;height:" (height * SCALE) "px;background-size:" (page.grid * SCALE) "px " (page.grid * SCALE) "px" } {
+                    @for (n, p) in &placed {
+                        div.nx-print-placed data-placed=(n)
+                          style={ "left:" (p.x * SCALE) "px;top:" (p.y * SCALE) "px;width:" (p.width * SCALE) "px;"
+                                  @if let Some(h) = p.height { "height:" (h * SCALE) "px" } @else { "min-height:" (no50kyear_core::print::PLACED_LINE * SCALE) "px" } } {
+                            span.nx-print-placed-label { (label(&p.block)) }
+                            span.nx-print-resize aria-hidden="true" {}
+                        }
+                    }
+                }
+            }
+            @for (n, p) in &placed {
+                (block_controls(place, &format!("placed.{n}"), &p.block, other, address, Some(p)))
             }
         }
     }
@@ -728,6 +888,7 @@ fn designer(
             ul {
                 li { (i18n::t(l, "print_layout.help_parts")) }
                 li { (i18n::t_with(l, "print_layout.help_fields", &[("example", "{name}".to_string())])) }
+                li { (i18n::t(l, "print_layout.help_place")) }
                 li { (i18n::t(l, "print_layout.help_preview")) }
             }
         }
@@ -770,13 +931,18 @@ fn designer(
                             input type="number" min="0" max="100" name="p.header" value=(p.header); }
                         label { (i18n::t(l, "print_layout.footer_height")) " "
                             input type="number" min="0" max="100" name="p.footer" value=(p.footer); }
+                        label { (i18n::t(l, "print_layout.grid")) " "
+                            select name="p.grid" {
+                                @for g in GRIDS { option value=(g) selected[g == p.grid] { (g) } }
+                            }
+                        }
                     }
                 }
                 @for part in Part::ALL {
                     fieldset.nx-view-part data-part=(part.as_str()) {
                         legend { (part_label(l, part)) }
                         @for (k, block) in draft.def.part(part).iter().enumerate() {
-                            (block_controls(place, &format!("{}.{k}", part.as_str()), block, other, &address))
+                            (block_controls(place, &format!("{}.{k}", part.as_str()), block, other, &address, None))
                         }
                         div.nx-row {
                             select name={ "new." (part.as_str()) } aria-label=(i18n::t(l, "form_layout.add")) {
@@ -786,6 +952,7 @@ fn designer(
                             }
                             button type="button" hx-get=(address) hx-include="closest form" name="do" value={ "add:" (part.as_str()) } { (i18n::t(l, "form_layout.add")) }
                         }
+                        (canvas(place, draft, part, other, &address))
                     }
                 }
                 div.nx-row {

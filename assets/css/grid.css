@@ -209,6 +209,20 @@ fieldset.nx-appointment > legend { padding: 0; width: 100%; }
 .nx-print-columns { display: flex; flex-wrap: wrap; gap: .5rem; }
 .nx-print-column { flex: 1 1 12rem; min-width: 0; padding-left: .5rem; border-left: 2px solid var(--nx-line); }
 .nx-print-block textarea { width: 100%; box-sizing: border-box; }
+/* The canvas of a part (plan 7.7): the area at scale, a grid of the
+   layout's step, placed blocks as boxes moved by dragging and resized by
+   their corner. */
+.nx-print-area { overflow-x: auto; margin: .5rem 0; }
+.nx-print-canvas { position: relative; border: 1px dashed var(--nx-line); background-color: #fff;
+  background-image: linear-gradient(to right, rgba(0,0,0,.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.06) 1px, transparent 1px);
+  touch-action: none; user-select: none; }
+.nx-print-placed { position: absolute; box-sizing: border-box; border: 1px solid var(--nx-accent, #2563eb); background: rgba(37,99,235,.08);
+  color: #1f2937; font-size: 11px; line-height: 1.2; padding: 1px 3px; overflow: hidden; cursor: move; }
+.nx-print-placed.nx-print-moving { background: rgba(37,99,235,.18); }
+.nx-print-placed-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.nx-print-resize { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize;
+  background: var(--nx-accent, #2563eb); }
+.nx-print-spot input { width: 5rem; }
 .nx-prints h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
 .nx-prints ul { margin: 0; padding-left: 1.25rem; }
 .nx-print-all { display: inline-block; }

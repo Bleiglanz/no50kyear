@@ -64,6 +64,7 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/editor.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/pages.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/model.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/printcanvas.js")) {}
         }
     }
 }

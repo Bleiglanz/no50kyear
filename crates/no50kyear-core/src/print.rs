@@ -5,6 +5,11 @@
 //! who may read which field is decided when a record is printed, by the
 //! record service, as for every other way out.
 //!
+//! A block can also be placed (plan 7.7): put at a spot of its part in
+//! millimetres, with a width and perhaps a height, instead of one under
+//! the other. Placed blocks of the body stand on the first page, and the
+//! blocks that flow begin below them.
+//!
 //! Texts a builder writes into a layout (`Text` blocks) carry their
 //! translations with them: the text in the workspace's main language and,
 //! per other language, what is printed instead.
@@ -86,6 +91,12 @@ fn margin() -> [u32; 4] {
 fn ten() -> u32 {
     10
 }
+fn five() -> u32 {
+    5
+}
+
+/// The grids a designer can snap to, in millimetres.
+pub const GRIDS: [u32; 4] = [1, 2, 5, 10];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,6 +119,36 @@ pub struct PrintPage {
     /// Points.
     #[serde(default = "ten")]
     pub size: u32,
+    /// Millimetres: the grid placed blocks snap to in the designer.
+    #[serde(default = "five")]
+    pub grid: u32,
+}
+
+impl PrintPage {
+    /// Width and height of the paper as it lies, in millimetres.
+    pub fn paper_size(&self) -> (u32, u32) {
+        let (w, h) = match self.paper {
+            Paper::A4 => (210, 297),
+            Paper::A5 => (148, 210),
+            Paper::Letter => (216, 279),
+        };
+        if self.landscape { (h, w) } else { (w, h) }
+    }
+
+    /// Width and height of the area of a part, in millimetres: between the
+    /// left and right margins; the header and footer as high as set, the
+    /// body what is left of the page between them.
+    pub fn area(&self, part: Part) -> (u32, u32) {
+        let (w, h) = self.paper_size();
+        let [top, right, bottom, left] = self.margin;
+        let width = w.saturating_sub(left + right);
+        let height = match part {
+            Part::Header => self.header,
+            Part::Footer => self.footer,
+            Part::Body => h.saturating_sub(top + bottom + self.header + self.footer),
+        };
+        (width, height)
+    }
 }
 
 impl Default for PrintPage {
@@ -120,6 +161,7 @@ impl Default for PrintPage {
             footer: 0,
             typeface: Typeface::Sans,
             size: 10,
+            grid: 5,
         }
     }
 }
@@ -204,8 +246,48 @@ pub enum PrintBlock {
     },
 }
 
+impl PrintBlock {
+    /// Whether the block can be placed: it has one size and does not break
+    /// over pages.
+    pub fn placeable(&self) -> bool {
+        matches!(
+            self,
+            PrintBlock::Text { .. }
+                | PrintBlock::Fields { .. }
+                | PrintBlock::Image { .. }
+                | PrintBlock::PageNumber { .. }
+        )
+    }
+}
+
+/// A block put at a spot of its part (plan 7.7), in millimetres from the
+/// top left of the part's area.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Placed {
+    pub part: Part,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    /// None: as high as what it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    pub block: PrintBlock,
+}
+
+impl Placed {
+    /// The lowest point of the block that is known: its height, or a line.
+    pub fn bottom(&self) -> u32 {
+        self.y + self.height.unwrap_or(PLACED_LINE)
+    }
+}
+
+/// How high a placed block without a height counts, in millimetres.
+pub const PLACED_LINE: u32 = 6;
+
 /// Where a block stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Part {
     Header,
     Body,
@@ -238,6 +320,9 @@ pub struct PrintDef {
     pub body: Vec<PrintBlock>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub footer: Vec<PrintBlock>,
+    /// Blocks put at a spot of their part (plan 7.7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub placed: Vec<Placed>,
 }
 
 impl PrintDef {
@@ -247,6 +332,11 @@ impl PrintDef {
             Part::Body => &self.body,
             Part::Footer => &self.footer,
         }
+    }
+
+    /// The placed blocks of a part.
+    pub fn placed_in(&self, part: Part) -> impl Iterator<Item = &Placed> {
+        self.placed.iter().filter(move |p| p.part == part)
     }
 
     pub fn part_mut(&mut self, part: Part) -> &mut Vec<PrintBlock> {
@@ -272,6 +362,9 @@ impl PrintDef {
         let mut out = Vec::new();
         for part in Part::ALL {
             all(self.part(part), &mut out);
+        }
+        for p in &self.placed {
+            out.push(&p.block);
         }
         out.into_iter()
     }

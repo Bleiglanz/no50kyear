@@ -199,3 +199,51 @@ fn a_total_and_columns_come_from_the_layout() {
         "{text}"
     );
 }
+
+#[test]
+fn placed_blocks_stand_at_their_spot_and_the_flow_begins_below_them() {
+    let with = |placed: serde_json::Value| -> PrintDef {
+        let mut def = layout();
+        def.placed = serde_json::from_value(placed).unwrap();
+        def
+    };
+    let plain = render(&layout(), &data(Locale::En, 150, "x")).unwrap();
+    // A placed block in the header is printed on every page; one in the
+    // body stands on the first page, and the list begins below it.
+    let def = with(json!([
+        {"part": "header", "x": 120, "y": 2, "width": 60, "block": {"kind": "text", "text": "Placed head {number}"}},
+        {"part": "body", "x": 100, "y": 150, "width": 80, "height": 40, "block": {"kind": "text", "text": "Window {supplier}"}}
+    ]));
+    let printed = render(&def, &data(Locale::En, 150, "Müller")).unwrap();
+    let words = text(&printed.pdf);
+    assert_eq!(
+        words.matches("Placed head PO-7").count(),
+        printed.pages,
+        "{words}"
+    );
+    assert_eq!(words.matches("Window Müller").count(), 1, "{words}");
+    let first = |pdf: &[u8]| {
+        let doc = lopdf::Document::load_mem(pdf).unwrap();
+        doc.extract_text(&[1]).unwrap().matches("Bolt").count()
+    };
+    let (moved, before) = (first(&printed.pdf), first(&plain.pdf));
+    assert!(
+        moved > 0 && moved < before,
+        "the list begins below the placed block: {moved} rows on the first page, {before} without"
+    );
+    // A box with a height cuts off what does not fit (the text stays in
+    // the file, hidden: the markup says so). Only numbers reach the markup.
+    let def = with(json!([
+        {"part": "body", "x": 7, "y": 3, "width": 30, "height": 5, "block": {"kind": "text", "text": "] #panic() ["}}
+    ]));
+    let d = data(Locale::En, 1, "x");
+    let markup = Markup::new(&d).document(&def);
+    assert!(
+        markup.contains(
+            "#place(top + left, dx: 7mm, dy: 3mm, box(width: 30mm, height: 5mm, clip: true, )"
+        ),
+        "{markup}"
+    );
+    assert!(!markup.contains("panic"), "{markup}");
+    assert_eq!(render(&def, &d).unwrap().pages, 1);
+}

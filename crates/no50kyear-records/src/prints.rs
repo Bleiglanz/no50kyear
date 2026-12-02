@@ -155,6 +155,23 @@ impl<'a> Records<'a> {
                 }
             }
         }
+        // Placed blocks: of a kind that has one size, inside their part.
+        if !no50kyear_core::print::GRIDS.contains(&p.grid) {
+            return Err(size());
+        }
+        for placed in &def.placed {
+            if !placed.block.placeable() {
+                return Err(bad(FieldError::new("layout", "print.block_not_placeable")));
+            }
+            let (width, height) = p.area(placed.part);
+            if placed.width < 5
+                || placed.height.is_some_and(|h| h < 3)
+                || placed.x + placed.width > width
+                || placed.bottom() > height
+            {
+                return Err(bad(FieldError::new("layout", "print.place_not_valid")));
+            }
+        }
         for block in def.blocks() {
             match block {
                 PrintBlock::Text {

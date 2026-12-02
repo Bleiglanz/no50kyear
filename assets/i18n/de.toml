@@ -619,6 +619,8 @@ block_not_here = "Listen und Seitenumbrüche gehören in den Hauptteil; Spalten 
 text_not_valid = "Ein Text des Layouts ist leer oder zu lang."
 list_not_valid = "Die Liste von „{field}“ nennt ein Feld, eine Summe, eine Sortierung oder eine Bedingung, die die verknüpfte Tabelle nicht hat."
 list_order_not_for_set = "Die Liste von „{field}“ gehört zu einer Beziehung von vielen zu vielen und wird in ihrer eigenen Reihenfolge gedruckt, ohne Bedingung."
+block_not_placeable = "Frei platzieren lassen sich nur Texte, Felder, Bilder und Seitenzahlen; Listen, Spalten, Abstände und Seitenumbrüche fließen."
+place_not_valid = "Ein platzierter Block liegt außerhalb seines Bereichs oder ist schmaler als 5 mm oder niedriger als 3 mm. Kopf- und Fußzeile brauchen eine Höhe, um platzierte Blöcke zu tragen."
 
 [print]
 page = "Seite {page} von {pages}"
@@ -793,6 +795,15 @@ preview = "Vorschau"
 preview_record = "Nummer des Datensatzes"
 delete = "Dieses Drucklayout löschen"
 delete_confirm = "Dieses Drucklayout löschen?"
+help_place = "„Platzieren“ nimmt einen Text, Felder, ein Bild oder die Seitenzahl aus dem Fluss und stellt ihn an eine Stelle seines Bereichs: auf dem Raster unter dem Bereich ziehen und an der Ecke die Größe ändern, oder die Zahlen eintippen. Platzierte Blöcke des Hauptteils stehen auf der ersten Seite; der Fluss beginnt unter dem untersten von ihnen."
+place = "Platzieren"
+to_flow = "Zurück in den Fluss"
+from_left = "Von links (mm)"
+from_top = "Von oben (mm)"
+height_auto = "Höhe (mm, leer: nach Bedarf)"
+grid = "Raster (mm)"
+canvas = "Platzierte Blöcke: {part}"
+no_height = "Ein platzierter Block braucht eine Kopf- oder Fußzeile mit Höhe: unter „Seite“ einstellen."
 
 [error.gantt]
 waits_for_itself = "Ein Datensatz kann nicht auf sich selbst warten."

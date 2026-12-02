@@ -450,6 +450,20 @@ page, and a body between them. Each holds blocks, one under the other:
 - *Columns* — blocks side by side. *Space*, *Page break*, *Page number*
   (“Page 1 of 3”).
 
+**Placing blocks freely** (since 0.9): “Place” on a text, fields, a
+picture or the page number takes it out of the flow and puts it at a
+spot of its part. Under each part its area is drawn at scale with a
+grid (“Grid (mm)” under “Page”: 1, 2, 5 or 10 mm); drag a placed block
+to move it and pull its corner to resize it, or type “From the left”,
+“From the top”, the width and the height in millimetres. A block with a
+height is cut off where its text does not fit; without one it is as
+high as it needs. Placed blocks of the header and footer stand on every
+page (the part needs a height); those of the body stand on the first
+page, and the blocks that flow begin below the lowest of them — the
+place for an address window or a box of order details above a list.
+“Back into the flow” puts a block at the end of its part again. Lists,
+columns, spaces and page breaks always flow.
+
 “Preview” shows a record — the first, or the one whose number you give —
 through the layout as the form has it, without saving. “Who may print
 with it”: everyone who reads the table, or only some roles.
@@ -852,7 +866,7 @@ the view's settings.
 
 ## Not in 0.8
 
-A free canvas for print layouts and a page for backups come later; the AI
+A page for backups comes later; the AI
 module waits; the importer from the generic Low Code Database comes
 last. `parity.csv` says
 what is planned for which release.

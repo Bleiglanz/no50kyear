@@ -4,6 +4,17 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Print canvas** (plan 7.7): a text, fields, a picture or the page
+  number of a print layout can be placed freely — dragged to a spot of
+  its header, body or footer on a canvas drawn at scale with a grid of
+  1, 2, 5 or 10 mm, and resized by its corner, or with the numbers typed.
+  Placed blocks of the header and footer are printed on every page,
+  those of the body on the first page with the flow below them. Lists
+  and everything else keep flowing as before; layouts without placed
+  blocks print as they did.
+
 ## 0.8.1 — 2026-12-02
 
 - Fixed: mails of one workspace sent by two jobs at the same moment could

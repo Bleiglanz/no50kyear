@@ -619,6 +619,8 @@ block_not_here = "Lists and page breaks belong in the body; columns hold no colu
 text_not_valid = "A text of the layout is empty or too long."
 list_not_valid = "The list of “{field}” names a field, a total, an order or a condition the linked table does not have."
 list_order_not_for_set = "The list of “{field}” belongs to a relation of many to many and is printed in its own order, without a condition."
+block_not_placeable = "Only texts, fields, pictures and page numbers can be placed freely; lists, columns, spaces and page breaks flow."
+place_not_valid = "A placed block lies outside its part, or is narrower than 5 mm or lower than 3 mm. The header and footer need a height to hold placed blocks."
 
 [print]
 page = "Page {page} of {pages}"
@@ -793,6 +795,15 @@ preview = "Preview"
 preview_record = "Record number"
 delete = "Delete this print layout"
 delete_confirm = "Delete this print layout?"
+help_place = "“Place” takes a text, fields, a picture or the page number out of the flow and puts it at a spot of its part: drag it on the grid below the part and pull its corner to resize it, or type the numbers. Placed blocks of the body stand on the first page; the flow begins below the lowest of them."
+place = "Place"
+to_flow = "Back into the flow"
+from_left = "From the left (mm)"
+from_top = "From the top (mm)"
+height_auto = "Height (mm, empty: as needed)"
+grid = "Grid (mm)"
+canvas = "Placed blocks of the {part}"
+no_height = "A placed block needs a header or footer with a height: set it under “Page”."
 
 [error.gantt]
 waits_for_itself = "A record cannot wait for itself."

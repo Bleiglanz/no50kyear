@@ -485,3 +485,175 @@ async fn a_record_is_printed_through_its_layout_as_whoever_prints_it_may_read() 
         StatusCode::NOT_FOUND
     );
 }
+
+/// Blocks placed on the canvas of a part (plan 7.7): a block of the flow
+/// is placed and put back, the numbers of a placed block are saved and
+/// printed, and what cannot be placed or lies outside its part is refused.
+#[tokio::test]
+async fn blocks_are_placed_at_a_spot_of_their_part_saved_and_printed() {
+    let site = site().await;
+    with_administrators(&site).await;
+    let mut olga = Browser::of(&site, "olga").await.htmx(&site, None).await;
+    olga.post(&site, "/o/1/workspaces", "name=Lab&main_locale=en")
+        .await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+    olga.post(&site, "/w/4/a/lab/tables", "name=Items").await;
+    olga.post(&site, &format!("{TABLE}/fields"), "name=Name&type=text")
+        .await;
+    no50kyear_ddl::followup::run_pending(&site.t.db, 4)
+        .await
+        .unwrap();
+    let made = olga
+        .post(
+            &site,
+            &format!("{TABLE}/records?view=all"),
+            "_form=1&back=&f.name=Bolt",
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    olga.post(&site, &format!("{TABLE}/prints"), "name=Sheet")
+        .await;
+
+    // Nothing placed yet: no canvas.
+    let designer = olga.get(&site, &format!("{TABLE}/prints/sheet")).await;
+    assert!(
+        designer.body.contains("name=\"p.grid\""),
+        "{}",
+        designer.body
+    );
+    assert!(
+        !designer.body.contains("nx-print-canvas"),
+        "{}",
+        designer.body
+    );
+    let base = [
+        ("name", "Sheet"),
+        ("internal_name", "sheet"),
+        ("rev", "1"),
+        ("p.paper", "a4"),
+        ("p.header", "15"),
+        ("p.footer", "8"),
+        ("p.grid", "5"),
+        ("b.body.0.kind", "text"),
+        ("b.body.0.text", "Flowing {name}"),
+        ("b.body.1.kind", "spacer"),
+        ("b.body.1.height", "4"),
+    ];
+    // "Place" takes a text out of the flow; a space has no such button.
+    let placed = olga
+        .get(
+            &site,
+            &format!("{TABLE}/prints/sheet?{}&do=place%3Abody.0", form(&base)),
+        )
+        .await;
+    assert!(
+        placed.body.contains("data-block=\"placed.0\""),
+        "{}",
+        placed.body
+    );
+    assert!(placed.body.contains("name=\"b.placed.0.x\""));
+    assert!(
+        placed
+            .body
+            .contains("class=\"nx-print-placed\" data-placed=\"0\"")
+    );
+    // The body's canvas: 180 mm wide on A4 with margins of 15 mm.
+    assert!(
+        placed
+            .body
+            .contains("class=\"nx-print-canvas\" data-part=\"body\""),
+        "{}",
+        placed.body
+    );
+    assert!(
+        placed.body.contains("data-width=\"180\""),
+        "{}",
+        placed.body
+    );
+    assert!(!placed.body.contains("data-part=\"footer\" data-grid"));
+    assert!(
+        !placed.body.contains("value=\"place:body.1\""),
+        "{}",
+        placed.body
+    );
+    // "Back into the flow" puts it at the end of its part.
+    let mut spot = vec![
+        ("name", "Sheet"),
+        ("internal_name", "sheet"),
+        ("rev", "1"),
+        ("p.paper", "a4"),
+        ("p.header", "15"),
+        ("p.footer", "8"),
+        ("p.grid", "5"),
+        ("b.body.0.kind", "spacer"),
+        ("b.body.0.height", "4"),
+        ("b.placed.0.kind", "text"),
+        ("b.placed.0.text", "Window {name}"),
+        ("b.placed.0.part", "body"),
+        ("b.placed.0.x", "100"),
+        ("b.placed.0.y", "20"),
+        ("b.placed.0.width", "70"),
+        ("b.placed.0.height", "25"),
+        ("b.placed.1.kind", "page_number"),
+        ("b.placed.1.part", "footer"),
+        ("b.placed.1.x", "150"),
+        ("b.placed.1.y", "0"),
+        ("b.placed.1.width", "25"),
+    ];
+    let back = olga
+        .get(
+            &site,
+            &format!("{TABLE}/prints/sheet?{}&do=flow%3A0", form(&spot)),
+        )
+        .await;
+    assert!(back.body.contains("data-block=\"body.1\""), "{}", back.body);
+    assert!(back.body.contains("data-block=\"placed.0\""));
+    assert!(!back.body.contains("data-block=\"placed.1\""));
+
+    // Saved with their spots, and printed.
+    let saved = olga
+        .put(&site, &format!("{TABLE}/prints/sheet"), &form(&spot))
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT ((def -> 'placed' -> 0) - 'block')::text || ' ' || (def -> 'placed' -> 1 ->> 'part') \
+             FROM meta.print_layout WHERE internal_name = 'sheet'"
+        )
+        .await,
+        "{\"x\": 100, \"y\": 20, \"part\": \"body\", \"width\": 70, \"height\": 25} footer"
+    );
+    let mut plain = Browser::of(&site, "olga").await;
+    let pdf = plain.get(&site, &format!("{TABLE}/r/1/print/sheet")).await;
+    assert_eq!(pdf.status, StatusCode::OK);
+    let words = text(&pdf.bytes);
+    assert!(
+        words.contains("Window Bolt") && words.contains("1"),
+        "{words}"
+    );
+
+    // Outside its part, or a kind that flows: refused with the form again.
+    spot[11] = ("b.placed.0.x", "150");
+    let outside = olga
+        .put(&site, &format!("{TABLE}/prints/sheet"), &form(&spot))
+        .await;
+    assert_eq!(outside.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        outside.body.contains("lies outside its part"),
+        "{}",
+        outside.body
+    );
+    spot[11] = ("b.placed.0.x", "100");
+    spot[9] = ("b.placed.0.kind", "spacer");
+    spot.push(("b.placed.0.height", "4"));
+    let flows = olga
+        .put(&site, &format!("{TABLE}/prints/sheet"), &form(&spot))
+        .await;
+    assert_eq!(flows.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        flows.body.contains("can be placed freely"),
+        "{}",
+        flows.body
+    );
+}

@@ -19,7 +19,7 @@ mod world;
 use chrono::Datelike;
 use no50kyear_core::error::Error;
 use no50kyear_core::i18n::Locale;
-use no50kyear_core::print::{Align, Paper, PrintBlock, PrintDef, Typeface, fill};
+use no50kyear_core::print::{Align, Paper, Part, Placed, PrintBlock, PrintDef, Typeface, fill};
 pub use no50kyear_core::print::{Data, List, Shown, page_words};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -157,9 +157,9 @@ impl<'a> Markup<'a> {
             Paper::Letter => "us-letter",
         };
         let [top, right, bottom, left] = p.margin;
-        let header = self.part(&def.header);
-        let footer = self.part(&def.footer);
-        let body = self.blocks(&def.body);
+        let header = self.part(def, Part::Header);
+        let footer = self.part(def, Part::Footer);
+        let body = format!("{}{}", self.placed(def, Part::Body), self.blocks(&def.body));
         let mut m = String::new();
         m.push_str("#let d = json(\"/data.json\")\n");
         // A text with line breaks keeps them.
@@ -186,12 +186,44 @@ impl<'a> Markup<'a> {
         m
     }
 
-    fn part(&mut self, blocks: &[PrintBlock]) -> String {
-        if blocks.is_empty() {
+    fn part(&mut self, def: &PrintDef, part: Part) -> String {
+        let placed = self.placed(def, part);
+        let blocks = def.part(part);
+        if blocks.is_empty() && placed.is_empty() {
             "none".to_string()
         } else {
-            format!("[{}]", self.blocks(blocks))
+            format!("[{placed}{}]", self.blocks(blocks))
         }
+    }
+
+    /// The placed blocks of a part (plan 7.7): an area as high as the part
+    /// (the body: down to its lowest placed block), each block put at its
+    /// spot in a box of its size. Only numbers are written into the markup.
+    fn placed(&mut self, def: &PrintDef, part: Part) -> String {
+        let placed: Vec<&Placed> = def.placed_in(part).collect();
+        if placed.is_empty() {
+            return String::new();
+        }
+        let height = match part {
+            Part::Body => placed.iter().map(|p| p.bottom()).max().unwrap_or(0),
+            _ => def.page.area(part).1,
+        };
+        let mut m = format!("#block(width: 100%, height: {height}mm, breakable: false)[\n");
+        for p in placed {
+            let inner = self.block(&p.block);
+            let size = match p.height {
+                Some(h) => format!("height: {h}mm, clip: true, "),
+                None => String::new(),
+            };
+            writeln!(
+                m,
+                "#place(top + left, dx: {}mm, dy: {}mm, box(width: {}mm, {size})[{inner}])",
+                p.x, p.y, p.width
+            )
+            .unwrap();
+        }
+        m.push_str("]\n");
+        m
     }
 
     fn blocks(&mut self, blocks: &[PrintBlock]) -> String {
