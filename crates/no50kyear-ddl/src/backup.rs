@@ -712,6 +712,34 @@ pub(crate) async fn app_rows(
     Ok(catalog)
 }
 
+/// Whether `who` may write, download or restore from the backups of a
+/// workspace on its page (plan 7.8): an administrator of it. What was done
+/// goes into the audit log (`workspace.backed_up`,
+/// `workspace.backup_downloaded`), as a backup holds every record.
+pub async fn backups_allowed(
+    db: &Db,
+    who: &no50kyear_auth::Principal,
+    workspace: i64,
+    action: &str,
+    backup: Option<&str>,
+) -> Result<(), Error> {
+    let (mut tx, actor) = crate::structure::begin(db, who).await?;
+    crate::structure::for_apps(&mut tx, &actor, workspace).await?;
+    if !action.is_empty() {
+        crate::structure::audit(
+            &mut tx,
+            &actor,
+            None,
+            Some(workspace),
+            action,
+            json!({ "backup": backup }),
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(internal)?;
+    Ok(())
+}
+
 /// The scope of the bundle of an app, for an administrator of its
 /// workspace: whoever exports an app gets its definitions and, with data,
 /// every record of it, past the rules — what an administrator reads anyway.

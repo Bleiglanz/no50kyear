@@ -487,6 +487,16 @@ Administrators always may.
   second name, shown to people who use that language.
 - **“Structure changes”** lists every change of structure with who made
   it.
+- **“Backups”** (since 0.9) lists the backups of the workspace that the
+  instance keeps — one is written every night, if whoever runs it set a
+  directory for them — with the time and size of each. “Back up now”
+  writes one at once; a click on the time downloads it. “Restore as a new
+  workspace” makes a workspace of the organization from it, beside this
+  one (for administrators of the organization). “Put in the place of this
+  workspace” replaces its apps, tables, records, history, views and files
+  by those of the backup — only with the box ticked that says so; members,
+  API keys and the database login stay. Writing and downloading a backup
+  are in the audit log.
 
 ### Calculated fields, rollups, highlighting, form conditions (since 0.4)
 

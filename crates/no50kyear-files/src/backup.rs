@@ -144,20 +144,69 @@ pub fn backup_path(dir: &std::path::Path, workspace: i64) -> std::path::PathBuf 
     dir.join(format!("ws_{workspace}-{stamp}.zip"))
 }
 
+/// When the backup of a workspace with this file name was made, if the
+/// name is one [`backup_path`] gives for that workspace.
+fn made_at(name: &str, workspace: i64) -> Option<chrono::DateTime<chrono::Utc>> {
+    let stamp = name
+        .strip_prefix(&format!("ws_{workspace}-"))?
+        .strip_suffix(".zip")?;
+    chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%dT%H%M%SZ")
+        .ok()
+        .map(|t| t.and_utc())
+}
+
+/// A backup of a workspace in the backup directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Backup {
+    pub name: String,
+    pub made_at: chrono::DateTime<chrono::Utc>,
+    pub bytes: u64,
+}
+
+/// The backups of a workspace in a directory, the newest first. Only files
+/// this module names are listed; a directory that is not there has none.
+pub fn backups_of(dir: &std::path::Path, workspace: i64) -> Vec<Backup> {
+    let mut found: Vec<Backup> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            let made_at = made_at(&name, workspace)?;
+            let meta = entry.metadata().ok().filter(|m| m.is_file())?;
+            Some(Backup {
+                name,
+                made_at,
+                bytes: meta.len(),
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| b.name.cmp(&a.name));
+    found
+}
+
+/// The path of the backup of a workspace with this name, if the name is
+/// one of its backups and the file is there. Nothing else in the
+/// directory, and nothing outside it, is ever answered.
+pub fn backup_named(
+    dir: &std::path::Path,
+    workspace: i64,
+    name: &str,
+) -> Option<std::path::PathBuf> {
+    made_at(name, workspace)?;
+    let path = dir.join(name);
+    path.is_file().then_some(path)
+}
+
 /// Removes the backups of a workspace in a directory beyond the newest
 /// `keep`. Only files this module names are looked at.
 fn prune(dir: &std::path::Path, workspace: i64, keep: usize) -> std::io::Result<usize> {
-    let prefix = format!("ws_{workspace}-");
     let mut found: Vec<std::path::PathBuf> = std::fs::read_dir(dir)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| {
             path.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|name| {
-                    name.starts_with(&prefix)
-                        && name.ends_with("Z.zip")
-                        && name.len() == prefix.len() + "20260101T000000Z.zip".len()
-                })
+                .is_some_and(|name| made_at(name, workspace).is_some())
         })
         .collect();
     found.sort();

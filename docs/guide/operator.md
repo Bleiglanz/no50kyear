@@ -268,7 +268,11 @@ history and files in one archive.
 
 Without `--out` it goes into the backup directory. A job writes every
 workspace there each night (02:53 UTC) and keeps the newest
-`NO50KYEAR_BACKUP_KEEP` of each.
+`NO50KYEAR_BACKUP_KEEP` of each. Since 0.9 the administrators of a
+workspace see these archives on its page “Backups”, where they write one
+at once, download one, restore one as a new workspace or put it in the
+place of the workspace — the same restore as the command's, in their name.
+A backup written there counts towards the newest that are kept.
 
 ### Restore
 

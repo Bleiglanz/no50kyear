@@ -5,6 +5,7 @@
 mod account;
 mod admin;
 pub mod assets;
+mod backups;
 mod bundles;
 mod collab;
 mod components;
@@ -170,6 +171,19 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/w/{ws}/settings/webhooks/{hook}/deliveries/{delivery}",
             post(webhooks::redeliver),
+        )
+        .route(
+            "/w/{ws}/settings/backups",
+            get(backups::show).post(backups::write),
+        )
+        .route("/w/{ws}/settings/backups/{backup}", get(backups::download))
+        .route(
+            "/w/{ws}/settings/backups/{backup}/restore",
+            post(backups::restore),
+        )
+        .route(
+            "/w/{ws}/settings/backups/{backup}/replace",
+            post(backups::replace),
         )
         .route(
             "/w/{ws}/settings/database",

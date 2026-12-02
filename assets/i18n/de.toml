@@ -608,6 +608,11 @@ body_not_json = "Der Inhalt des Aufrufs ist kein JSON."
 too_many_calls = "Zu viele Aufrufe dieser Adresse; versuchen Sie es gleich noch einmal."
 no_principal = "Der Arbeitsbereich hat seiner Automatisierung noch keine Rolle gegeben; der Aufruf kann nicht handeln."
 
+[error.backups]
+not_found = "Eine solche Sicherung dieses Arbeitsbereichs gibt es nicht."
+not_allowed = "Nur Administratoren des Arbeitsbereichs sehen seine Sicherungen."
+not_confirmed = "Bitte das Kästchen ankreuzen, das sagt, was Ersetzen bedeutet."
+
 [error.print]
 not_found = "Dieses Drucklayout gibt es nicht, oder Sie dürfen damit nicht drucken."
 too_many = "Diese Tabelle hat so viele Drucklayouts, wie sie haben kann."
@@ -733,6 +738,21 @@ delete = "Diese Automatisierung löschen"
 versions = "Versionen"
 saved = "Version {version}, „{name}“, gespeichert von {who} am {when}"
 someone = "jemandem, der nicht mehr Mitglied ist"
+
+[backups]
+title = "Sicherungen"
+what = "Sicherungen dieses Arbeitsbereichs im Sicherungsverzeichnis der Instanz: seine Struktur, Datensätze, Historie und Dateien in je einem Archiv. Jede Nacht wird eine geschrieben; die neuesten bleiben."
+no_directory = "Diese Instanz hat kein Sicherungsverzeichnis: wer sie betreibt, kann eines einstellen (backup.dir)."
+write = "Jetzt sichern"
+empty = "Von diesem Arbeitsbereich gibt es noch keine Sicherung."
+made_at = "Erstellt"
+size = "Größe"
+restore_new = "Als neuen Arbeitsbereich wiederherstellen"
+new_name = "Name des neuen Arbeitsbereichs (leer: wie in der Sicherung)"
+replace = "An die Stelle dieses Arbeitsbereichs setzen"
+replace_understood = "Alles, was dieser Arbeitsbereich jetzt enthält, wird ersetzt"
+replace_confirm = "Apps, Tabellen, Datensätze, Historie, Ansichten und Dateien dieses Arbeitsbereichs durch die der Sicherung ersetzen? Mitglieder, API-Schlüssel und der Datenbankzugang bleiben."
+note = "Einen neuen Arbeitsbereich legt ein Administrator der Organisation an. Eine Sicherung an die Stelle dieses Arbeitsbereichs zu setzen behält seine Nummer, Mitglieder und Schlüssel; sein Inhalt ist danach der der Sicherung. Beides geschieht ganz oder gar nicht."
 
 [print_layout]
 link = "Drucklayouts …"

@@ -59,6 +59,7 @@ pub async fn site_storing(settings: Settings, secure: SecureCookies, file_max: u
         map: None,
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+        backups: None,
     };
     Site {
         app: router(state),
@@ -103,6 +104,7 @@ pub async fn site_mailing(port: u16) -> Site {
         map: None,
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+        backups: None,
     };
     Site {
         app: router(state),
@@ -135,6 +137,7 @@ pub async fn site_changed(change: impl FnOnce(&mut AppState)) -> Site {
         map: None,
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+        backups: None,
     };
     change(&mut state);
     Site {
@@ -167,6 +170,7 @@ pub async fn site_with_map(map: no50kyear_core::config::Map) -> Site {
         map: Some(Arc::new(map)),
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+        backups: None,
     };
     Site {
         app: router(state),
@@ -199,6 +203,7 @@ pub async fn site_with_outbound(allow: &[String]) -> Site {
         map: None,
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::new(allow).unwrap()),
+        backups: None,
     };
     Site {
         app: router(state),

@@ -503,6 +503,11 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         map: config.map.clone().map(std::sync::Arc::new),
         imprint: config.server.imprint.as_deref().map(std::sync::Arc::from),
         outbound: std::sync::Arc::new(outbound),
+        backups: config
+            .backup
+            .dir
+            .as_ref()
+            .map(|dir| std::sync::Arc::new(std::path::PathBuf::from(dir))),
     });
     // The peer address is the key of the login limit per client.
     let service = app.into_make_service_with_connect_info::<std::net::SocketAddr>();

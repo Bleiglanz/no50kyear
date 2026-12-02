@@ -243,6 +243,41 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/settings/backups",
+        "GET",
+        "/w/4/settings/backups",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/backups",
+        "POST",
+        "/w/4/settings/backups",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/backups/{backup}",
+        "GET",
+        "/w/4/settings/backups/ws_4-20261202T010000Z.zip",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/backups/{backup}/restore",
+        "POST",
+        "/w/4/settings/backups/ws_4-20261202T010000Z.zip/restore",
+        "name=Copy",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/backups/{backup}/replace",
+        "POST",
+        "/w/4/settings/backups/ws_4-20261202T010000Z.zip/replace",
+        "confirm=1",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings/database",
         "GET",
         "/w/4/settings/database",
@@ -1775,9 +1810,25 @@ async fn send(browser: &mut Browser, site: &Site, route: &(&str, &str, &str, &st
     }
 }
 
+/// The site of the suite: the sample, with a backup directory that holds
+/// one archive of workspace 4 by the name the routes use.
+async fn isolated() -> Site {
+    let dir = std::env::temp_dir().join(format!(
+        "no50kyear-isolation-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ws_4-20261202T010000Z.zip"), b"PK\x05\x06").unwrap();
+    site_changed(|state| state.backups = Some(std::sync::Arc::new(dir))).await
+}
+
 #[tokio::test]
 async fn nobody_reaches_a_route_that_is_not_for_them() {
-    let site = site().await;
+    let site = isolated().await;
     let mut olga = world(&site).await;
 
     // The addresses of the table exist: the administrator of the workspace gets
@@ -2013,7 +2064,7 @@ const EVENTS: &str = "/w/{ws}/events";
 
 #[tokio::test]
 async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
-    let site = site().await;
+    let site = isolated().await;
     world(&site).await;
     // Olga administers organization 1 and workspace 4; Root the instance.
     let mut olga = Browser::of(&site, "olga").await;
@@ -2044,6 +2095,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.contains("/files/")
             || route.0.ends_with("/export")
             || route.0.ends_with("/bundle")
+            || route.0.ends_with("/backups/{backup}")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")
@@ -2083,6 +2135,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.contains("/files/")
             || route.0.ends_with("/export")
             || route.0.ends_with("/bundle")
+            || route.0.ends_with("/backups/{backup}")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")

@@ -608,6 +608,11 @@ body_not_json = "The body of the call is not JSON."
 too_many_calls = "Too many calls of this address; try again in a moment."
 no_principal = "The workspace has not given its automation a role yet; the call cannot act."
 
+[error.backups]
+not_found = "There is no such backup of this workspace."
+not_allowed = "Only administrators of the workspace see its backups."
+not_confirmed = "Tick the box that says what replacing means."
+
 [error.print]
 not_found = "This print layout does not exist, or you may not print with it."
 too_many = "This table has as many print layouts as it can have."
@@ -733,6 +738,21 @@ delete = "Delete this automation"
 versions = "Versions"
 saved = "Version {version}, “{name}”, saved by {who} on {when}"
 someone = "someone who is no longer a member"
+
+[backups]
+title = "Backups"
+what = "Backups of this workspace in the backup directory of the instance: its structure, records, history and files in one archive each. One is written every night; the newest are kept."
+no_directory = "This instance has no backup directory: whoever runs it can set one (backup.dir)."
+write = "Back up now"
+empty = "There is no backup of this workspace yet."
+made_at = "Made"
+size = "Size"
+restore_new = "Restore as a new workspace"
+new_name = "Name of the new workspace (empty: as in the backup)"
+replace = "Put in the place of this workspace"
+replace_understood = "Everything this workspace holds now is replaced"
+replace_confirm = "Replace the apps, tables, records, history, views and files of this workspace by those of the backup? Members, API keys and the database login stay."
+note = "A new workspace is made by an administrator of the organization. Putting a backup in the place of this workspace keeps its number, members and keys; its content afterwards is the backup's. Both are done at once or not at all."
 
 [print_layout]
 link = "Print layouts …"

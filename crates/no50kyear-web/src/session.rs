@@ -40,6 +40,9 @@ pub struct AppState {
     pub outbound: Arc<no50kyear_script::http::Outbound>,
     /// Who runs the instance (`server.imprint`), shown under the login.
     pub imprint: Option<Arc<str>>,
+    /// The directory of the backups of workspaces (`backup.dir`); None:
+    /// the backups page says there is none.
+    pub backups: Option<Arc<std::path::PathBuf>>,
 }
 
 /// Name of the form field and of the header that carry the CSRF token.

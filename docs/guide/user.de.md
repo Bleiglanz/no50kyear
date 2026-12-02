@@ -557,6 +557,17 @@ oder nur einige Rollen. Administratoren dürfen immer.
   sehen.
 - **„Strukturänderungen“** listet jede Änderung der Struktur mit der
   Person, die sie gemacht hat.
+- **„Sicherungen“** (ab 0.9) listet die Sicherungen des Arbeitsbereichs,
+  die die Instanz aufbewahrt – jede Nacht wird eine geschrieben, wenn wer
+  sie betreibt ein Verzeichnis dafür eingestellt hat –, mit Zeit und
+  Größe. „Jetzt sichern“ schreibt sofort eine; ein Klick auf die Zeit lädt
+  sie herunter. „Als neuen Arbeitsbereich wiederherstellen“ macht daraus
+  einen Arbeitsbereich der Organisation neben diesem (für Administratoren
+  der Organisation). „An die Stelle dieses Arbeitsbereichs setzen“ ersetzt
+  Apps, Tabellen, Datensätze, Historie, Ansichten und Dateien durch die der
+  Sicherung – nur mit dem Kästchen angekreuzt, das das sagt; Mitglieder,
+  API-Schlüssel und der Datenbankzugang bleiben. Sichern und Herunterladen
+  stehen im Prüfprotokoll.
 
 ### Berechnete Felder, Zusammenfassungen, Hervorheben, Formularbedingungen (seit 0.4)
 

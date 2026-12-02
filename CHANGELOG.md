@@ -14,6 +14,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   those of the body on the first page with the flow below them. Lists
   and everything else keep flowing as before; layouts without placed
   blocks print as they did.
+- **Backups page** (plan 7.8): the administrators of a workspace see its
+  backups under its settings, write one at once, download one, restore
+  one as a new workspace or put it in the place of the workspace after a
+  confirmation.
 
 ## 0.8.1 — 2026-12-02
 
