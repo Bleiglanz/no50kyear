@@ -13,33 +13,48 @@ One program, one PostgreSQL database, nothing else to run.
 > planned. It works and is tested, but it is young: expect rough edges and
 > back up your data.
 
-## What it can do (0.2)
+## What it can do
 
 - **Build** — organizations, workspaces and apps; tables with fields of
-  nineteen types (text, rich text, numbers, dates and times, choices,
-  people, e-mail, phone, web address, files, locations, links to one or
-  many records, many-to-many). Changes of structure are planned, confirmed
-  when they destroy something, logged, and run in the background on large
-  tables.
+  twenty-six types (text, rich text, numbers, dates, times, durations,
+  appointments, choices — also from another table —, people, e-mail,
+  phone, web address, colour, icon, files, signatures, locations, links
+  to one or many records, many-to-many), calculated fields and rollups.
+  Changes of structure are planned, confirmed when they destroy
+  something, logged, and run in the background on large tables. A graph
+  of an app's data model shows its tables and links and makes new ones.
 - **Work** — a grid that behaves like a spreadsheet (ranges, copy and paste
   from and to other spreadsheets, fill down, undo), a record form in a side
-  panel with a form designer, history of every record with putting back an
-  earlier value, search, import and export (CSV, XLSX, JSON).
+  panel with a form designer and conditions, history of every record with
+  putting back an earlier value, search, import and export (CSV, XLSX,
+  JSON), a documents area with folders and links to files.
 - **Look** — saved views with filters built from a point-and-click
-  condition builder (no formula language), sorting, grouping and totals;
-  boards (kanban) and calendars with drag and drop.
-- **Together** — what others change shows on open pages without a reload.
-  Roles and rules per table (read, create, edit, delete, with conditions
-  on the record), limits on fields and apps — enforced by PostgreSQL
-  itself, the same in pages, exports, files and the API.
+  condition builder (no formula language), sorting, grouping, totals and
+  highlighting; boards (kanban), calendars, Gantt charts, maps,
+  galleries, charts and pivot tables; pages of components arranged on a
+  canvas.
+- **Together** — what others change shows on open pages without a reload;
+  comments with mentions, notifications, bookmarks, read-only links to a
+  view. Roles and rules per table (read, create, edit, delete, with
+  conditions on the record), limits on fields and apps — enforced by
+  PostgreSQL itself, the same in pages, exports, files and the API.
+  Sign-in with an optional second step (an authenticator app).
+- **Automate** — automations of a table (when a record is made, changed
+  or deleted, or on a schedule: set fields, make, change or delete
+  records, refuse a change, send mails, attach a PDF, call a webhook, run
+  a server script), outbound and inbound webhooks, and
+  JavaScript: buttons, scripts in the browser and optionally on the
+  server, custom components.
 - **Print** — print layouts designed in the browser, with lists that go on
   over pages, totals and page numbers, as PDF, in German or English.
-- **Connect** — a REST API with keys and an OpenAPI description, readable
-  views in the database and an optional read-only database login for
-  reporting tools.
-- **Run** — `init`, `doctor`, `migrate`, `backup`, `restore` in the same
-  program; nightly backups; a container image, a Debian package, systemd
-  and launchd units.
+- **Share** — an app as a bundle to take to another workspace or
+  instance, templates of an organization and a template gallery.
+- **Connect** — a REST API with keys and an OpenAPI description (records
+  and structure), readable views in the database and an optional
+  read-only database login for reporting tools.
+- **Run** — `init`, `doctor`, `migrate`, `backup`, `restore`, `bundle` in
+  the same program; nightly backups; a container image, a Debian package,
+  systemd and launchd units; metrics for Prometheus.
 
 The interface is in German and English. A sample workspace ("Inventory":
 items, suppliers, purchase orders, stock movements) can be installed with
@@ -122,7 +137,8 @@ cd e2e && npx playwright test              # browser tests in Chromium and Firef
 ```
 
 `deploy/test.sh` checks the container image, `deploy/test-tls.sh` TLS to
-the database, `deploy/test-upgrade.sh` the upgrade from release 0.1.0.
+the database, `deploy/test-upgrade.sh` the upgrade from the binaries of
+earlier releases.
 `CLAUDE.md` holds the rules of the code base — what is easy to get wrong,
 and the layering — and is worth reading before a change. Much of the code
 is written with Claude Code, which reads that file.

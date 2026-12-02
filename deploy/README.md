@@ -1,8 +1,9 @@
 # Running No50kyear
 
-What is here was built and tested in package 1.11. What is not here yet
-(an interactive installer, packages for Debian, a Windows service) is
-listed in `docs/PROGRESS.md`.
+Containers, a Debian package with a systemd unit, and a script for a VM
+(`vm/README.md`). What is not here yet (an interactive installer, a
+Windows service) is listed in `docs/PROGRESS.md`; the operator guide
+(`docs/guide/operator.md`) says how to run and upgrade an installation.
 
 ## In containers
 
@@ -62,6 +63,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_LOG_LEVEL`, `NO50KYEAR_LOG_FORMAT` | `error`, `warn`, `info` (default), `debug` or `trace`; `text` (default) or `json` |
 | `NO50KYEAR_SCRIPTS_SERVER` | `true` runs scripts of apps on the server (QuickJS, off by default; operator guide, "Server scripts") |
 | `NO50KYEAR_SCRIPTS_POOL`, `NO50KYEAR_SCRIPTS_CPU_MS`, `NO50KYEAR_SCRIPTS_WALL_MS`, `NO50KYEAR_SCRIPTS_MEMORY_MB`, `NO50KYEAR_SCRIPTS_STACK_KB` | how many run at once (2) and the limits of one (1000 ms of JavaScript, 5000 ms in all, 32 MB, 512 KB of stack) |
+| `NO50KYEAR_AUTOMATIONS_DEPTH`, `NO50KYEAR_AUTOMATIONS_ACTIONS` | how deep automations may set one another going (default 3, 1–10) and how many actions one write may run (default 200) |
 | `NO50KYEAR_HTTP_ALLOW` | addresses `nx.http` in scripts and outbound webhooks may call, separated by commas (`https://api.example.org/v2`); without it none (operator guide, "Requests to other servers"); the 0.4 name `NO50KYEAR_SCRIPTS_HTTP_ALLOW` still works |
 
 Every secret can be given as `NAME_FILE` with a path instead. The same
@@ -77,10 +79,10 @@ binary by `deploy/test.sh`.
 
 ## As a service
 
-`deploy/systemd/no50kyear.service` and `deploy/launchd/org.no50kyear.server.plist`
-are written and not yet tried on a clean machine.
+`deploy/systemd/no50kyear.service` comes with the Debian package and runs
+the instance on the VM of `vm/`. `deploy/launchd/org.no50kyear.server.plist`
+is written and not yet tried on a clean machine.
 
 ## Backup and restore
 
-`no50kyear backup <workspace> [--out FILE]` writes one workspace — structure, records, history and files — into one archive; without `--out` into `backups` in the data directory. `no50kyear restore FILE --organization <n> --as <address> [--name NAME]` makes a new workspace of an archive, in the name of an administrator of that organization. Both read the configuration the server uses and need the database and the file store it names. Backups of the whole instance (`pg_dump`, WAL archiving) are PostgreSQL's own business and work as for any database.
-
+`no50kyear backup <workspace> [--out FILE]` writes one workspace — structure, records, history and files — into one archive; without `--out` into `backups` in the data directory. `no50kyear restore FILE --organization <n> --as <address> [--name NAME] [--adopt]` makes a new workspace of an archive, in the name of an administrator of that organization; `--replace <workspace>` puts it in the place of what a workspace holds. `no50kyear bundle export` / `import` do the same for one app. All of them read the configuration the server uses and need the database and the file store it names; the operator guide has the details. Backups of the whole instance (`pg_dump`, WAL archiving) are PostgreSQL's own business and work as for any database.

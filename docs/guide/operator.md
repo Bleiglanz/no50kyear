@@ -1,4 +1,4 @@
-# Operator guide (0.4)
+# Operator guide (0.7)
 
 For whoever installs and runs No50kyear. What people do inside it is in
 the user guide (`user.en.md`, `user.de.md`). What is built and what is
@@ -67,8 +67,9 @@ Then:
     no50kyear serve      # the web server and the job workers
 
 `deploy/systemd/no50kyear.service` and
-`deploy/launchd/org.no50kyear.server.plist` run it as a service. They are
-written and not yet tried on a clean machine.
+`deploy/launchd/org.no50kyear.server.plist` run it as a service. The
+systemd unit runs an instance on a Debian VM (`deploy/vm/`); the launchd
+unit is written and not yet tried on a clean machine.
 
 ### Settings
 
@@ -505,8 +506,10 @@ and their recovery codes, and ends their sessions; they can set it up
 again on their account page. Make sure first that it is really them who
 asks.
 
-## Not in 0.4
+## Not in 0.7
 
-An interactive installer, packages (`.deb`), a Windows service, single
-sign-on, signed releases, files in an S3 bucket in the released binaries
-(build with `--features s3` for that).
+An interactive installer, a Windows service, single sign-on, signed
+releases, files in an S3 bucket in the released binaries (build with
+`--features s3` for that). The Debian package and its systemd unit run
+on a VM; the binaries for Windows and macOS are built in CI, and they and
+the launchd unit are not yet tried on a clean machine.

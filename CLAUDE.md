@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## State of the repository
 
-No50kyear is a self-hostable relational low-code platform covering the generic Low Code Database 4 feature set, in early construction. Step 0 (spikes, ADRs 1–10, frozen expression AST v1 and `meta` catalog v1) is finished; step 1 is under way. `docs/PROGRESS.md` has the current state and the open questions; read it first.
+No50kyear is a self-hostable relational low-code platform covering the generic Low Code Database 4 feature set, in construction. Step 0 (spikes, ADRs 1–11, frozen expression AST v1 and `meta` catalog v1) is finished; releases 0.1, 0.2 and 0.4 to 0.7 are out, step 7 is under way (the importer of step 4 comes last). `docs/PROGRESS.md` has the current state and the open questions; read it first.
 
 What exists in code:
 
@@ -204,7 +204,7 @@ Used for filters, visibility, conditional formatting, permission conditions and 
 
 ## Commands
 - Container and TLS checks (podman, about a minute each): deploy/test.sh and deploy/test-tls.sh
-- Upgrade with the real old binary (the 0.1.0 program in ~/.cache/no50kyear/no50kyear-0.1.0, a debug build that needs the assets of v0.1.0 in target/upgrade/src — taken from the local history bundle after a `cargo clean`; or NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0 or -0.5.0, the static binaries of those archives; the 0.1.0 tree also needs an empty target/upgrade/src/crates/no50kyear-web; needs the dev database): deploy/test-upgrade.sh
+- Upgrade with the real old binary (the 0.1.0 program in ~/.cache/no50kyear/no50kyear-0.1.0, a debug build that needs the assets of v0.1.0 in target/upgrade/src — taken from the local history bundle after a `cargo clean`; or NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0, -0.5.0 or -0.6.0, the static binaries of those archives; the 0.1.0 tree also needs an empty target/upgrade/src/crates/no50kyear-web; needs the dev database): deploy/test-upgrade.sh
 - Release files (static Linux x86_64 archive, .deb, checksums, into dist/; needs cargo-deb): deploy/release.sh
 - Browser tests (Playwright, Chromium and Firefox; needs the dev database): cd e2e && npx playwright test   (see e2e/README.md; pictures and the server log land in e2e/.state)
 - Dev database: podman start no50kyear-pg18, then
