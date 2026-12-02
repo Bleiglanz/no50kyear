@@ -34,7 +34,7 @@
   border: 0;
   border-radius: var(--nx-radius);
   background: var(--nx-accent);
-  color: #fff;
+  color: var(--nx-accent-text);
   font: inherit;
   cursor: pointer;
 }

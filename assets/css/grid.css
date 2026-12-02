@@ -18,7 +18,7 @@
   font: inherit;
 }
 .nx-filter button, .nx-add-record { cursor: pointer; }
-.nx-add-record { border-color: var(--nx-accent); background: var(--nx-accent); color: #fff; }
+.nx-add-record { border-color: var(--nx-accent); background: var(--nx-accent); color: var(--nx-accent-text); }
 
 #nx-grid-msg { min-height: 1.2rem; margin: 0 0 0.25rem; }
 
@@ -288,7 +288,7 @@ fieldset.nx-signature > legend { padding: 0; }
 /* The map of a view (plan 7.2). */
 .nx-mapview { height: 32rem; border: 1px solid var(--nx-line); }
 .nx-map-point { stroke: var(--nx-accent); fill: var(--nx-accent); fill-opacity: .6; }
-.nx-map-group { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--nx-accent); color: #fff; font-weight: 600; opacity: .85; }
+.nx-map-group { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--nx-accent); color: var(--nx-accent-text); font-weight: 600; opacity: .85; }
 .nx-map-popup dl { margin: .25rem 0; display: grid; grid-template-columns: auto 1fr; gap: 0 .5rem; }
 .nx-map-popup dt { color: var(--nx-muted); }
 .nx-map-popup dd { margin: 0; }

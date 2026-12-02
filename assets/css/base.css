@@ -5,26 +5,52 @@
 
 :root {
   color-scheme: light dark;
-  --nx-bg: #ffffff;
-  --nx-fg: #1b1f23;
-  --nx-muted: #5c6670;
-  --nx-line: #d5d8dc;
-  --nx-surface: #f4f5f7;
-  --nx-accent: #2563eb;
-  --nx-danger: #b91c1c;
+  /* Solid surfaces: inputs, grids, forms, anything text is read from. */
+  --nx-bg: #fbfcfe;
+  --nx-fg: #14202e;
+  --nx-muted: #5b6878;
+  --nx-line: #d9e0e8;
+  --nx-surface: #f1f4f8;
+  --nx-accent: #0d7380;
+  --nx-accent-text: #ffffff;
+  --nx-danger: #c2362f;
+  --nx-focus: rgba(13, 115, 128, 0.38);
   --nx-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --nx-radius: 4px;
+  --nx-radius: 10px;
+  /* The liquid glass (glass.css): a quiet tide behind frosted panes. */
+  --nx-backdrop: #e7edf5;
+  --nx-glow-a: rgba(122, 146, 255, 0.34);
+  --nx-glow-b: rgba(104, 204, 176, 0.30);
+  --nx-glass: rgba(255, 255, 255, 0.56);
+  --nx-glass-strong: rgba(255, 255, 255, 0.74);
+  --nx-glass-edge: rgba(255, 255, 255, 0.9);
+  --nx-glass-line: rgba(20, 32, 46, 0.09);
+  --nx-sheet: rgba(251, 252, 254, 0.9);
+  --nx-shadow: 0 1px 1px rgba(20, 32, 46, 0.04), 0 10px 28px -10px rgba(20, 32, 46, 0.22);
+  --nx-radius-pane: 18px;
+  --nx-radius-card: 14px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --nx-bg: #16181b;
-    --nx-fg: #e6e8ea;
-    --nx-muted: #9aa3ab;
-    --nx-line: #3a3f45;
-    --nx-surface: #1f2226;
-    --nx-accent: #6ea0ff;
-    --nx-danger: #f87171;
+    --nx-bg: #141a22;
+    --nx-fg: #e7edf3;
+    --nx-muted: #9aa7b4;
+    --nx-line: #2c3541;
+    --nx-surface: #18202a;
+    --nx-accent: #4fc3cf;
+    --nx-accent-text: #04262b;
+    --nx-danger: #f2766d;
+    --nx-focus: rgba(79, 195, 207, 0.4);
+    --nx-backdrop: #0a0f15;
+    --nx-glow-a: rgba(88, 104, 255, 0.24);
+    --nx-glow-b: rgba(36, 168, 146, 0.2);
+    --nx-glass: rgba(26, 33, 44, 0.54);
+    --nx-glass-strong: rgba(26, 33, 44, 0.72);
+    --nx-glass-edge: rgba(255, 255, 255, 0.1);
+    --nx-glass-line: rgba(255, 255, 255, 0.06);
+    --nx-sheet: rgba(18, 24, 32, 0.9);
+    --nx-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 14px 34px -12px rgba(0, 0, 0, 0.65);
   }
 }
 

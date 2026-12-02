@@ -6,6 +6,15 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 ## Unreleased
 
+- **A new look:** the pages are liquid glass. The top bar, the side
+  column, the record panel and messages are frosted panes floating over a
+  quiet background of two colour glows; the content sits on a nearly
+  solid sheet, so grids and forms read as before. Buttons are raised keys
+  that sink when pressed, fields glow when they have the focus, and
+  corners round more the larger a thing is. A new action colour, a deep
+  teal. Light and dark follow the system; with reduced transparency or
+  more contrast the panes are solid, with reduced motion nothing moves.
+  An organization's colours tint the glass.
 - **Print canvas** (plan 7.7): a text, fields, a picture or the page
   number of a print layout can be placed freely — dragged to a spot of
   its header, body or footer on a canvas drawn at scale with a grid of
