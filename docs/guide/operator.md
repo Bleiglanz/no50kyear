@@ -1,4 +1,4 @@
-# Operator guide (0.8)
+# Operator guide (0.9)
 
 For whoever installs and runs No50kyear. What people do inside it is in
 the user guide (`user.en.md`, `user.de.md`). What is built and what is
@@ -252,6 +252,20 @@ records and files can be large, and it is in no workspace's backup — the
 backup of the whole instance has it. A sample installed before 0.8
 looked at its automation's choice options by the numbers of the backup:
 install it again or restore it once to have them right.
+
+### From 0.8 to 0.9
+
+The steps are the same. Migration 36 adds three columns to
+`meta.organization` (its branding and logo); nothing else changes in the
+database. `deploy/test-upgrade.sh` migrates databases made by the
+binaries of 0.1.0, 0.4.0 to 0.7.0 and 0.8.1 to this one.
+
+New for operators: the administrators of a workspace see its backups on
+the page “Backups” (see “Backup” below) and can restore one from there;
+the page needs the backup directory the nightly job uses
+(`backup.dir`). An organization's logo is kept in the database, at most
+200 KB, and is not in a workspace's backup. The pages look new (liquid
+glass); a proxy needs no change.
 
 ## Backup
 
@@ -525,7 +539,7 @@ and their recovery codes, and ends their sessions; they can set it up
 again on their account page. Make sure first that it is really them who
 asks.
 
-## Not in 0.8
+## Not in 0.9
 
 An interactive installer, a Windows service, single sign-on, signed
 releases, files in an S3 bucket in the released binaries (build with

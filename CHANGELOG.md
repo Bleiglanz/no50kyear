@@ -4,7 +4,11 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 0.9.0 — 2026-12-02
+
+The end of step 7: a new look, free placing on print layouts, a backups
+page, the branding of an organization and a fuller home page of a
+workspace. Upgrading from 0.8: see the operator guide, “From 0.8 to 0.9”.
 
 - **A new look:** the pages are liquid glass. The top bar, the side
   column, the record panel and messages are frosted panes floating over a

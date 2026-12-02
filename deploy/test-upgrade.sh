@@ -7,7 +7,7 @@
 # Afterwards the records, views, form layouts and translations are what
 # they were, and what later releases bring (boards, calendars, print layouts,
 # live updates, comments, pages, public links, the data-model graph,
-# bundles, templates) works on the old workspace.
+# bundles, templates, the backups page, branding) works on the old workspace.
 #
 #   deploy/test-upgrade.sh     needs cargo, curl, psql and the development
 #                              PostgreSQL 18 of docs/PROGRESS.md Q1 (DATABASE_URL)
@@ -16,7 +16,7 @@
 # ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY — or
 # that of 0.4.0 (the static binary of its release archive, which carries
 # its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0 (or
-# -0.5.0, -0.6.0, -0.7.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
+# -0.5.0, -0.6.0, -0.7.0, -0.8.1). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
 # was built in, target/upgrade/src (assets/ and an empty
 # crates/no50kyear-web/), which `cargo clean` removes — put the assets of
 # the tag v0.1.0 back there, or every page of the old server panics. The database
@@ -62,7 +62,8 @@ case "$("$OLD" --version | awk '{print $2}')" in
   0.5.0) OLD_AT=30 ;;
   0.6.0) OLD_AT=32 ;;
   0.7.0) OLD_AT=34 ;;
-  *) echo "FAIL $OLD is not 0.1.0, 0.4.0, 0.5.0, 0.6.0 or 0.7.0"; exit 1 ;;
+  0.8.1) OLD_AT=35 ;;
+  *) echo "FAIL $OLD is not 0.1.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0 or 0.8.1"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
 NEW=$ROOT/target/debug/no50kyear
@@ -187,6 +188,13 @@ check "a table of it is moved" test "$(send PUT "$APP/model/positions" 'table=it
 check "the place is kept" test "$(q "SELECT (settings->'diagram')::text FROM meta.tbl WHERE workspace_id = $WS AND internal_name = 'items'")" = '{"x": 500, "y": 60}'
 check "the template gallery is shown" sh -c "curl -sS -b '$JAR' '$URL/w/$WS/templates' | grep -q 'Tasks'"
 check "the old app is exported as a bundle" sh -c "curl -sS -b '$JAR' '$URL$APP/bundle' | head -c 2 | grep -q PK"
+echo; echo "## with what 0.9 brings"
+check "the home shows what changed lately" sh -c "curl -sS -b '$JAR' '$URL/w/$WS' | grep -q 'id=\"nx-home-changes\"'"
+check "the backups page is shown" sh -c "curl -sS -b '$JAR' '$URL/w/$WS/settings/backups' | grep -q 'Back up now'"
+check "a backup is written from the page" test "$(send POST "/w/$WS/settings/backups" '')" = 204
+check "it is listed" sh -c "curl -sS -b '$JAR' '$URL/w/$WS/settings/backups' | grep -q 'data-backup=\"ws_$WS-'"
+check "the organization is branded" test "$(send POST "/o/$ORG/branding" 'nav=%23123456&nav_on=1')" = 204
+check "its workspace shows the colour" sh -c "curl -sS -b '$JAR' '$URL/w/$WS' | grep -q 'nx-brand-nav:#123456'"
 check "a backup of the old workspace is written" "$NEW" backup "$WS" --out "$STATE/after.zip"
 stop
 check "no error in the log of the server" sh -c "! grep -q '\"level\":\"ERROR\"' '$STATE/server.log'"
