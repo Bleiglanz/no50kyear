@@ -1,4 +1,4 @@
-# Benutzerhandbuch (0.7)
+# Benutzerhandbuch (0.8)
 
 No50kyear hält Ihre Daten in Tabellen, die Sie selbst bauen – ohne zu
 programmieren – und in denen mehrere Personen gleichzeitig arbeiten;
@@ -968,9 +968,9 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
   sehen dürfen. Die Betreiber der Installation müssen ihn zuerst
   erlauben.
 
-## Nicht in 0.7
+## Nicht in 0.8
 
-Ein Graph des Datenmodells und eine freie Fläche
-für Drucklayouts kommen später; das KI-Modul wartet; der Import aus der generischen
+Eine freie Fläche für Drucklayouts und eine Seite für Sicherungen kommen
+später; das KI-Modul wartet; der Import aus der generischen
 Low-Code-Datenbank kommt zuletzt. `parity.csv` sagt, was für welche
 Version geplant ist.

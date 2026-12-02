@@ -707,6 +707,25 @@ async fn build(site: &Site) -> Browser {
         "rev=1&enabled=0",
     )
     .await;
+    // The data model laid out from left to right (plan 7.6): what is
+    // looked up, the items, what moves them, the orders.
+    for (table, x, y) in [
+        ("categories", 40, 40),
+        ("storage_locations", 40, 300),
+        ("items", 340, 40),
+        ("stock_movements", 340, 420),
+        ("order_lines", 640, 40),
+        ("purchase_orders", 940, 40),
+        ("suppliers", 940, 360),
+    ] {
+        put(
+            site,
+            &mut olga,
+            &format!("{APP}/model/positions"),
+            &format!("table={table}&x={x}&y={y}"),
+        )
+        .await;
+    }
     olga
 }
 

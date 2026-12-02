@@ -1,4 +1,4 @@
-# User guide (0.7)
+# User guide (0.8)
 
 No50kyear keeps your data in tables that you build yourself — without
 programming — and that several people work in at once, each seeing and
@@ -850,10 +850,9 @@ the view's settings.
   people who may see everything. Whoever runs the installation has to
   allow it first.
 
-## Not in 0.7
+## Not in 0.8
 
-A graph of the data model and a free canvas
-for print layouts come later; the AI
+A free canvas for print layouts and a page for backups come later; the AI
 module waits; the importer from the generic Low Code Database comes
 last. `parity.csv` says
 what is planned for which release.

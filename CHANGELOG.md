@@ -4,7 +4,12 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 0.8.0 — 2026-12-02
+
+App bundles, templates and the data-model graph. The sample's data model
+is laid out from left to right; the template gallery offers it as
+"Inventory" beside "Tasks". Upgrading from 0.7: see the operator guide,
+“From 0.7 to 0.8”.
 
 - **App bundles** (plan 7.5): an app is exported from its page as one
   `.zip` file — its tables, fields, views, forms, print layouts, rules,

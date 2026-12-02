@@ -1,4 +1,4 @@
-# Operator guide (0.7)
+# Operator guide (0.8)
 
 For whoever installs and runs No50kyear. What people do inside it is in
 the user guide (`user.en.md`, `user.de.md`). What is built and what is
@@ -237,6 +237,21 @@ or uploaded again; their names are searched. A link to a file
 proxy in front of No50kyear, as for `/p/…`. A sandboxed custom component
 is served with its own Content Security Policy; a proxy must pass it on
 unchanged.
+
+### From 0.7 to 0.8
+
+The steps are the same. Migration 35 adds the table `meta.template`, the
+templates of an organization; nothing else changes in the database, and
+where a table stands in the data-model graph is kept in its settings.
+`deploy/test-upgrade.sh` migrates databases made by the binaries of
+0.1.0, 0.4.0, 0.5.0, 0.6.0 and 0.7.0 to this one.
+
+`no50kyear bundle export` and `bundle import` are new (see “App bundles”
+below). A template is a bundle kept in the database; a template with
+records and files can be large, and it is in no workspace's backup — the
+backup of the whole instance has it. A sample installed before 0.8
+looked at its automation's choice options by the numbers of the backup:
+install it again or restore it once to have them right.
 
 ## Backup
 
@@ -506,7 +521,7 @@ and their recovery codes, and ends their sessions; they can set it up
 again on their account page. Make sure first that it is really them who
 asks.
 
-## Not in 0.7
+## Not in 0.8
 
 An interactive installer, a Windows service, single sign-on, signed
 releases, files in an S3 bucket in the released binaries (build with

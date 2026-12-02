@@ -5,8 +5,9 @@
 # makes a database and installs the sample workspace in it through its
 # pages; the binary of this tree migrates that database and serves it.
 # Afterwards the records, views, form layouts and translations are what
-# they were, and what 0.2 and 0.4 bring (boards, calendars, print layouts, live
-# updates, comments, pages, public links) works on the old workspace.
+# they were, and what later releases bring (boards, calendars, print layouts,
+# live updates, comments, pages, public links, the data-model graph,
+# bundles, templates) works on the old workspace.
 #
 #   deploy/test-upgrade.sh     needs cargo, curl, psql and the development
 #                              PostgreSQL 18 of docs/PROGRESS.md Q1 (DATABASE_URL)
@@ -15,7 +16,7 @@
 # ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY — or
 # that of 0.4.0 (the static binary of its release archive, which carries
 # its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0 (or
-# -0.5.0, -0.6.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
+# -0.5.0, -0.6.0, -0.7.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
 # was built in, target/upgrade/src (assets/ and an empty
 # crates/no50kyear-web/), which `cargo clean` removes — put the assets of
 # the tag v0.1.0 back there, or every page of the old server panics. The database
@@ -60,7 +61,8 @@ case "$("$OLD" --version | awk '{print $2}')" in
   0.4.0) OLD_AT=21 ;;
   0.5.0) OLD_AT=30 ;;
   0.6.0) OLD_AT=32 ;;
-  *) echo "FAIL $OLD is not 0.1.0, 0.4.0, 0.5.0 or 0.6.0"; exit 1 ;;
+  0.7.0) OLD_AT=34 ;;
+  *) echo "FAIL $OLD is not 0.1.0, 0.4.0, 0.5.0, 0.6.0 or 0.7.0"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
 NEW=$ROOT/target/debug/no50kyear
@@ -179,6 +181,12 @@ check "the page is shown" sh -c "curl -sS -b '$JAR' '$URL$APP/pages/overview' | 
 LINK=$(curl -sS -b "$JAR" -H "X-CSRF-Token: $TOKEN" -H "HX-Request: true" --data "label=Shop" "$URL$APP/t/items/v/all/links" | grep -o '/p/[A-Za-z0-9_-]*' | head -1)
 check "a public link to a view of 0.1" test -n "$LINK"
 check "the link shows the items without a login" sh -c "curl -sS '$URL$LINK' | grep -q 'Hex nut M8 zinc'"
+echo; echo "## with what 0.8 brings"
+check "the data model of the old app is drawn" sh -c "curl -sS -b '$JAR' '$URL$APP/model' | grep -q 'data-table=\"items\"'"
+check "a table of it is moved" test "$(send PUT "$APP/model/positions" 'table=items&x=500&y=60')" = 200
+check "the place is kept" test "$(q "SELECT (settings->'diagram')::text FROM meta.tbl WHERE workspace_id = $WS AND internal_name = 'items'")" = '{"x": 500, "y": 60}'
+check "the template gallery is shown" sh -c "curl -sS -b '$JAR' '$URL/w/$WS/templates' | grep -q 'Tasks'"
+check "the old app is exported as a bundle" sh -c "curl -sS -b '$JAR' '$URL$APP/bundle' | head -c 2 | grep -q PK"
 check "a backup of the old workspace is written" "$NEW" backup "$WS" --out "$STATE/after.zip"
 stop
 check "no error in the log of the server" sh -c "! grep -q '\"level\":\"ERROR\"' '$STATE/server.log'"

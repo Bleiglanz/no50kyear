@@ -120,7 +120,14 @@ async fn the_graph_shows_moves_and_makes_the_tables_of_an_app() {
     );
 
     // A table moved: the canvas again, with the table where it was put,
-    // and kept in its settings, which the catalog reads.
+    // and kept in its settings, which the catalog reads. The sample comes
+    // laid out; here nothing is placed yet.
+    site.t
+        .owner_sql(
+            "UPDATE meta.tbl SET settings = settings - 'diagram' WHERE workspace_id = 4; \
+             UPDATE meta.workspace SET structure_rev = structure_rev + 1 WHERE id = 4",
+        )
+        .await;
     let moved = olga
         .put(
             &site,
