@@ -285,7 +285,11 @@ fn organization_page(
     let org = detail.organization.id;
     let content = html! {
         h1 { (detail.organization.name) }
-        p { a href={ "/o/" (org) "/roles" } { (i18n::t(l, "role.list")) } }
+        p {
+            a href={ "/o/" (org) "/roles" } { (i18n::t(l, "role.list")) }
+            " · "
+            a href={ "/o/" (org) "/branding" } { (i18n::t(l, "branding.title")) }
+        }
         h2 { (i18n::t(l, "organization.workspaces")) }
         // A workspace to look around in: the sample that comes with the program.
         form.nx-inline #nx-sample hx-post={ "/o/" (org) "/samples/inventory" } {

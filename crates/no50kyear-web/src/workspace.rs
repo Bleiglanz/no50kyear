@@ -160,6 +160,8 @@ impl Inside {
                         })
                 }),
             roles: self.membership.role_tokens.clone(),
+            organization: self.membership.organization.id,
+            branding: self.membership.branding.clone(),
         }
     }
 
@@ -236,6 +238,10 @@ fn new_app_form(l: Locale, csrf: &str, ws: i64, name: &str, problems: &Problems)
     }
 }
 
+/// How many recent changes and files the home page of a workspace shows.
+const RECENT: i64 = 8;
+const RECENT_FILES: i64 = 5;
+
 pub async fn show(
     State(state): State<AppState>,
     session: SessionTx,
@@ -246,8 +252,26 @@ pub async fn show(
         Err(answer) => return *answer,
     };
     let bookmarks = crate::collab::bookmarks_of(&inside, &mut tx).await;
-    drop(tx);
     let l = inside.visitor.locale;
+    let zone = crate::table::zone(&inside);
+    // What happened lately, and the newest files, as the visitor sees them
+    // (plan 7.8): the same reads as the history and the documents pages.
+    // A failure leaves the section out rather than the page.
+    let changes = no50kyear_records::history::workspace_history(
+        &mut tx,
+        &inside.catalog,
+        &no50kyear_records::history::Scope::default(),
+        RECENT,
+        l,
+        zone,
+    )
+    .await
+    .map(|c| c.changes)
+    .unwrap_or_default();
+    let files = no50kyear_records::documents::recent(&mut tx, inside.ws(), RECENT_FILES)
+        .await
+        .unwrap_or_default();
+    drop(tx);
     let w = &inside.membership.workspace;
     let content = html! {
         h1 { (w.name) }
@@ -259,8 +283,53 @@ pub async fn show(
               placeholder=(i18n::t(l, "form.search"));
             button type="submit" { (i18n::t(l, "form.search")) }
         }
-        p { a.nx-history-link href={ "/w/" (w.id) "/history" } { (i18n::t(l, "history.workspace")) } }
         (bookmarks)
+        section.nx-home-recent #nx-home-changes {
+            h2 { (i18n::t(l, "workspace.recent_changes")) }
+            @if changes.is_empty() {
+                p.nx-empty { (i18n::t(l, "history.nothing")) }
+            }
+            ul {
+                @for change in &changes {
+                    @let table = inside.catalog.table_by_id(change.table_id);
+                    @let app = table.and_then(|t| inside.catalog.apps().iter().find(|a| a.id == t.app_id));
+                    @let label = change.label.clone().unwrap_or_else(|| format!("#{}", change.record));
+                    li {
+                        @match (table, app) {
+                            (Some(table), Some(app)) if table.state == no50kyear_core::catalog::TableState::Active && change.entry.op != no50kyear_records::history::Op::Deleted => {
+                                a href={ "/w/" (w.id) "/a/" (app.internal_name) "/t/" (table.internal_name) "/r/" (change.record) } { (label) }
+                            }
+                            _ => (label),
+                        }
+                        span.nx-note {
+                            " · " (table.map_or("", |t| t.name.as_str()))
+                            " · " @match change.entry.op {
+                                no50kyear_records::history::Op::Created => (i18n::t(l, "history.created")),
+                                no50kyear_records::history::Op::Changed => (i18n::t(l, "history.changed")),
+                                no50kyear_records::history::Op::Deleted => (i18n::t(l, "history.deleted")),
+                            }
+                            " · " (change.entry.by_name.as_deref().unwrap_or("–"))
+                            " · " (no50kyear_core::format::instant(l, change.entry.at, zone))
+                        }
+                    }
+                }
+            }
+            p { a.nx-history-link href={ "/w/" (w.id) "/history" } { (i18n::t(l, "history.workspace")) } }
+        }
+        @if !files.is_empty() {
+            section.nx-home-recent #nx-home-files {
+                h2 { (i18n::t(l, "workspace.recent_files")) }
+                ul {
+                    @for f in &files {
+                        li data-doc=(f.id) {
+                            a href={ "/w/" (w.id) "/documents/files/" (f.id) } { (f.file_name) }
+                            span.nx-note { " · " (no50kyear_core::format::instant(l, f.created_at, zone)) }
+                        }
+                    }
+                }
+                p { a href={ "/w/" (w.id) "/documents" } { (i18n::t(l, "documents.title")) } }
+            }
+        }
         h2 { (i18n::t(l, "workspace.apps")) }
         @if inside.apps().next().is_none() {
             p.nx-empty { (i18n::t(l, "workspace.no_apps")) }

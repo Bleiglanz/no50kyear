@@ -62,11 +62,68 @@ pub struct OrganizationDetail {
     pub may_delete: bool,
 }
 
+/// The branding of an organization (plan 7.8, migration 36): colours as
+/// `#rrggbb`, and the version of its logo if it has one (the picture is
+/// `/o/{org}/logo?v=<version>`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Branding {
+    pub nav: Option<String>,
+    pub background: Option<String>,
+    pub logo: Option<String>,
+}
+
+impl Branding {
+    /// As kept in `meta.organization.branding`; what is not a colour is left out.
+    pub fn from_value(v: &Value) -> Branding {
+        let colour = |name: &str| {
+            v.get(name)
+                .and_then(Value::as_str)
+                .filter(|c| Branding::colour_ok(c))
+                .map(str::to_string)
+        };
+        Branding {
+            nav: colour("nav"),
+            background: colour("background"),
+            logo: v
+                .get("logo")
+                .and_then(Value::as_str)
+                .filter(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_hexdigit()))
+                .map(str::to_string),
+        }
+    }
+
+    pub fn to_value(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        for (name, v) in [
+            ("nav", &self.nav),
+            ("background", &self.background),
+            ("logo", &self.logo),
+        ] {
+            if let Some(v) = v {
+                out.insert(name.to_string(), Value::String(v.clone()));
+            }
+        }
+        Value::Object(out)
+    }
+
+    /// Whether a colour is one the branding takes: `#` and six hex digits.
+    pub fn colour_ok(colour: &str) -> bool {
+        colour.len() == 7
+            && colour.starts_with('#')
+            && colour[1..].chars().all(|c| c.is_ascii_hexdigit())
+    }
+}
+
+/// The largest logo, in bytes.
+pub const LOGO_MAX: usize = 200 * 1024;
+
 /// A workspace with the organization it belongs to, as on the start page.
 #[derive(Debug, Clone)]
 pub struct Membership {
     pub workspace: Workspace,
     pub organization: Organization,
+    /// How the organization's pages look.
+    pub branding: Branding,
     pub role: BaseRole,
     /// The base role and the custom roles (`r<id>`), as rules name them.
     pub role_tokens: Vec<String>,
@@ -368,7 +425,7 @@ const WORKSPACE_COLUMNS: &str =
 /// decides what is in the list.
 pub async fn memberships(conn: &mut PgConnection) -> Result<Vec<Membership>, Error> {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT {WORKSPACE_COLUMNS}, o.name AS organization_name, meta.ctx_roles(w.id) AS roles \
+        "SELECT {WORKSPACE_COLUMNS}, o.name AS organization_name, o.branding, meta.ctx_roles(w.id) AS roles \
          FROM meta.workspace w JOIN meta.organization o ON o.id = w.organization_id \
          WHERE w.state = 'active' ORDER BY lower(o.name), o.id, lower(w.name), w.id"
     )))
@@ -383,7 +440,9 @@ pub async fn memberships(conn: &mut PgConnection) -> Result<Vec<Membership>, Err
             continue;
         };
         let workspace = workspace_from(row)?;
+        let branding: Value = row.get("branding");
         found.push(Membership {
+            branding: Branding::from_value(&branding),
             organization: Organization {
                 id: workspace.organization_id,
                 name: row.get("organization_name"),
@@ -543,6 +602,154 @@ pub async fn rename_organization(
     .await?;
     tx.commit().await.map_err(internal)?;
     Ok(Organization { id, name })
+}
+
+/// The branding of an organization, for its administrators.
+pub async fn branding(db: &Db, who: &Principal, id: i64) -> Result<Branding, Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    organization_for_admin(&mut tx, &actor, id, false).await?;
+    let found: Value = sqlx::query_scalar("SELECT branding FROM meta.organization WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(internal)?;
+    Ok(Branding::from_value(&found))
+}
+
+/// What becomes of the logo when the branding is saved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Logo {
+    Keep,
+    Remove,
+    /// A PNG, JPEG or WebP picture of at most [`LOGO_MAX`] bytes.
+    Set(Vec<u8>),
+}
+
+/// What kind of picture the bytes are, if they are one a logo may be.
+fn picture_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Sets the colours and the logo of an organization (plan 7.8), for its
+/// administrators. A colour is `#rrggbb` or none; a logo a PNG, JPEG or
+/// WebP picture of at most 200 KB — no SVG, which can carry a script.
+pub async fn set_branding(
+    db: &Db,
+    who: &Principal,
+    id: i64,
+    nav: Option<&str>,
+    background: Option<&str>,
+    logo: Logo,
+) -> Result<Branding, Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    organization_for_admin(&mut tx, &actor, id, true).await?;
+    let mut fields = Vec::new();
+    let colour = |c: Option<&str>, name: &str, fields: &mut Vec<FieldError>| -> Option<String> {
+        let c = c.map(str::trim).filter(|c| !c.is_empty())?;
+        if Branding::colour_ok(c) {
+            Some(c.to_ascii_lowercase())
+        } else {
+            fields.push(FieldError::new(name, "organization.colour_not_valid"));
+            None
+        }
+    };
+    let nav = colour(nav, "nav", &mut fields);
+    let background = colour(background, "background", &mut fields);
+    let before: Value = sqlx::query_scalar("SELECT branding FROM meta.organization WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(internal)?;
+    let before = Branding::from_value(&before);
+    let mut picture = None;
+    let version = match &logo {
+        Logo::Keep => before.logo.clone(),
+        Logo::Remove => None,
+        Logo::Set(bytes) => match picture_type(bytes) {
+            Some(kind) if bytes.len() <= LOGO_MAX => {
+                picture = Some((bytes.clone(), kind));
+                let digest = <sha2::Sha256 as sha2::Digest>::digest(bytes);
+                Some(digest.iter().take(6).map(|b| format!("{b:02x}")).collect())
+            }
+            _ => {
+                fields.push(FieldError::new("logo", "organization.logo_not_valid"));
+                None
+            }
+        },
+    };
+    done(fields)?;
+    let branding = Branding {
+        nav,
+        background,
+        logo: version,
+    };
+    sqlx::query("UPDATE meta.organization SET branding = $2 WHERE id = $1")
+        .bind(id)
+        .bind(branding.to_value())
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    match (&logo, picture) {
+        (Logo::Set(_), Some((bytes, kind))) => {
+            sqlx::query("UPDATE meta.organization SET logo = $2, logo_type = $3 WHERE id = $1")
+                .bind(id)
+                .bind(bytes)
+                .bind(kind)
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+        }
+        (Logo::Remove, _) => {
+            sqlx::query("UPDATE meta.organization SET logo = NULL, logo_type = NULL WHERE id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+        }
+        _ => {}
+    }
+    audit(
+        &mut tx,
+        &actor,
+        Some(id),
+        None,
+        "organization.branded",
+        json!({ "nav": branding.nav, "background": branding.background, "logo": branding.logo }),
+    )
+    .await?;
+    tx.commit().await.map_err(internal)?;
+    Ok(branding)
+}
+
+/// The logo of an organization and its type, for whoever is a member of
+/// one of its workspaces or administers it.
+pub async fn logo(db: &Db, who: &Principal, id: i64) -> Result<(Vec<u8>, String), Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    let found: Option<(Option<Vec<u8>>, Option<String>)> = sqlx::query_as(
+        "SELECT o.logo, o.logo_type FROM meta.organization o WHERE o.id = $1 \
+           AND ($2 OR EXISTS (SELECT FROM meta.organization_member m \
+                              WHERE m.organization_id = o.id AND m.user_id = $3 AND m.is_org_admin) \
+                OR EXISTS (SELECT FROM meta.workspace w JOIN meta.membership ms ON ms.workspace_id = w.id \
+                           WHERE w.organization_id = o.id AND ms.user_id = $3))",
+    )
+    .bind(id)
+    .bind(actor.instance_admin)
+    .bind(actor.user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(internal)?;
+    match found {
+        Some((Some(bytes), Some(kind))) => Ok((bytes, kind)),
+        _ => Err(Error::new(ErrorKind::NotFound, "organization.no_logo")),
+    }
 }
 
 /// Deletes an organization that has no workspaces left. Instance

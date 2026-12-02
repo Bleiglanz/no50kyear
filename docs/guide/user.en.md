@@ -31,6 +31,11 @@ purchase orders have a board by their state (“By state”), a calendar of
 their deliveries (“Deliveries”) and a print layout (“Purchase order”);
 its storage locations print a “Stock list”.
 
+The page of a workspace shows its search, your bookmarks, what changed
+lately — the newest changes of records you may read, each leading to its
+record, and “History of the workspace” for all of them — the newest files
+of the documents area in folders you see, and its apps.
+
 Your name, language (English or German), time zone and password are
 under your name at the top right.
 
@@ -812,6 +817,13 @@ many. Tables of other apps that a link reaches stand greyed at the side.
 Members have a role in the workspace: **Administrator**, **Editor**,
 **Viewer** or no access. An organization can define roles of its own and
 give them to members per workspace.
+
+**Branding** (since 0.9, on the page of an organization, for its
+administrators): the colour of the top bar, the colour of the side
+column with the apps, and a logo (PNG, JPEG or WebP, up to 200 KB) shown
+beside the name of the workspace on the pages of all its workspaces. The
+text on the two bars is black or white, whichever reads better; the
+content of the pages keeps its colours.
 
 - **“Members”** (workspace settings): invite someone by e-mail address
   and role. If the installation has no mail server, the page shows the

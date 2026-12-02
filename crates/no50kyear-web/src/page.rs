@@ -65,6 +65,7 @@ fn head(title: &str) -> Markup {
             script nonce=(nonce) type="module" src=(assets::url("js/pages.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/model.js")) {}
             script nonce=(nonce) type="module" src=(assets::url("js/printcanvas.js")) {}
+            script nonce=(nonce) type="module" src=(assets::url("js/branding.js")) {}
         }
     }
 }
@@ -121,6 +122,45 @@ pub struct WorkspaceNav {
     pub on_open: Option<String>,
     /// The role tokens of the visitor in the workspace, for `nx.user`.
     pub roles: Vec<String>,
+    /// The organization and its branding (plan 7.8).
+    pub organization: i64,
+    pub branding: no50kyear_ddl::structure::Branding,
+}
+
+/// Black or white, whichever reads better on a colour `#rrggbb`.
+fn text_on(colour: &str) -> &'static str {
+    let part = |i: usize| u8::from_str_radix(&colour[i..i + 2], 16).unwrap_or(0) as f64 / 255.0;
+    let lin = |c: f64| {
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let luminance = 0.2126 * lin(part(1)) + 0.7152 * lin(part(3)) + 0.0722 * lin(part(5));
+    if luminance > 0.4 {
+        "#111111"
+    } else {
+        "#ffffff"
+    }
+}
+
+/// The style of the shell for an organization's colours: custom properties only.
+fn brand_style(branding: &no50kyear_ddl::structure::Branding) -> Option<String> {
+    let mut style = String::new();
+    if let Some(c) = &branding.nav {
+        style.push_str(&format!(
+            "--nx-brand-nav:{c};--nx-brand-nav-text:{};",
+            text_on(c)
+        ));
+    }
+    if let Some(c) = &branding.background {
+        style.push_str(&format!(
+            "--nx-brand-side:{c};--nx-brand-side-text:{};",
+            text_on(c)
+        ));
+    }
+    (!style.is_empty()).then_some(style)
 }
 
 pub struct Page {
@@ -153,11 +193,17 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
               data-nx-user=[page.workspace.as_ref().map(|w| user_json(principal, &w.roles))]
               data-nx-ok=(i18n::t(l, "script.ok"))
               data-nx-cancel=(i18n::t(l, "script.cancel"))
-              data-nx-failed=(i18n::t(l, "script.failed")) {
+              data-nx-failed=(i18n::t(l, "script.failed"))
+              data-brand-nav[page.workspace.as_ref().is_some_and(|w| w.branding.nav.is_some())]
+              data-brand-side[page.workspace.as_ref().is_some_and(|w| w.branding.background.is_some())]
+              style=[page.workspace.as_ref().and_then(|w| brand_style(&w.branding))] {
                 header.nx-top {
                     nav.nx-main aria-label=(i18n::t(l, "shell.main_navigation")) {
                         a.nx-brand href="/" { "No50kyear" }
                         @if let Some(ws) = &page.workspace {
+                            @if let Some(version) = &ws.branding.logo {
+                                img.nx-brand-logo src={ "/o/" (ws.organization) "/logo?v=" (version) } alt="";
+                            }
                             a.nx-top-workspace href={ "/w/" (ws.id) } {
                                 (chip(ws.icon.as_deref(), ws.color.as_deref(), &ws.name))
                                 span { (ws.name) }

@@ -6,6 +6,7 @@ mod account;
 mod admin;
 pub mod assets;
 mod backups;
+mod branding;
 mod bundles;
 mod collab;
 mod components;
@@ -101,6 +102,11 @@ pub fn router(state: AppState) -> Router {
             "/o/{org}",
             get(admin::organization).patch(admin::rename_organization),
         )
+        .route(
+            "/o/{org}/branding",
+            get(branding::show).post(branding::save),
+        )
+        .route("/o/{org}/logo", get(branding::logo))
         .route("/o/{org}/workspaces", post(admin::create_workspace))
         .route("/o/{org}/samples/{sample}", post(admin::install_sample))
         .route(

@@ -411,6 +411,35 @@ pub async fn list(
     Ok(rows.iter().map(filed_of).collect())
 }
 
+/// The newest files of the documents area the caller sees — filed in a
+/// folder they see, and every folder above it (plan 7.8, the home page of
+/// a workspace).
+pub async fn recent(
+    conn: &mut PgConnection,
+    workspace: i64,
+    limit: i64,
+) -> Result<Vec<Filed>, Error> {
+    let seen: Vec<i64> = folders(conn, workspace)
+        .await?
+        .iter()
+        .map(|f| f.id)
+        .collect();
+    if seen.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{FILED} WHERE workspace_id = $1 AND folder_id = ANY($2) AND state <> 'deleted' \
+         ORDER BY created_at DESC, id DESC LIMIT $3"
+    )))
+    .bind(workspace)
+    .bind(&seen)
+    .bind(limit.clamp(1, LIST_MAX))
+    .fetch_all(conn)
+    .await
+    .map_err(internal)?;
+    Ok(rows.iter().map(filed_of).collect())
+}
+
 /// The files whose name or text has these words: those filed in folders
 /// the caller sees, and those of records the caller reads. Newest first.
 pub async fn search(

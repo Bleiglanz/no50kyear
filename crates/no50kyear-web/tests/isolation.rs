@@ -179,6 +179,21 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
     ),
     ("/o/{org}/roles", "GET", "/o/1/roles", "", For::Organization),
     (
+        "/o/{org}/branding",
+        "GET",
+        "/o/1/branding",
+        "",
+        For::Organization,
+    ),
+    (
+        "/o/{org}/branding",
+        "POST",
+        "/o/1/branding",
+        "nav=%23123456&nav_on=1",
+        For::Organization,
+    ),
+    ("/o/{org}/logo", "GET", "/o/1/logo", "", For::Organization),
+    (
         "/o/{org}/roles",
         "POST",
         "/o/1/roles",
@@ -2096,6 +2111,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/export")
             || route.0.ends_with("/bundle")
             || route.0.ends_with("/backups/{backup}")
+            || route.0.ends_with("/logo")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")
@@ -2136,6 +2152,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/export")
             || route.0.ends_with("/bundle")
             || route.0.ends_with("/backups/{backup}")
+            || route.0.ends_with("/logo")
             || route.0.ends_with("/bulk")
             || route.0.ends_with("/preview")
             || route.0.starts_with("/_nx/")

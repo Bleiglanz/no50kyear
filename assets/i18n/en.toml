@@ -163,6 +163,8 @@ no_apps = "This workspace has no app yet."
 new_app = "New app"
 settings = "Workspace settings"
 main_locale = "Language the names are written in"
+recent_changes = "What changed lately"
+recent_files = "Newest documents"
 
 [app]
 settings = "App settings"
@@ -369,6 +371,9 @@ not_found = "This does not exist in this workspace."
 [error.organization]
 not_found = "This organization does not exist, or you do not administer it."
 not_empty = "This organization still has workspaces. Delete them first."
+colour_not_valid = "A colour is written as # and six hexadecimal digits."
+logo_not_valid = "The logo must be a PNG, JPEG or WebP picture of at most 200 KB."
+no_logo = "This organization has no logo, or you do not belong to it."
 
 [error.workspace]
 not_found = "This workspace does not exist, or you are not a member of it."
@@ -738,6 +743,18 @@ delete = "Delete this automation"
 versions = "Versions"
 saved = "Version {version}, “{name}”, saved by {who} on {when}"
 someone = "someone who is no longer a member"
+
+[branding]
+title = "Branding"
+back = "Back to the organization"
+what = "How the pages of the organization's workspaces look: the colour of the top bar, the colour of the side column with the apps, and a logo beside the name of the workspace. The text on them is black or white, whichever reads better; the content of the pages keeps its own colours."
+nav = "Colour of the top bar"
+background = "Colour of the side column"
+colour_off = "Without the tick: as the program has it."
+logo = "Logo"
+logo_choose = "A new logo"
+logo_remove = "Remove the logo"
+logo_note = "A PNG, JPEG or WebP picture of at most 200 KB; it is shown about 28 pixels high."
 
 [backups]
 title = "Backups"

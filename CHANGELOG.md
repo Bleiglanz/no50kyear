@@ -18,6 +18,12 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   backups under its settings, write one at once, download one, restore
   one as a new workspace or put it in the place of the workspace after a
   confirmation.
+- **Branding** (plan 7.8): an organization's administrators give its
+  workspaces' pages a colour for the top bar, one for the side column and
+  a logo. Migration 36.
+- **Workspace home** (plan 7.8): the page of a workspace shows what
+  changed lately, each change leading to its record, and the newest files
+  of the documents area, as the visitor may see them.
 
 ## 0.8.1 — 2026-12-02
 

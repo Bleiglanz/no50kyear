@@ -39,3 +39,13 @@ body {
 }
 
 a { color: var(--nx-accent); }
+
+/* The branding of an organization (plan 7.8): the top bar and the side
+   column in its colours, with the text colour the server chose for each;
+   the content keeps its own surface. */
+body[data-brand-nav] .nx-top { background: var(--nx-brand-nav); color: var(--nx-brand-nav-text); }
+body[data-brand-nav] .nx-top a, body[data-brand-nav] .nx-top button.nx-link { color: var(--nx-brand-nav-text); }
+body[data-brand-side] .nx-apps { background: var(--nx-brand-side); color: var(--nx-brand-side-text); }
+body[data-brand-side] .nx-apps a { color: var(--nx-brand-side-text); }
+.nx-brand-logo { height: 1.75rem; width: auto; max-width: 8rem; object-fit: contain; vertical-align: middle; }
+.nx-branding-logo { display: block; max-height: 4rem; max-width: 16rem; margin: .25rem 0 .5rem; }

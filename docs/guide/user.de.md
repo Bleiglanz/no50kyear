@@ -35,6 +35,12 @@ Drucklayout („Purchase order“); seine Lagerorte drucken eine
 „Stock list“. Das Beispiel ist auf Englisch angelegt; Tabellen und Felder
 haben deutsche Namen.
 
+Die Seite eines Arbeitsbereichs zeigt seine Suche, Ihre Lesezeichen, was
+sich zuletzt geändert hat – die neuesten Änderungen an Datensätzen, die
+Sie lesen dürfen, jede mit einem Link zu ihrem Datensatz, und „Historie
+des Arbeitsbereichs“ für alle –, die neuesten Dateien des
+Dokumentenbereichs in Ordnern, die Sie sehen, und seine Apps.
+
 Name, Sprache (Deutsch oder Englisch), Zeitzone und Passwort stehen
 unter Ihrem Namen oben rechts.
 
@@ -927,6 +933,13 @@ anderer Apps, die eine Verknüpfung erreicht, stehen grau am Rand.
 Mitglieder haben im Arbeitsbereich eine Rolle: **Administrator**,
 **Bearbeiter**, **Betrachter** oder kein Zugriff. Eine Organisation kann
 eigene Rollen festlegen und Mitgliedern je Arbeitsbereich geben.
+
+**Erscheinungsbild** (ab 0.9, auf der Seite einer Organisation, für ihre
+Administratoren): die Farbe der oberen Leiste, die Farbe der Seitenspalte
+mit den Apps und ein Logo (PNG, JPEG oder WebP, bis 200 KB) neben dem
+Namen des Arbeitsbereichs auf den Seiten all ihrer Arbeitsbereiche. Die
+Schrift auf beiden ist schwarz oder weiß, je nachdem, was besser lesbar
+ist; der Inhalt der Seiten behält seine Farben.
 
 - **Mitglieder** (Einstellungen des Arbeitsbereichs): jemanden mit
   E-Mail-Adresse und Rolle einladen. Hat die Installation keinen

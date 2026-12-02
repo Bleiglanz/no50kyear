@@ -114,7 +114,8 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     }
     site.t
         .owner_sql(
-            "DROP FUNCTION meta.shared_document(bytea); \
+            "ALTER TABLE meta.organization DROP COLUMN branding, DROP COLUMN logo, DROP COLUMN logo_type; \
+             DROP FUNCTION meta.shared_document(bytea); \
              DROP TABLE meta.file_share; \
              ALTER TABLE meta.document DROP COLUMN folder_id, DROP COLUMN text_content; \
              DROP TABLE meta.folder; \
@@ -156,7 +157,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         before.pending,
         [
             7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30, 31, 32, 33, 34, 35
+            29, 30, 31, 32, 33, 34, 35, 36
         ]
     );
 
@@ -173,7 +174,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         applied,
         [
             7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30, 31, 32, 33, 34, 35
+            29, 30, 31, 32, 33, 34, 35, 36
         ]
     );
 

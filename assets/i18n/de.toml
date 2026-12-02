@@ -163,6 +163,8 @@ no_apps = "Dieser Arbeitsbereich hat noch keine App."
 new_app = "Neue App"
 settings = "Einstellungen des Arbeitsbereichs"
 main_locale = "Sprache, in der die Namen geschrieben sind"
+recent_changes = "Was sich zuletzt geändert hat"
+recent_files = "Neueste Dokumente"
 
 [app]
 settings = "Einstellungen der App"
@@ -369,6 +371,9 @@ not_found = "Das gibt es in diesem Arbeitsbereich nicht."
 [error.organization]
 not_found = "Diese Organisation gibt es nicht, oder Sie verwalten sie nicht."
 not_empty = "Diese Organisation hat noch Arbeitsbereiche. Löschen Sie diese zuerst."
+colour_not_valid = "Eine Farbe wird als # und sechs hexadezimale Ziffern geschrieben."
+logo_not_valid = "Das Logo muss ein PNG-, JPEG- oder WebP-Bild von höchstens 200 KB sein."
+no_logo = "Diese Organisation hat kein Logo, oder Sie gehören nicht zu ihr."
 
 [error.workspace]
 not_found = "Diesen Arbeitsbereich gibt es nicht, oder Sie sind dort kein Mitglied."
@@ -738,6 +743,18 @@ delete = "Diese Automatisierung löschen"
 versions = "Versionen"
 saved = "Version {version}, „{name}“, gespeichert von {who} am {when}"
 someone = "jemandem, der nicht mehr Mitglied ist"
+
+[branding]
+title = "Erscheinungsbild"
+back = "Zurück zur Organisation"
+what = "Wie die Seiten der Arbeitsbereiche der Organisation aussehen: die Farbe der oberen Leiste, die Farbe der Seitenspalte mit den Apps und ein Logo neben dem Namen des Arbeitsbereichs. Die Schrift darauf ist schwarz oder weiß, je nachdem, was besser lesbar ist; der Inhalt der Seiten behält seine Farben."
+nav = "Farbe der oberen Leiste"
+background = "Farbe der Seitenspalte"
+colour_off = "Ohne Haken: wie im Programm."
+logo = "Logo"
+logo_choose = "Ein neues Logo"
+logo_remove = "Logo entfernen"
+logo_note = "Ein PNG-, JPEG- oder WebP-Bild von höchstens 200 KB; es wird etwa 28 Pixel hoch gezeigt."
 
 [backups]
 title = "Sicherungen"
