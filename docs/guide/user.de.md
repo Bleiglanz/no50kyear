@@ -857,11 +857,27 @@ Administratoren).
 - **Angelegt** mit einem Namen und einer Basisadresse
   (`https://api.example.org/v2`). Ihre Seite legt dann die **Anmeldung**
   fest — keine, ein Schlüssel in einem Header (`X-API-Key`), ein
-  Bearer-Token oder Benutzer und Passwort — und ihre **Aktionen**: ein
+  Bearer-Token, Benutzer und Passwort oder OAuth 2 mit Client Credentials
+  (eine Token-Adresse, eine Client-ID und, falls der Dienst einen
+  verlangt, ein Scope; die Zugangsdaten sind dann das Secret des Clients,
+  ein Token wird damit geholt und bis kurz vor seinem Ablauf verwendet) —,
+  eine **Zeitgrenze** für eine Anfrage (1 bis 60 Sekunden, leer: 15) und
+  ihre **Aktionen**: ein
   Name, eine Methode und ein Pfad unter der Basisadresse. Ein Name in
   geschweiften Klammern im Pfad (`/customers/{id}`) übernimmt den Wert
   dieses Namens aus der Eingabe; der Rest der Eingabe geht bei GET und
   DELETE als Query, bei POST, PUT und PATCH als JSON-Body mit.
+- **Aktionen, die eine Liste lesen** (Methode GET; „Antwort“ unter der
+  Aktion), geben an, wo die Datensätze in der Antwort stehen — ein Pfad
+  aus Namen und Zahlen mit Punkten, etwa `data.items`, oder leer, wenn die
+  Antwort selbst die Liste ist — und wie die Liste weitergeht: nur eine
+  Seite, nummerierte Seiten (der Parameter der Seite und, falls gewünscht,
+  der Seitengröße), Offset und Limit, ein Cursor, den die Antwort für die
+  nächste Seite gibt (und wo er steht, etwa `meta.next`), oder die nächste
+  Seite im `Link`-Header der Antwort (sie muss unter der Basisadresse
+  bleiben). Probiert man eine solche Aktion auf der Seite der Verbindung
+  aus, zeigt sie eine Seite Datensätze und eine Schaltfläche für die
+  nächste. Synchronisierte Tabellen werden diese Aktionen lesen.
 - **Zugangsdaten** (Schlüssel, Token oder Passwort) werden auf der Seite
   eingegeben und danach nie wieder angezeigt: Sie werden mit dem Schlüssel
   der Installation versiegelt aufbewahrt, und niemand liest sie aus der
@@ -878,12 +894,14 @@ Administratoren).
   Administratoren); die Zugangsdaten erreichen den Browser nie.
 - **Das Protokoll:** Die Seite zeigt, ob die Verbindung funktioniert, ihre
   letzten Aufrufe — woher, welcher Datensatz, welchen Status die
-  Gegenseite antwortete, wie lange es dauerte — und behält die neuesten
-  1 000. Ein Aufruf aus einer Automatisierung wird nur dann wiederholt,
+  Gegenseite antwortete, wie lange es dauerte, die Anfrage (Methode und
+  Adresse; nie die Zugangsdaten) und den Anfang der Antwort — und behält
+  die neuesten 1 000. Ein Aufruf aus einer Automatisierung wird nur dann wiederholt,
   wenn die Gegenseite gar nicht antwortet.
 - Eine Verbindung oder Aktion, die eine Automatisierung aufruft, lässt
   sich nicht entfernen.
-- Die Installation ruft nur Adressen auf, die ihr Betreiber erlaubt. Eine
+- Die Installation ruft nur Adressen auf, die ihr Betreiber erlaubt, und
+  standardmäßig keine in einem privaten Netz. Eine
   Sicherung des Arbeitsbereichs enthält seine Verbindungen ohne
   Zugangsdaten: Nach einer Wiederherstellung werden sie neu gesetzt.
 

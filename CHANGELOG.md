@@ -20,6 +20,20 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **The instance key** (`NO50KYEAR_KEY_FILE`, default `instance.key` in the
   data directory) is made at the first start; `doctor` reports it. Keep a
   copy with the database backups. Migration 37.
+- **The REST connector** (step 8.2): connections authenticate with OAuth 2
+  client credentials too, have their own time limit (1 to 60 seconds),
+  and actions that read a list say where its records are in the answer
+  (`data.items`) and how it pages — numbered pages, offset and limit, a
+  cursor in the answer, or the `Link` header. Trying such an action on
+  the connection's page goes through the list page by page. The log of
+  calls keeps the request (method and address) and the beginning of the
+  answer. Migration 38.
+- **Private addresses are refused** for host names (step 8.2): a name in
+  `http.allow` that leads to the loopback, a private network or a
+  link-local address is no longer called — by `nx.http`, webhooks or
+  connections — unless the operator sets `http.allow_private`
+  (`NO50KYEAR_HTTP_ALLOW_PRIVATE`). Addresses given by number are reached
+  as before.
 
 ## 0.9.0 — 2026-12-02
 

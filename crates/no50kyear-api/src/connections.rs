@@ -66,7 +66,7 @@ pub async fn invoke(
     if let Err(e) = tx.rollback().await {
         return fail(Error::internal(e));
     }
-    let answer = no50kyear_script::connector::invoke(
+    let (trace, answer) = no50kyear_script::connector::invoke(
         &state.outbound,
         &prepared.def,
         prepared.secret.as_deref(),
@@ -74,18 +74,7 @@ pub async fn invoke(
         &input,
     )
     .await;
-    let outcome = match &answer {
-        Ok(a) => Outcome {
-            status: Some(i32::from(a.status)),
-            error: None,
-            duration_ms: Some(a.duration_ms),
-        },
-        Err(e) => Outcome {
-            status: None,
-            error: Some(e.code.to_string()),
-            duration_ms: None,
-        },
-    };
+    let outcome = Outcome::of(&trace, answer.as_ref().err());
     // An action the connection does not have is the script's mistake, not
     // the connection's: it is not logged.
     let logged = match &answer {

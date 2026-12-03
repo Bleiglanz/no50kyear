@@ -14,7 +14,7 @@ workspace = true
 # The QuickJS runtime for server scripts (plan 6.3a, step6-goal.md Q2): in
 # the released binaries, switched on per instance by `scripts.server`.
 default = ["server-js"]
-server-js = ["dep:rquickjs", "dep:tokio"]
+server-js = ["dep:rquickjs"]
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
@@ -29,7 +29,11 @@ rquickjs = { version = "0.15.0", features = ["futures", "parallel", "loader"], o
 serde_json = "1.0.154"
 # Basic authentication of connections (plan 8.1).
 base64 = "0.23.1"
-tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"], optional = true }
+# The key of a cached OAuth 2 token (plan 8.2).
+sha2 = "0.11.1"
+# The resolver of outbound requests (private ranges refused, plan 8.2) and
+# the runtime of server scripts.
+tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros", "net"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
 tracing = "0.1.44"
 uuid = "1.29.3"

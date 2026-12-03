@@ -8,19 +8,33 @@
 //! the path at a `/` — never as text. Redirects are not followed (the answer
 //! is the redirect), no cookies are kept or passed on, nothing of the
 //! visitor's request goes along but what the script set, and both ways are
-//! held to a size; a request ends after [`TIMEOUT`].
+//! held to a size; a request ends after [`TIMEOUT`] unless it says a
+//! shorter or longer time (at most [`TIMEOUT_MAX`]).
+//!
+//! A host name of the list must lead to a public address (plan 8.2,
+//! PROGRESS Q154): what it resolves to is checked when the connection is
+//! made, so a name that points — or is made to point — into the local
+//! network, the loopback or the link-local range is refused
+//! (`script.http_private`), unless the operator allows that
+//! (`http.allow_private`). An address the list names by its number is
+//! taken as named.
 //!
 //! Who may ask is decided by the caller (the visitor of an app); this is
 //! only the call.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use no50kyear_core::error::{Error, ErrorKind};
 use reqwest::Url;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 
-/// The longest a request may take, connecting included.
+/// The longest a request may take, connecting included, unless it says
+/// otherwise.
 pub const TIMEOUT: Duration = Duration::from_secs(15);
+/// The longest a request may ask for.
+pub const TIMEOUT_MAX: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The most a body may have, sent or answered.
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -55,6 +69,8 @@ pub struct Request {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
+    /// How long it may take; [`TIMEOUT`] if not said.
+    pub timeout: Option<Duration>,
 }
 
 /// What the other server answered: status, headers but cookies, the body as
@@ -81,9 +97,16 @@ impl Outbound {
         }
     }
 
-    /// The addresses of `scripts.http_allow`, already checked by the
-    /// configuration. An entry that still does not parse is left out.
+    /// The addresses of `http.allow`, already checked by the
+    /// configuration; host names must lead to public addresses. An entry
+    /// that still does not parse is left out.
     pub fn new(allow: &[String]) -> Result<Outbound, String> {
+        Outbound::with_private(allow, false)
+    }
+
+    /// As [`Outbound::new`]; with `private`, host names may lead into
+    /// private ranges too (`http.allow_private`).
+    pub fn with_private(allow: &[String], private: bool) -> Result<Outbound, String> {
         let allow: Vec<Url> = allow
             .iter()
             .filter_map(|a| Url::parse(a).ok())
@@ -100,6 +123,7 @@ impl Outbound {
             .timeout(TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
             .user_agent(concat!("no50kyear/", env!("CARGO_PKG_VERSION")))
+            .dns_resolver(Guarded { private })
             .build()
             .map_err(|e| format!("the HTTP client for scripts: {e}"))?;
         Ok(Outbound {
@@ -160,7 +184,10 @@ impl Outbound {
             let value = HeaderValue::from_str(value).map_err(|_| not_valid())?;
             headers.append(name, value);
         }
-        let mut call = client.request(method, url.clone()).headers(headers);
+        let mut call = client
+            .request(method, url.clone())
+            .headers(headers)
+            .timeout(request.timeout.unwrap_or(TIMEOUT).min(TIMEOUT_MAX));
         if let Some(body) = request.body {
             if body.len() > MAX_BYTES {
                 return Err(Error::new(ErrorKind::TooLarge, "script.http_too_large"));
@@ -169,7 +196,11 @@ impl Outbound {
         }
         let failed = |e: reqwest::Error| {
             tracing::info!(host = url.host_str().unwrap_or(""), error = %e, "nx.http failed");
-            Error::new(ErrorKind::Busy, "script.http_failed")
+            if refused_as_private(&e) {
+                Error::new(ErrorKind::Forbidden, "script.http_private").param("url", url.as_str())
+            } else {
+                Error::new(ErrorKind::Busy, "script.http_failed")
+            }
         };
         let mut response = call.send().await.map_err(failed)?;
         let status = response.status().as_u16();
@@ -203,6 +234,103 @@ impl Outbound {
             body: String::from_utf8_lossy(&body).into_owned(),
         })
     }
+}
+
+/// The resolver of the client: the system's, with the addresses that are
+/// not public left out unless private ones are allowed.
+struct Guarded {
+    private: bool,
+}
+
+/// A host name that leads to no public address.
+#[derive(Debug)]
+struct PrivateAddress;
+
+impl std::fmt::Display for PrivateAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the host leads to no public address")
+    }
+}
+
+impl std::error::Error for PrivateAddress {}
+
+impl Resolve for Guarded {
+    fn resolve(&self, name: Name) -> Resolving {
+        let host = name.as_str().to_string();
+        let private = self.private;
+        Box::pin(async move {
+            let found: Vec<SocketAddr> =
+                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            if found.is_empty() {
+                return Err(format!("{host} has no address").into());
+            }
+            let kept: Vec<SocketAddr> = found
+                .into_iter()
+                .filter(|a| private || public(a.ip()))
+                .collect();
+            if kept.is_empty() {
+                return Err(Box::new(PrivateAddress) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            Ok(Box::new(kept.into_iter()) as Addrs)
+        })
+    }
+}
+
+/// Whether the failure was the resolver's refusal of a private address.
+fn refused_as_private(error: &reqwest::Error) -> bool {
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(e) = cause {
+        if e.is::<PrivateAddress>() {
+            return true;
+        }
+        cause = e.source();
+    }
+    false
+}
+
+/// Whether an address is one of the internet: not the loopback, a private,
+/// shared, link-local, documentation, multicast or reserved range.
+pub fn public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => public_v4(v4),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => public_v4(v4),
+            None => public_v6(v6),
+        },
+    }
+}
+
+fn public_v4(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        || a == 0
+        || a >= 240
+        || (a == 100 && (64..128).contains(&b))
+        || (a == 192 && b == 0 && c == 0)
+        || (a == 198 && (b == 18 || b == 19)))
+}
+
+fn public_v6(ip: Ipv6Addr) -> bool {
+    let first = ip.segments()[0];
+    // 64:ff9b::/96 carries an IPv4 address (NAT64).
+    if ip.segments()[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        let o = ip.octets();
+        return public_v4(Ipv4Addr::new(o[12], o[13], o[14], o[15]));
+    }
+    !(ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_multicast()
+        || (first & 0xfe00) == 0xfc00
+        || (first & 0xffc0) == 0xfe80
+        || (first & 0xffc0) == 0xfec0
+        || (first == 0x2001 && ip.segments()[1] == 0x0db8)
+        || ip.to_ipv4().is_some())
 }
 
 /// Whether `url` is `allowed` or below it: same scheme, host and port, and
@@ -251,5 +379,67 @@ mod tests {
         assert!(allows(&host, "http://127.0.0.1:8080/anything"));
         assert!(!allows(&host, "http://127.0.0.1:8081/anything"));
         assert!(!allows(&[], "https://api.example.org/v2"));
+    }
+
+    #[test]
+    fn only_addresses_of_the_internet_count_as_public() {
+        for ip in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "224.0.0.1",
+            "::1",
+            "::",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "64:ff9b::a00:1",
+            "2001:db8::1",
+        ] {
+            assert!(!public(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in [
+            "93.184.216.34",
+            "1.1.1.1",
+            "2606:4700::1111",
+            "::ffff:1.1.1.1",
+        ] {
+            assert!(public(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_host_name_that_leads_to_the_loopback_is_refused() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let allow = vec![format!("http://localhost:{port}")];
+        let refused = Outbound::new(&allow)
+            .unwrap()
+            .send(Request {
+                url: format!("http://localhost:{port}/x"),
+                ..Request::default()
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, "script.http_private");
+        // Allowed by the operator, the request goes out (and fails here, as
+        // nothing answers in time).
+        drop(listener);
+        let other = Outbound::with_private(&allow, true)
+            .unwrap()
+            .send(Request {
+                url: format!("http://localhost:{port}/x"),
+                timeout: Some(Duration::from_secs(2)),
+                ..Request::default()
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(other.code, "script.http_failed");
     }
 }

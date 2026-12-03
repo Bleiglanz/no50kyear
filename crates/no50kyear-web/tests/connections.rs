@@ -514,3 +514,443 @@ async fn an_automation_calls_an_action_once_its_write_is_saved_and_a_backup_keep
         page.body
     );
 }
+
+/// A form body from pairs, each value encoded.
+fn form(pairs: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    for (name, value) in pairs {
+        if !out.is_empty() {
+            out.push('&');
+        }
+        out.push_str(name);
+        out.push('=');
+        for b in value.bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                out.push(b as char);
+            } else {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        }
+    }
+    out
+}
+
+/// The cursor of the button "Next page" of a test answer, if there is one.
+fn next_cursor(body: &str) -> Option<String> {
+    let at = body.find("name=\"cursor\" value=\"")? + "name=\"cursor\" value=\"".len();
+    let end = at + body[at..].find('"')?;
+    Some(
+        body[at..end]
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">"),
+    )
+}
+
+/// A service with OAuth 2 and four ways of paging through five items,
+/// two a page: numbered pages, offset and limit, a cursor in the answer, a
+/// `Link` header. The first token it gives is refused once it is used;
+/// `/api/slow` answers after three seconds.
+async fn paged_service() -> (u16, Arc<Mutex<Vec<String>>>) {
+    use axum::extract::Query;
+    use axum::routing::{get, post};
+    use std::collections::HashMap;
+    let tokens: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let given = tokens.clone();
+    let items: Vec<Value> = (1..=5).map(|n| json!({"n": n})).collect();
+    let slice = move |from: usize, n: usize| -> Vec<Value> {
+        items.iter().skip(from).take(n).cloned().collect()
+    };
+    // The bearer token of a request, if it is one the service gave and not
+    // the first.
+    let held = tokens.clone();
+    let authorized = move |headers: &HeaderMap| {
+        let auth = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        let known = held.lock().unwrap();
+        auth.strip_prefix("Bearer ")
+            .is_some_and(|t| known.iter().skip(1).any(|k| k == t))
+    };
+    let (a1, a2, a3, a4) = (
+        authorized.clone(),
+        authorized.clone(),
+        authorized.clone(),
+        authorized,
+    );
+    let (s1, s2, s3, s4) = (slice.clone(), slice.clone(), slice.clone(), slice);
+    type Q = Query<HashMap<String, String>>;
+    let app = axum::Router::new()
+        .route(
+            "/auth/token",
+            post(move |headers: HeaderMap, body: String| {
+                let given = given.clone();
+                async move {
+                    // base64("app:s3cret")
+                    let auth = headers
+                        .get("authorization")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    if auth != "Basic YXBwOnMzY3JldA=="
+                        || body != "grant_type=client_credentials&scope=read%20items"
+                    {
+                        return (StatusCode::UNAUTHORIZED, axum::Json(json!({"error": "invalid_client"})));
+                    }
+                    let mut given = given.lock().unwrap();
+                    let token = format!("T{}", given.len() + 1);
+                    given.push(token.clone());
+                    (
+                        StatusCode::OK,
+                        axum::Json(json!({"access_token": token, "token_type": "bearer", "expires_in": 3600})),
+                    )
+                }
+            }),
+        )
+        .route(
+            "/api/pages",
+            get(move |headers: HeaderMap, Query(q): Q| {
+                let (ok, slice) = (a1(&headers), s1.clone());
+                async move {
+                    if !ok {
+                        return (StatusCode::UNAUTHORIZED, axum::Json(json!({})));
+                    }
+                    let page: usize = q["page"].parse().unwrap();
+                    let size: usize = q["per_page"].parse().unwrap();
+                    (
+                        StatusCode::OK,
+                        axum::Json(json!({"data": {"items": slice((page - 1) * size, size)}})),
+                    )
+                }
+            }),
+        )
+        .route(
+            "/api/offset",
+            get(move |headers: HeaderMap, Query(q): Q| {
+                let (ok, slice) = (a2(&headers), s2.clone());
+                async move {
+                    assert!(ok);
+                    let offset: usize = q["offset"].parse().unwrap();
+                    let limit: usize = q["limit"].parse().unwrap();
+                    axum::Json(json!({"results": slice(offset, limit)}))
+                }
+            }),
+        )
+        .route(
+            "/api/cursor",
+            get(move |headers: HeaderMap, Query(q): Q| {
+                let (ok, slice) = (a3(&headers), s3.clone());
+                async move {
+                    assert!(ok);
+                    let from: usize = q
+                        .get("after")
+                        .map_or(0, |c| c.trim_start_matches('c').parse().unwrap());
+                    let next = (from + 2 < 5).then(|| format!("c{}", from + 2));
+                    axum::Json(json!({"items": slice(from, 2), "meta": {"next": next}}))
+                }
+            }),
+        )
+        .route(
+            "/api/linked",
+            get(move |headers: HeaderMap, Query(q): Q| {
+                let (ok, slice) = (a4(&headers), s4.clone());
+                async move {
+                    assert!(ok);
+                    let p: usize = q.get("p").map_or(1, |p| p.parse().unwrap());
+                    let mut answer = HeaderMap::new();
+                    if p < 3 {
+                        answer.insert(
+                            "link",
+                            format!("</api/linked?p={}>; rel=\"next\"", p + 1)
+                                .parse()
+                                .unwrap(),
+                        );
+                    }
+                    (answer, axum::Json(Value::Array(slice((p - 1) * 2, 2))))
+                }
+            }),
+        )
+        .route(
+            "/api/slow",
+            get(|| async {
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                "late"
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (port, tokens)
+}
+
+#[tokio::test]
+async fn a_list_is_read_page_by_page_with_an_oauth_token_and_each_request_is_logged() {
+    let (port, tokens) = paged_service().await;
+    let site = site_with_outbound(&[format!("http://127.0.0.1:{port}")]).await;
+    let mut olga = lab(&site).await;
+    let base = format!("http://127.0.0.1:{port}/api");
+    let made = olga
+        .post(
+            &site,
+            "/w/4/settings/connections",
+            &form(&[("name", "Stock"), ("base_url", &base)]),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    let token_url = format!("http://127.0.0.1:{port}/auth/token");
+    let mut settings = vec![
+        ("name", "Stock"),
+        ("base_url", base.as_str()),
+        ("auth", "oauth2"),
+        ("auth_token_url", token_url.as_str()),
+        ("auth_client_id", "app"),
+        ("auth_scope", "read items"),
+        ("timeout", "1"),
+    ];
+    let actions: [[(&str, &str); 9]; 6] = [
+        [
+            ("name", "pages"),
+            ("method", "GET"),
+            ("path", "/pages"),
+            ("reads", "page"),
+            ("records", "data.items"),
+            ("param", "page"),
+            ("size_param", "per_page"),
+            ("size", "2"),
+            ("next", ""),
+        ],
+        [
+            ("name", "offset"),
+            ("method", "GET"),
+            ("path", "/offset"),
+            ("reads", "offset"),
+            ("records", "results"),
+            ("param", ""),
+            ("size_param", ""),
+            ("size", "2"),
+            ("next", ""),
+        ],
+        [
+            ("name", "cursor"),
+            ("method", "GET"),
+            ("path", "/cursor"),
+            ("reads", "cursor"),
+            ("records", "items"),
+            ("param", "after"),
+            ("size_param", ""),
+            ("size", ""),
+            ("next", "meta.next"),
+        ],
+        [
+            ("name", "linked"),
+            ("method", "GET"),
+            ("path", "/linked"),
+            ("reads", "link"),
+            ("records", ""),
+            ("param", ""),
+            ("size_param", ""),
+            ("size", ""),
+            ("next", ""),
+        ],
+        [
+            ("name", "slow"),
+            ("method", "GET"),
+            ("path", "/slow"),
+            ("reads", ""),
+            ("records", ""),
+            ("param", ""),
+            ("size_param", ""),
+            ("size", ""),
+            ("next", ""),
+        ],
+        [
+            ("name", "wrong"),
+            ("method", "GET"),
+            ("path", "/cursor"),
+            ("reads", "none"),
+            ("records", "nothing.here"),
+            ("param", ""),
+            ("size_param", ""),
+            ("size", ""),
+            ("next", ""),
+        ],
+    ];
+    let names: Vec<String> = (0..actions.len())
+        .flat_map(|n| actions[n].iter().map(move |(p, _)| format!("a.{n}.{p}")))
+        .collect();
+    let mut k = 0;
+    for row in &actions {
+        for (_, value) in row {
+            settings.push((names[k].as_str(), value));
+            k += 1;
+        }
+    }
+    // A list read with POST is refused in the form.
+    let mut wrong = settings.clone();
+    wrong
+        .iter_mut()
+        .find(|(n, _)| *n == "a.0.method")
+        .unwrap()
+        .1 = "POST";
+    let refused = olga
+        .post(&site, "/w/4/settings/connections/stock", &form(&wrong))
+        .await;
+    assert!(
+        refused
+            .body
+            .contains("An action that reads a list has the method GET"),
+        "{}",
+        refused.body
+    );
+    let saved = olga
+        .post(&site, "/w/4/settings/connections/stock", &form(&settings))
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let def: Value = serde_json::from_str(
+        &scalar_text(&site.t, "SELECT definition::text FROM meta.connection").await,
+    )
+    .unwrap();
+    assert_eq!(def["timeout_s"], 1);
+    assert_eq!(def["auth"]["kind"], "oauth2");
+    assert_eq!(
+        def["actions"][0]["paging"],
+        json!({"kind": "page", "param": "page", "size_param": "per_page", "size": 2})
+    );
+    assert_eq!(
+        def["actions"][1]["paging"],
+        json!({"kind": "offset", "param": "offset", "limit_param": "limit", "limit": 2})
+    );
+    assert_eq!(def["actions"][3]["records"], "");
+    assert!(def["actions"][4].get("records").is_none());
+    // The form shows what was saved.
+    let page = olga.get(&site, "/w/4/settings/connections/stock").await;
+    assert!(page.body.contains("value=\"meta.next\""), "{}", page.body);
+    let set = olga
+        .post(
+            &site,
+            "/w/4/settings/connections/stock/credentials",
+            "secret=s3cret",
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+
+    // Each list, page by page through the test, to its end: five items.
+    for (action, pages) in [("pages", 3), ("offset", 3), ("cursor", 3), ("linked", 3)] {
+        let mut cursor: Option<String> = None;
+        let mut read = 0;
+        for n in 1..=pages {
+            let mut sent = vec![("action", action), ("input", "")];
+            if let Some(c) = &cursor {
+                sent.push(("cursor", c.as_str()));
+            }
+            let answer = olga
+                .post(&site, "/w/4/settings/connections/stock/test", &form(&sent))
+                .await;
+            assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+            let count = answer
+                .body
+                .split("records, answer 200")
+                .next()
+                .and_then(|b| b.rsplit('>').next())
+                .and_then(|c| c.trim().parse::<usize>().ok())
+                .unwrap_or_else(|| panic!("{action} page {n}: {}", answer.body));
+            read += count;
+            cursor = next_cursor(&answer.body);
+            if n == pages {
+                assert!(cursor.is_none(), "{action}: {cursor:?}");
+                assert!(answer.body.contains("This was the last page"));
+            } else {
+                assert!(cursor.is_some(), "{action} page {n}: {}", answer.body);
+            }
+        }
+        assert_eq!(read, 5, "{action}");
+    }
+    // One token for all of it, after the first was refused once.
+    assert_eq!(*tokens.lock().unwrap(), vec!["T1", "T2"]);
+
+    // A next page that leads away from the base address is not followed.
+    let away = olga
+        .post(
+            &site,
+            "/w/4/settings/connections/stock/test",
+            &form(&[
+                ("action", "linked"),
+                ("input", ""),
+                ("cursor", &format!("\"http://127.0.0.1:{port}/auth/token\"")),
+            ]),
+        )
+        .await;
+    assert!(
+        away.body
+            .contains("This is not where a page of this list can start"),
+        "{}",
+        away.body
+    );
+    // Records that are not where the action says.
+    let wrong = olga
+        .post(
+            &site,
+            "/w/4/settings/connections/stock/test",
+            &form(&[("action", "wrong"), ("input", "")]),
+        )
+        .await;
+    assert!(
+        wrong.body.contains("The answer has no list at"),
+        "{}",
+        wrong.body
+    );
+    // The connection's time limit (one second).
+    let slow = olga
+        .post(
+            &site,
+            "/w/4/settings/connections/stock/test",
+            &form(&[("action", "slow"), ("input", "")]),
+        )
+        .await;
+    assert!(slow.body.contains("did not answer"), "{}", slow.body);
+
+    // The log has each request with the beginning of its answer, and no
+    // token or secret.
+    let logged = scalar_text(
+        &site.t,
+        "SELECT string_agg(coalesce(request, '-') || ' ' || coalesce(answer, '-'), E'\\n' ORDER BY id) FROM meta.connection_call",
+    )
+    .await;
+    assert!(
+        logged.contains(&format!(
+            "GET http://127.0.0.1:{port}/api/pages?page=1&per_page=2 {{\"data\":{{\"items\":[{{\"n\":1}}"
+        )),
+        "{logged}"
+    );
+    assert!(
+        logged.contains(&format!("GET http://127.0.0.1:{port}/api/cursor?after=c2")),
+        "{logged}"
+    );
+    assert!(
+        logged.contains(&format!("GET http://127.0.0.1:{port}/api/linked?p=3")),
+        "{logged}"
+    );
+    assert!(
+        !logged.contains("T2") && !logged.contains("s3cret"),
+        "{logged}"
+    );
+    let page = olga.get(&site, "/w/4/settings/connections/stock").await;
+    assert!(
+        page.body
+            .contains(&format!("GET http://127.0.0.1:{port}/api/slow")),
+        "{}",
+        page.body
+    );
+
+    // Bob, a viewer, cannot try it.
+    let mut bob = Browser::of(&site, "bob").await.htmx(&site, None).await;
+    let refused = bob
+        .post(
+            &site,
+            "/w/4/settings/connections/stock/test",
+            &form(&[("action", "pages"), ("input", "")]),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+}

@@ -414,6 +414,7 @@ async fn deliver(outbound: &Outbound, job: Job, ctx: Context) -> Outcome {
                 ("x-no50kyear-event".into(), event),
             ],
             body: Some(body),
+            timeout: None,
         })
         .await;
     let last = job.attempt >= job.max_attempts;

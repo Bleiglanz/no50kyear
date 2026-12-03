@@ -96,5 +96,6 @@ fn read(body: &[u8]) -> Option<Request> {
         url,
         headers,
         body,
+        timeout: None,
     })
 }

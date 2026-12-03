@@ -66,6 +66,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_SCRIPTS_POOL`, `NO50KYEAR_SCRIPTS_CPU_MS`, `NO50KYEAR_SCRIPTS_WALL_MS`, `NO50KYEAR_SCRIPTS_MEMORY_MB`, `NO50KYEAR_SCRIPTS_STACK_KB` | how many run at once (2) and the limits of one (1000 ms of JavaScript, 5000 ms in all, 32 MB, 512 KB of stack) |
 | `NO50KYEAR_AUTOMATIONS_DEPTH`, `NO50KYEAR_AUTOMATIONS_ACTIONS` | how deep automations may set one another going (default 3, 1–10) and how many actions one write may run (default 200) |
 | `NO50KYEAR_HTTP_ALLOW` | addresses `nx.http` in scripts and outbound webhooks may call, separated by commas (`https://api.example.org/v2`); without it none (operator guide, "Requests to other servers"); the 0.4 name `NO50KYEAR_SCRIPTS_HTTP_ALLOW` still works |
+| `NO50KYEAR_HTTP_ALLOW_PRIVATE` | `true` lets host names of `NO50KYEAR_HTTP_ALLOW` lead into private networks (internal services by name); without it they are refused, addresses given by number are always reached |
 
 Every secret can be given as `NAME_FILE` with a path instead. The same
 settings can be written into a TOML file (`--config`, `NO50KYEAR_CONFIG`, or

@@ -21,7 +21,7 @@ use crate::workspace::Inside;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use maud::{Markup, html};
-use no50kyear_core::connection::{ActionDef, Auth, ConnectionDef, Method};
+use no50kyear_core::connection::{ActionDef, Auth, ConnectionDef, Method, Paging};
 use no50kyear_core::error::Error;
 use no50kyear_core::format;
 use no50kyear_core::i18n::{self, Locale};
@@ -67,7 +67,7 @@ fn allowed_note(state: &AppState, l: Locale, url: &str) -> Markup {
 /// An error code as words, or the code itself. The log keeps the code
 /// only, not what it named: a placeholder of its text is left as "…".
 fn code_text(l: Locale, code: &str) -> String {
-    let unnamed: Vec<(&str, String)> = ["name", "action", "connection", "url"]
+    let unnamed: Vec<(&str, String)> = ["name", "action", "connection", "url", "status", "path"]
         .into_iter()
         .map(|p| (p, "…".to_string()))
         .collect();
@@ -185,6 +185,106 @@ pub async fn create(
 
 // ---------------------------------------------------------------- one connection
 
+/// An action as saved or as typed: what reads a list is `reads` (empty:
+/// one answer; otherwise the kind of paging) with its records path and
+/// the parameters of its pages.
+#[derive(Clone, Default)]
+struct ActionRow {
+    name: String,
+    method: String,
+    path: String,
+    reads: String,
+    records: String,
+    param: String,
+    size_param: String,
+    size: String,
+    next: String,
+}
+
+impl ActionRow {
+    fn of(a: &ActionDef) -> ActionRow {
+        let mut row = ActionRow {
+            name: a.name.clone(),
+            method: a.method.as_str().to_string(),
+            path: a.path.clone(),
+            reads: if a.records.is_some() {
+                a.paging.kind().to_string()
+            } else {
+                String::new()
+            },
+            records: a.records.clone().unwrap_or_default(),
+            ..ActionRow::default()
+        };
+        match &a.paging {
+            Paging::None | Paging::Link => {}
+            Paging::Page {
+                param,
+                size_param,
+                size,
+            } => {
+                row.param = param.clone();
+                row.size_param = size_param.clone().unwrap_or_default();
+                row.size = size.map(|s| s.to_string()).unwrap_or_default();
+            }
+            Paging::Offset {
+                param,
+                limit_param,
+                limit,
+            } => {
+                row.param = param.clone();
+                row.size_param = limit_param.clone();
+                row.size = limit.to_string();
+            }
+            Paging::Cursor { param, next } => {
+                row.param = param.clone();
+                row.next = next.clone();
+            }
+        }
+        row
+    }
+
+    fn def(&self) -> ActionDef {
+        let or = |text: &str, default: &str| {
+            if text.is_empty() {
+                default.to_string()
+            } else {
+                text.to_string()
+            }
+        };
+        // A size that is no number is kept as 0, which the check refuses.
+        let size = |text: &str| text.parse::<u32>().unwrap_or(0);
+        let paging = match self.reads.as_str() {
+            "page" => Paging::Page {
+                param: or(&self.param, "page"),
+                size_param: (!self.size_param.is_empty()).then(|| self.size_param.clone()),
+                size: (!self.size.is_empty()).then(|| size(&self.size)),
+            },
+            "offset" => Paging::Offset {
+                param: or(&self.param, "offset"),
+                limit_param: or(&self.size_param, "limit"),
+                limit: if self.size.is_empty() {
+                    100
+                } else {
+                    size(&self.size)
+                },
+            },
+            "cursor" => Paging::Cursor {
+                param: or(&self.param, "cursor"),
+                next: self.next.clone(),
+            },
+            "link" => Paging::Link,
+            _ => Paging::None,
+        };
+        ActionDef {
+            name: self.name.clone(),
+            method: Method::parse(&self.method).unwrap_or(Method::Get),
+            path: self.path.clone(),
+            records: (!self.reads.is_empty()).then(|| self.records.clone()),
+            paging,
+        }
+    }
+}
+
 /// The settings form as saved or as typed.
 struct Draft {
     name: String,
@@ -192,38 +292,45 @@ struct Draft {
     auth: String,
     header: String,
     user: String,
-    actions: Vec<(String, String, String)>,
+    token_url: String,
+    client_id: String,
+    scope: String,
+    timeout: String,
+    actions: Vec<ActionRow>,
     roles: Option<Vec<String>>,
 }
 
 impl Draft {
     fn of(s: &Summary) -> Draft {
         let c = &s.connection;
-        let (header, user) = match &c.def.auth {
-            Auth::Header { name } => (name.clone(), String::new()),
-            Auth::Basic { user } => (String::new(), user.clone()),
-            _ => (String::new(), String::new()),
-        };
-        Draft {
+        let mut draft = Draft {
             name: c.name.clone(),
             base_url: c.def.base_url.clone(),
             auth: c.def.auth.kind().to_string(),
-            header,
-            user,
-            actions: c
-                .def
-                .actions
-                .iter()
-                .map(|a| {
-                    (
-                        a.name.clone(),
-                        a.method.as_str().to_string(),
-                        a.path.clone(),
-                    )
-                })
-                .collect(),
+            header: String::new(),
+            user: String::new(),
+            token_url: String::new(),
+            client_id: String::new(),
+            scope: String::new(),
+            timeout: c.def.timeout_s.map(|t| t.to_string()).unwrap_or_default(),
+            actions: c.def.actions.iter().map(ActionRow::of).collect(),
             roles: c.roles.clone(),
+        };
+        match &c.def.auth {
+            Auth::Header { name } => draft.header = name.clone(),
+            Auth::Basic { user } => draft.user = user.clone(),
+            Auth::OAuth2 {
+                token_url,
+                client_id,
+                scope,
+            } => {
+                draft.token_url = token_url.clone();
+                draft.client_id = client_id.clone();
+                draft.scope = scope.clone();
+            }
+            Auth::None | Auth::Bearer => {}
         }
+        draft
     }
 
     fn typed(pairs: &[(String, String)]) -> Draft {
@@ -233,11 +340,18 @@ impl Draft {
             if !pairs.iter().any(|(p, _)| *p == name) {
                 break;
             }
-            actions.push((
-                given(pairs, &name).trim().to_string(),
-                given(pairs, &format!("a.{n}.method")).to_string(),
-                given(pairs, &format!("a.{n}.path")).trim().to_string(),
-            ));
+            let part = |p: &str| given(pairs, &format!("a.{n}.{p}")).trim().to_string();
+            actions.push(ActionRow {
+                name: part("name"),
+                method: part("method"),
+                path: part("path"),
+                reads: part("reads"),
+                records: part("records"),
+                param: part("param"),
+                size_param: part("size_param"),
+                size: part("size"),
+                next: part("next"),
+            });
         }
         Draft {
             name: given(pairs, "name").to_string(),
@@ -245,6 +359,10 @@ impl Draft {
             auth: given(pairs, "auth").to_string(),
             header: given(pairs, "auth_header").trim().to_string(),
             user: given(pairs, "auth_user").trim().to_string(),
+            token_url: given(pairs, "auth_token_url").trim().to_string(),
+            client_id: given(pairs, "auth_client_id").trim().to_string(),
+            scope: given(pairs, "auth_scope").trim().to_string(),
+            timeout: given(pairs, "timeout").trim().to_string(),
             actions,
             roles: sent_roles(pairs.iter().map(|(n, v)| (n.as_str(), v.as_str())), "roles"),
         }
@@ -260,28 +378,40 @@ impl Draft {
             "basic" => Auth::Basic {
                 user: self.user.clone(),
             },
+            "oauth2" => Auth::OAuth2 {
+                token_url: self.token_url.clone(),
+                client_id: self.client_id.clone(),
+                scope: self.scope.clone(),
+            },
             _ => Auth::None,
         };
+        // A time that is no number is kept as 0, which the check refuses.
+        let timeout_s = (!self.timeout.is_empty()).then(|| self.timeout.parse().unwrap_or(0));
         ConnectionDef {
             base_url: self.base_url.clone(),
             auth,
             actions: self
                 .actions
                 .iter()
-                .filter(|(name, _, _)| !name.is_empty())
-                .map(|(name, method, path)| ActionDef {
-                    name: name.clone(),
-                    method: Method::parse(method).unwrap_or(Method::Get),
-                    path: path.clone(),
-                })
+                .filter(|a| !a.name.is_empty())
+                .map(ActionRow::def)
                 .collect(),
+            timeout_s,
         }
     }
 }
 
 /// What a test call came to.
 enum Tested {
-    Answer { status: u16, body: Value },
+    Answer {
+        status: u16,
+        body: Value,
+    },
+    Page {
+        status: u16,
+        records: Vec<Value>,
+        next: Option<Value>,
+    },
     Refused(String),
 }
 
@@ -296,10 +426,36 @@ struct Shown<'a> {
 
 fn action_rows(l: Locale, draft: &Draft, problems: &Problems) -> Markup {
     let methods: Vec<&str> = Method::ALL.iter().map(|m| m.as_str()).collect();
+    let reads = [
+        ("", i18n::t(l, "connection.reads_single")),
+        ("none", i18n::t(l, "connection.reads_none")),
+        ("page", i18n::t(l, "connection.reads_page")),
+        ("offset", i18n::t(l, "connection.reads_offset")),
+        ("cursor", i18n::t(l, "connection.reads_cursor")),
+        ("link", i18n::t(l, "connection.reads_link")),
+    ];
     let rows = draft.actions.iter().cloned().chain(std::iter::repeat_n(
-        (String::new(), "GET".to_string(), String::new()),
+        ActionRow {
+            method: "GET".into(),
+            ..ActionRow::default()
+        },
         NEW_ACTION_ROWS,
     ));
+    let error = |name: &str| {
+        html! {
+            @if let Some(p) = problems.field(name) { span.nx-field-error role="alert" { (p) } }
+        }
+    };
+    let text = |name: String, value: &str, label: String| {
+        html! {
+            label.nx-field {
+                span.nx-field-label { (label) }
+                input type="text" name=(name) value=(value)
+                    aria-invalid=[problems.field(&name).map(|_| "true")];
+                (error(&name))
+            }
+        }
+    };
     html! {
         table.nx-table.nx-connection-actions {
             thead { tr {
@@ -307,29 +463,53 @@ fn action_rows(l: Locale, draft: &Draft, problems: &Problems) -> Markup {
                 th { (i18n::t(l, "connection.method")) }
                 th { (i18n::t(l, "connection.path")) }
             } }
-            tbody {
-                @for (n, (name, method, path)) in rows.enumerate() {
-                    @let name_field = format!("a.{n}.name");
-                    @let path_field = format!("a.{n}.path");
+            @for (n, a) in rows.enumerate() {
+                @let name_field = format!("a.{n}.name");
+                @let method_field = format!("a.{n}.method");
+                @let path_field = format!("a.{n}.path");
+                @let paging_field = format!("a.{n}.paging");
+                tbody data-action=(n) {
                     tr {
                         td {
-                            input type="text" name=(name_field) value=(name)
+                            input type="text" name=(name_field) value=(a.name)
                                 aria-label=(i18n::t(l, "connection.action_name"))
                                 aria-invalid=[problems.field(&name_field).map(|_| "true")];
-                            @if let Some(p) = problems.field(&name_field) { span.nx-field-error role="alert" { (p) } }
+                            (error(&name_field))
                         }
                         td {
-                            select name={ "a." (n) ".method" } aria-label=(i18n::t(l, "connection.method")) {
+                            select name=(method_field) aria-label=(i18n::t(l, "connection.method")) {
                                 @for m in &methods {
-                                    option value=(m) selected[*m == method] { (m) }
+                                    option value=(m) selected[*m == a.method] { (m) }
                                 }
                             }
+                            (error(&method_field))
                         }
                         td {
-                            input type="text" name=(path_field) value=(path) placeholder="/items/{id}"
+                            input type="text" name=(path_field) value=(a.path) placeholder="/items/{id}"
                                 aria-label=(i18n::t(l, "connection.path"))
                                 aria-invalid=[problems.field(&path_field).map(|_| "true")];
-                            @if let Some(p) = problems.field(&path_field) { span.nx-field-error role="alert" { (p) } }
+                            (error(&path_field))
+                        }
+                    }
+                    tr.nx-connection-list {
+                        td colspan="3" {
+                            details open[!a.reads.is_empty() || problems.field(&paging_field).is_some() || problems.field(&format!("a.{n}.records")).is_some()] {
+                                summary { (i18n::t(l, "connection.reads")) ": " (reads.iter().find(|(v, _)| *v == a.reads).map_or("", |(_, t)| t.as_str())) }
+                                label.nx-field {
+                                    span.nx-field-label { (i18n::t(l, "connection.reads")) }
+                                    select name={ "a." (n) ".reads" } {
+                                        @for (value, label) in &reads {
+                                            option value=(value) selected[*value == a.reads] { (label) }
+                                        }
+                                    }
+                                }
+                                (text(format!("a.{n}.records"), &a.records, i18n::t(l, "connection.records_path")))
+                                (text(format!("a.{n}.param"), &a.param, i18n::t(l, "connection.page_param")))
+                                (text(format!("a.{n}.size_param"), &a.size_param, i18n::t(l, "connection.size_param")))
+                                (text(format!("a.{n}.size"), &a.size, i18n::t(l, "connection.page_size")))
+                                (text(format!("a.{n}.next"), &a.next, i18n::t(l, "connection.next_path")))
+                                (error(&paging_field))
+                            }
                         }
                     }
                 }
@@ -361,6 +541,7 @@ fn calls_table(l: Locale, zone: chrono_tz::Tz, calls: &[Call]) -> Markup {
                     th { (i18n::t(l, "automation.run_record")) }
                     th { (i18n::t(l, "automation.run_outcome")) }
                     th { (i18n::t(l, "connection.duration")) }
+                    th { (i18n::t(l, "connection.request")) }
                 } }
                 tbody {
                     @for c in calls {
@@ -375,6 +556,15 @@ fn calls_table(l: Locale, zone: chrono_tz::Tz, calls: &[Call]) -> Markup {
                                 @if let Some(error) = &c.error { " " (code_text(l, error)) }
                             }
                             td { @if let Some(ms) = c.duration_ms { (format::integer(l, i64::from(ms))) " ms" } }
+                            td {
+                                @if let Some(request) = &c.request { code { (request) } }
+                                @if let Some(answer) = c.answer.as_deref().filter(|a| !a.is_empty()) {
+                                    details {
+                                        summary { (i18n::t(l, "connection.answer")) }
+                                        pre { (answer) }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -397,6 +587,7 @@ fn show_content(state: &AppState, inside: &Inside, shown: &Shown) -> Markup {
         ("header", i18n::t(l, "connection.auth_header")),
         ("bearer", i18n::t(l, "connection.auth_bearer")),
         ("basic", i18n::t(l, "connection.auth_basic")),
+        ("oauth2", i18n::t(l, "connection.auth_oauth2")),
     ];
     html! {
         h1 { (c.name) }
@@ -426,10 +617,17 @@ fn show_content(state: &AppState, inside: &Inside, shown: &Shown) -> Markup {
                 }
                 (field(&i18n::t(l, "connection.auth_header_name"), "auth_header", "text", &d.header, false, problems))
                 (field(&i18n::t(l, "connection.auth_user"), "auth_user", "text", &d.user, false, problems))
+                p.nx-note { (i18n::t(l, "connection.oauth2_hint")) }
+                (field(&i18n::t(l, "connection.auth_token_url"), "auth_token_url", "url", &d.token_url, false, problems))
+                @if !d.token_url.is_empty() { (allowed_note(state, l, &d.token_url)) }
+                (field(&i18n::t(l, "connection.auth_client_id"), "auth_client_id", "text", &d.client_id, false, problems))
+                (field(&i18n::t(l, "connection.auth_scope"), "auth_scope", "text", &d.scope, false, problems))
             }
+            (field(&i18n::t(l, "connection.timeout"), "timeout", "number", &d.timeout, false, problems))
             fieldset.nx-view-part {
                 legend { (i18n::t(l, "connection.actions")) }
                 p.nx-note { (i18n::t(l, "connection.actions_hint")) }
+                p.nx-note { (i18n::t(l, "connection.list_hint")) }
                 @if let Some(p) = problems.field("actions") { span.nx-field-error role="alert" { (p) } }
                 (action_rows(l, d, problems))
             }
@@ -480,6 +678,17 @@ fn show_content(state: &AppState, inside: &Inside, shown: &Shown) -> Markup {
                             Tested::Answer { status, body } => {
                                 p { (i18n::t_with(l, "connection.answered", &[("status", status.to_string())])) }
                                 pre { (serde_json::to_string_pretty(body).unwrap_or_default()) }
+                            }
+                            Tested::Page { status, records, next } => {
+                                p { (i18n::t_with(l, "connection.read_count", &[
+                                    ("count", format::integer(l, records.len() as i64)),
+                                    ("status", status.to_string()),
+                                ])) }
+                                pre { (serde_json::to_string_pretty(records).unwrap_or_default()) }
+                                @match next {
+                                    Some(next) => button type="submit" name="cursor" value=(next.to_string()) { (i18n::t(l, "connection.next_page")) },
+                                    None => p.nx-note { (i18n::t(l, "connection.last_page")) },
+                                }
                             }
                             Tested::Refused(message) => p.nx-field-error role="alert" { (message) },
                         }
@@ -689,29 +898,54 @@ pub async fn test(
     } else {
         serde_json::from_str(&typed).map_err(|_| ())
     };
+    // A list is read a page at a time, from the cursor the last page gave.
+    let reads = prepared
+        .def
+        .action(&action)
+        .is_some_and(|a| a.records.is_some());
+    let cursor: Option<Value> = match given(&pairs, "cursor") {
+        "" => None,
+        text => Some(serde_json::from_str(text).unwrap_or(Value::Null)),
+    };
     let tested = match input {
         Err(()) => Tested::Refused(code_text(l, "connection.input_not_valid")),
         Ok(input) => {
-            let answer = no50kyear_script::connector::invoke(
-                &state.outbound,
-                &prepared.def,
-                prepared.secret.as_deref(),
-                &action,
-                &input,
-            )
-            .await;
-            let outcome = match &answer {
-                Ok(a) => Outcome {
-                    status: Some(i32::from(a.status)),
-                    error: None,
-                    duration_ms: Some(a.duration_ms),
-                },
-                Err(e) => Outcome {
-                    status: None,
-                    error: Some(e.code.to_string()),
-                    duration_ms: None,
-                },
+            let (trace, answer) = if reads {
+                let (trace, page) = no50kyear_script::connector::read_page(
+                    &state.outbound,
+                    &prepared.def,
+                    prepared.secret.as_deref(),
+                    &action,
+                    &input,
+                    cursor.as_ref(),
+                )
+                .await;
+                (
+                    trace,
+                    page.map(|p| Tested::Page {
+                        status: p.status,
+                        records: p.records,
+                        next: p.next,
+                    }),
+                )
+            } else {
+                let (trace, answer) = no50kyear_script::connector::invoke(
+                    &state.outbound,
+                    &prepared.def,
+                    prepared.secret.as_deref(),
+                    &action,
+                    &input,
+                )
+                .await;
+                (
+                    trace,
+                    answer.map(|a| Tested::Answer {
+                        status: a.status,
+                        body: a.body,
+                    }),
+                )
             };
+            let outcome = Outcome::of(&trace, answer.as_ref().err());
             let logged = async {
                 let mut tx = inside.principal.begin(&state.db).await?;
                 connections::logged(&mut tx, &prepared, &action, "test", &outcome).await?;
@@ -721,13 +955,9 @@ pub async fn test(
             if let Err(e) = logged {
                 return respond(&e, &inside.visitor);
             }
-            match answer {
-                Ok(a) => Tested::Answer {
-                    status: a.status,
-                    body: a.body,
-                },
-                Err(e) => Tested::Refused(crate::error::message(&e, l, &inside.visitor.request_id)),
-            }
+            answer.unwrap_or_else(|e| {
+                Tested::Refused(crate::error::message(&e, l, &inside.visitor.request_id))
+            })
         }
     };
     let mut tx = match inside.principal.begin(&state.db).await {
@@ -822,7 +1052,7 @@ async fn call(outbound: &Outbound, key: Option<&Key>, job: Job, ctx: Context) ->
         }
         _ => None,
     };
-    let answer = no50kyear_script::connector::invoke(
+    let (trace, answer) = no50kyear_script::connector::invoke(
         outbound,
         &def,
         secret.as_deref(),
@@ -831,46 +1061,31 @@ async fn call(outbound: &Outbound, key: Option<&Key>, job: Job, ctx: Context) ->
     )
     .await;
     let last = job.attempt >= job.max_attempts;
-    let (outcome, result): (Outcome, JobOutcome) = match &answer {
-        Ok(a) => {
-            let outcome = Outcome {
-                status: Some(i32::from(a.status)),
-                error: None,
-                duration_ms: Some(a.duration_ms),
-            };
-            let result = if a.ok() {
-                Ok(())
-            } else {
-                Err(Failure::permanent(format!(
-                    "the other side answered {}",
-                    a.status
-                )))
-            };
-            (outcome, result)
-        }
+    let outcome = Outcome::of(&trace, answer.as_ref().err());
+    let result: JobOutcome = match &answer {
+        Ok(a) if a.ok() => Ok(()),
+        Ok(a) => Err(Failure::permanent(format!(
+            "the other side answered {}",
+            a.status
+        ))),
         // No answer at all: tried again while attempts are left.
         Err(e) if e.code == "script.http_failed" && !last => {
             return Err(Failure::retry(e.code));
         }
-        Err(e) => (
-            Outcome {
-                status: None,
-                error: Some(e.code.to_string()),
-                duration_ms: None,
-            },
-            Err(Failure::permanent(e.code)),
-        ),
+        Err(e) => Err(Failure::permanent(e.code)),
     };
     let ok = outcome.ok();
     sqlx::query(
         "UPDATE meta.connection_call SET state = CASE WHEN $2 THEN 'done' ELSE 'failed' END, \
-                status = $3, error = $4, duration_ms = $5, done_at = now() WHERE id = $1",
+                status = $3, error = $4, duration_ms = $5, request = $6, answer = $7, done_at = now() WHERE id = $1",
     )
     .bind(id)
     .bind(ok)
     .bind(outcome.status)
     .bind(&outcome.error)
     .bind(outcome.duration_ms)
+    .bind(&outcome.request)
+    .bind(&outcome.answer)
     .execute(owner)
     .await
     .map_err(Failure::retry)?;

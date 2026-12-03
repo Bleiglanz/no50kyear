@@ -413,12 +413,26 @@ By default no address is allowed and nothing goes out.
   if it has the same scheme, host and port and its path is that path or
   goes on below it at a `/` (`/v2/items`, not `/v20`). Names are compared
   as written: `localhost` is not `127.0.0.1`.
+- `NO50KYEAR_HTTP_ALLOW_PRIVATE` (`[http] allow_private`, default false,
+  since step 8.2) — whether a **host name** of the list may lead to a
+  private address. Off, the server checks what a name resolves to when
+  it connects and refuses the loopback, private networks (10/8,
+  172.16/12, 192.168/16, fc00::/7), shared address space (100.64/10),
+  link-local addresses (169.254/16 — where cloud metadata services
+  answer — and fe80::/10) and the other ranges that are not on the
+  internet (`script.http_private`); so a name in the list cannot be made
+  to point into your network later. An address the list names by its
+  **number** (`http://10.0.0.5:8080`) is taken as written and always
+  reached. Switch it on to reach internal services by name
+  (`http://erp.internal`). Before 8.2 names were not checked: a list that
+  reaches an internal service by name needs this setting after the
+  upgrade.
 
 The request is made from the server, so an allowed address can be inside
 your network: allow only what every user of every app may reach. The
 server follows no redirects, sends and keeps no cookies, sends no header
 of the visitor's request, takes at most 2 MB each way and gives up after
-15 seconds. A request is made for a member of the workspace who can see
+15 seconds (a connection may set 1 to 60). A request is made for a member of the workspace who can see
 the app, and is counted against the same per-user limit as the other
 requests of scripts; the log has the host, the status and the size of
 each.
@@ -444,9 +458,16 @@ Webhooks and their deliveries are not in backups.
 called by automations (a job, `connections.call`, once the write is
 saved; tried again only when there is no answer at all), by page scripts
 (`nx.connection`, for the roles the connection names) and from the
-connection's page. The credentials are sealed with the instance key (see
-below) and never readable through the application's database role. A
-backup of a workspace carries its connections without credentials.
+connection's page. Since 8.2 a connection can authenticate with OAuth 2
+client credentials (the token address must be allowed too; tokens are
+kept in the memory of each process until shortly before they run out),
+set its own time limit, and read lists page by page. Every call is
+logged in `meta.connection_call` with its request line (method and
+address, never a header) and the first 2 000 characters of the answer;
+the newest 1 000 per connection are kept. The credentials are sealed
+with the instance key (see below) and never readable through the
+application's database role. A backup of a workspace carries its
+connections without credentials.
 
 **The instance key** (`NO50KYEAR_KEY_FILE`, `[instance] key_file`;
 default `instance.key` in the data directory) is 32 random bytes as 64

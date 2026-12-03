@@ -20,6 +20,7 @@ use no50kyear_core::catalog::{Connection, WorkspaceCatalog, internal_name_from, 
 use no50kyear_core::connection::{Auth, ConnectionDef};
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::seal::Key;
+use no50kyear_script::connector::Trace;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 
@@ -66,6 +67,10 @@ pub struct Call {
     pub error: Option<String>,
     pub duration_ms: Option<i32>,
     pub created_at: DateTime<Utc>,
+    /// Method and address of the request (plan 8.2).
+    pub request: Option<String>,
+    /// The beginning of the answer.
+    pub answer: Option<String>,
 }
 
 fn bad(problem: FieldError) -> Error {
@@ -187,6 +192,7 @@ pub async fn create(
         base_url: base_url.trim().to_string(),
         auth: Auth::None,
         actions: Vec::new(),
+        timeout_s: None,
     };
     def.check().map_err(bad)?;
     let count: i64 =
@@ -363,9 +369,11 @@ pub async fn calls(
         Option<String>,
         Option<i32>,
         DateTime<Utc>,
+        Option<String>,
+        Option<String>,
     );
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, action, source, record_id, state, status, error, duration_ms, created_at \
+        "SELECT id, action, source, record_id, state, status, error, duration_ms, created_at, request, answer \
          FROM meta.connection_call WHERE connection_id = $1 ORDER BY id DESC LIMIT $2",
     )
     .bind(found.id)
@@ -376,7 +384,7 @@ pub async fn calls(
     Ok(rows
         .into_iter()
         .map(
-            |(id, action, source, record, state, status, error, duration_ms, created_at)| Call {
+            |(
                 id,
                 action,
                 source,
@@ -386,6 +394,20 @@ pub async fn calls(
                 error,
                 duration_ms,
                 created_at,
+                request,
+                answer,
+            )| Call {
+                id,
+                action,
+                source,
+                record,
+                state,
+                status,
+                error,
+                duration_ms,
+                created_at,
+                request,
+                answer,
             },
         )
         .collect())
@@ -442,9 +464,24 @@ pub struct Outcome {
     /// The error code, if there was no answer or the call was refused.
     pub error: Option<String>,
     pub duration_ms: Option<i32>,
+    /// What the request log keeps (plan 8.2).
+    pub request: Option<String>,
+    pub answer: Option<String>,
 }
 
 impl Outcome {
+    /// How a call went, from what the connector noted and the error that
+    /// ended it, if one did.
+    pub fn of(trace: &Trace, error: Option<&Error>) -> Outcome {
+        Outcome {
+            status: trace.status.map(i32::from),
+            error: error.map(|e| e.code.to_string()),
+            duration_ms: trace.duration_ms,
+            request: trace.request.clone(),
+            answer: trace.excerpt.clone(),
+        }
+    }
+
     pub fn ok(&self) -> bool {
         self.error.is_none() && self.status.is_some_and(|s| (200..300).contains(&s))
     }
@@ -470,8 +507,8 @@ pub async fn logged(
 ) -> Result<(), Error> {
     let state = if outcome.ok() { "done" } else { "failed" };
     sqlx::query(
-        "INSERT INTO meta.connection_call (workspace_id, connection_id, action, source, state, status, error, duration_ms, created_by, done_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT meta.ctx_user()), now())",
+        "INSERT INTO meta.connection_call (workspace_id, connection_id, action, source, state, status, error, duration_ms, request, answer, created_by, done_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT meta.ctx_user()), now())",
     )
     .bind(prepared.workspace)
     .bind(prepared.id)
@@ -481,6 +518,8 @@ pub async fn logged(
     .bind(outcome.status)
     .bind(&outcome.error)
     .bind(outcome.duration_ms)
+    .bind(&outcome.request)
+    .bind(&outcome.answer)
     .execute(&mut *conn)
     .await
     .map_err(internal)?;

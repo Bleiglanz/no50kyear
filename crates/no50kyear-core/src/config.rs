@@ -79,6 +79,9 @@ pub struct Scripts {
     /// host, port if not the usual one, and a path below which every address
     /// is allowed (`https://api.example.org/v2/`). Empty: none at all.
     pub http_allow: Vec<String>,
+    /// Whether a host name of `http_allow` may lead to a private address
+    /// (`http.allow_private`, plan 8.2); off, such a request is refused.
+    pub http_private: bool,
     /// Whether scripts run on the server (off unless the operator says so).
     pub server: bool,
     /// How many server scripts run at once in a process.
@@ -95,6 +98,7 @@ impl Default for Scripts {
     fn default() -> Self {
         Scripts {
             http_allow: Vec::new(),
+            http_private: false,
             server: false,
             pool: 2,
             cpu_ms: 1000,
@@ -356,6 +360,7 @@ struct RawFile {
 #[serde(deny_unknown_fields)]
 struct RawHttp {
     allow: Option<Vec<String>>,
+    allow_private: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]
@@ -906,6 +911,21 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             ));
         }
     }
+    // Host names that lead into private ranges (plan 8.2): refused unless
+    // allowed.
+    let http_private = match l.src.var("NO50KYEAR_HTTP_ALLOW_PRIVATE") {
+        Some(text) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" => true,
+            "false" | "0" | "no" | "off" | "" => false,
+            other => {
+                l.problems.push(format!(
+                    "http.allow_private (NO50KYEAR_HTTP_ALLOW_PRIVATE): \"{other}\" is not true or false"
+                ));
+                false
+            }
+        },
+        None => raw.http.allow_private.unwrap_or(false),
+    };
     // Server scripts (plan 6.3): off unless switched on.
     let server = match l.src.var("NO50KYEAR_SCRIPTS_SERVER") {
         Some(text) => match text.trim().to_ascii_lowercase().as_str() {
@@ -1303,6 +1323,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             map,
             scripts: Scripts {
                 http_allow,
+                http_private,
                 server,
                 pool: script_pool,
                 cpu_ms,
@@ -2104,6 +2125,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.scripts.http_allow, vec!["https://hooks.example.org"]);
+        assert!(!c.scripts.http_private);
+        let c = load(
+            Some("[http]\nallow = [\"http://erp.internal\"]\nallow_private = true\n"),
+            &Fake::default(),
+        )
+        .unwrap();
+        assert!(c.scripts.http_private);
+        let c = load(None, &env(&[("NO50KYEAR_HTTP_ALLOW_PRIVATE", "yes")])).unwrap();
+        assert!(c.scripts.http_private);
+        assert!(load(None, &env(&[("NO50KYEAR_HTTP_ALLOW_PRIVATE", "maybe")])).is_err());
         let c = load(
             None,
             &env(&[

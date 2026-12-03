@@ -748,11 +748,25 @@ credentials (the workspace's settings, “Connections”; administrators).
 
 - **Made** with a name and a base address (`https://api.example.org/v2`).
   Its page then sets the **authentication** — none, a key in a header
-  (`X-API-Key`), a bearer token, or user and password — and its
+  (`X-API-Key`), a bearer token, user and password, or OAuth 2 client
+  credentials (a token address, a client id and, if the service wants
+  one, a scope; the credentials are then the client's secret, and a token
+  is asked for and used until shortly before it runs out) — a **time
+  limit** for a request (1 to 60 seconds, 15 if empty) and its
   **actions**: a name, a method and a path below the base address.
   A name in curly braces in the path (`/customers/{id}`) takes the value
   of that name from the input; the rest of the input goes as the query
   of GET and DELETE and as the JSON body of POST, PUT and PATCH.
+- **Actions that read a list** (method GET; “Answer” under the action)
+  say where the records are in the answer — a path of names and numbers
+  joined by dots, such as `data.items`, or empty when the answer is the
+  list — and how the list goes on: one page only, numbered pages (the
+  parameter of the page and, if wanted, of the page size), offset and
+  limit, a cursor the answer gives for the next page (and where it is,
+  such as `meta.next`), or the next page named in the answer's `Link`
+  header (it must stay below the base address). Trying such an action on
+  the connection's page shows a page of records and a button for the
+  next one. Synced tables will read these actions.
 - **Credentials** (the key, token or password) are typed on the page and
   then never shown again: they are kept sealed with the installation's
   key, and nobody reads them from the database. Typing new ones replaces
@@ -768,10 +782,13 @@ credentials (the workspace's settings, “Connections”; administrators).
   reach the browser.
 - **The log:** the page shows whether the connection works, its latest
   calls — from where, which record, the status the other side answered,
-  how long it took — and keeps the newest 1 000. A call an automation set
+  how long it took, the request (method and address; never the
+  credentials) and the beginning of the answer — and keeps the newest
+  1 000. A call an automation set
   going is tried again only when the other side does not answer at all.
 - A connection or an action an automation calls cannot be removed.
-- The installation calls only addresses its operator allows. A backup of
+- The installation calls only addresses its operator allows, and by
+  default none in a private network. A backup of
   the workspace carries its connections without their credentials: after
   a restore they are set again.
 

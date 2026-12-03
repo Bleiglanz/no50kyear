@@ -420,8 +420,11 @@ async fn start_jobs(
     let per_hour = config.mail.as_ref().map_or(500, |mail| mail.per_hour);
     // Webhooks call only the addresses of `http.allow`.
     let outbound = std::sync::Arc::new(
-        no50kyear_script::http::Outbound::new(&config.scripts.http_allow)
-            .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+        no50kyear_script::http::Outbound::with_private(
+            &config.scripts.http_allow,
+            config.scripts.http_private,
+        )
+        .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
     );
     let options = no50kyear_jobs::Options {
         concurrency: config.jobs.workers as usize,
@@ -551,8 +554,11 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         );
     }
     // What `nx.http` of page scripts may call (`scripts.http_allow`).
-    let outbound = no50kyear_script::http::Outbound::new(&config.scripts.http_allow)
-        .map_err(|problem| Failure(EXIT_CONFIG, problem))?;
+    let outbound = no50kyear_script::http::Outbound::with_private(
+        &config.scripts.http_allow,
+        config.scripts.http_private,
+    )
+    .map_err(|problem| Failure(EXIT_CONFIG, problem))?;
     let app = no50kyear_web::router(no50kyear_web::AppState {
         db: db.clone(),
         catalog: cache.clone(),
