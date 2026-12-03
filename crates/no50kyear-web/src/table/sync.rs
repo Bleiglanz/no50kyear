@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The sync of a table (plan 8.3a): `…/t/{table}/sync`, for administrators
+//! The sync of a table (plan 8.3): `…/t/{table}/sync`, for administrators
 //! — where its records come from (a connection's action that reads a
-//! list), the key, where each field is in a remote record, the schedule;
-//! "sync now"; how it went and its latest runs — and the job that makes a
-//! run ([`sync_job`]).
+//! list), the key, where each field is in a remote record, which way the
+//! records go, the actions that send and who wins a conflict, the
+//! schedule; "sync now"; how it went and its latest runs — and the job
+//! that makes a run ([`sync_job`]).
 
 use super::*;
 use no50kyear_core::seal::Key;
-use no50kyear_core::sync::{Direction, Mapped, Schedule, SyncDef};
+use no50kyear_core::sync::{Direction, Mapped, Schedule, SyncDef, Wins};
 use no50kyear_jobs::{Context, Failure, Job, Outcome as JobOutcome};
 use no50kyear_records::Records;
 use no50kyear_records::connections::{self, Outcome};
-use no50kyear_records::sync::{self, PAGES_MAX, PAGES_PER_JOB, Run, Status};
+use no50kyear_records::sync::{self, PAGES_MAX, PAGES_PER_JOB, Run, Sent, Status};
 use no50kyear_script::http::Outbound;
 use serde_json::{Map, Value};
 use std::future::Future;
@@ -64,7 +65,11 @@ fn def_of(pairs: &[(String, String)]) -> SyncDef {
                 path: v.to_string(),
             })
             .collect(),
-        direction: Direction::Import,
+        direction: Direction::parse(given(pairs, "direction")).unwrap_or_default(),
+        create: Some(given(pairs, "create").trim().to_string()).filter(|s| !s.is_empty()),
+        update: Some(given(pairs, "update").trim().to_string()).filter(|s| !s.is_empty()),
+        wins: Wins::parse(given(pairs, "wins")).unwrap_or_default(),
+        updated: Some(given(pairs, "updated").trim().to_string()).filter(|s| !s.is_empty()),
         schedule: (!cron.is_empty()).then(|| Schedule {
             cron: cron.to_string(),
             time_zone: if zone.is_empty() {
@@ -92,6 +97,10 @@ fn saved(records: &Records) -> (SyncDef, bool) {
                 },
                 map: Vec::new(),
                 direction: Direction::Import,
+                create: None,
+                update: None,
+                wins: Wins::Remote,
+                updated: None,
                 schedule: None,
             },
             true,
@@ -142,6 +151,8 @@ fn runs_table(l: Locale, zone: chrono_tz::Tz, runs: &[Run]) -> Markup {
                     th { (i18n::t(l, "sync.changed")) }
                     th { (i18n::t(l, "sync.unchanged")) }
                     th { (i18n::t(l, "sync.rejected")) }
+                    th { (i18n::t(l, "sync.sent")) }
+                    th { (i18n::t(l, "sync.conflicts")) }
                 } }
                 tbody {
                     @for r in runs {
@@ -174,6 +185,8 @@ fn runs_table(l: Locale, zone: chrono_tz::Tz, runs: &[Run]) -> Markup {
                                     }
                                 }
                             }
+                            td { (n(r.sent)) }
+                            td { (n(r.conflicts)) }
                         }
                     }
                 }
@@ -215,6 +228,26 @@ fn content(place: &Place, records: &Records, shown: &Shown, problems: &Problems)
                 })
         })
         .collect();
+    // Actions that send a body, by connection: those of the list's
+    // connection are the ones a save takes.
+    let writes: Vec<(&str, Vec<&str>)> = inside
+        .plain
+        .connections()
+        .iter()
+        .map(|c| {
+            (
+                c.name.as_str(),
+                c.def
+                    .actions
+                    .iter()
+                    .filter(|a| a.method.has_body())
+                    .map(|a| a.name.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .filter(|(_, actions)| !actions.is_empty())
+        .collect();
+    let offered = |name: &str| writes.iter().any(|(_, a)| a.contains(&name));
     let me = records.as_sync();
     let keys = me.import_keys();
     let fields = me.importable();
@@ -295,6 +328,57 @@ fn content(place: &Place, records: &Records, shown: &Shown, problems: &Problems)
                         (err(&name))
                     }
                 }
+            }
+            fieldset.nx-view-part #nx-sync-direction {
+                legend { (i18n::t(l, "sync.direction")) }
+                label.nx-field {
+                    span.nx-field-label { (i18n::t(l, "sync.direction")) }
+                    select name="direction" {
+                        @for (value, text) in [
+                            (Direction::Import, i18n::t(l, "sync.direction_import")),
+                            (Direction::Export, i18n::t(l, "sync.direction_export")),
+                            (Direction::Both, i18n::t(l, "sync.direction_both")),
+                        ] {
+                            option value=(value.as_str()) selected[d.direction == value] { (text) }
+                        }
+                    }
+                }
+                @for (name, label, chosen) in [
+                    ("create", i18n::t(l, "sync.create"), d.create.as_deref().unwrap_or("")),
+                    ("update", i18n::t(l, "sync.update"), d.update.as_deref().unwrap_or("")),
+                ] {
+                    label.nx-field {
+                        span.nx-field-label { (label) }
+                        select name=(name) aria-invalid=[problems.field(name).is_some().then_some("true")] {
+                            option value="" { (i18n::t(l, "sync.no_action")) }
+                            @for (connection, actions) in &writes {
+                                optgroup label=(connection) {
+                                    @for a in actions {
+                                        option value=(a) selected[*a == chosen] { (a) }
+                                    }
+                                }
+                            }
+                            // A saved action the connection no longer has.
+                            @if !chosen.is_empty() && !offered(chosen) {
+                                option value=(chosen) selected { (chosen) }
+                            }
+                        }
+                        (err(name))
+                    }
+                }
+                label.nx-field {
+                    span.nx-field-label { (i18n::t(l, "sync.wins")) }
+                    select name="wins" {
+                        @for (value, text) in [
+                            (Wins::Remote, i18n::t(l, "sync.wins_remote")),
+                            (Wins::Table, i18n::t(l, "sync.wins_table")),
+                            (Wins::Newest, i18n::t(l, "sync.wins_newest")),
+                        ] {
+                            option value=(value.as_str()) selected[d.wins == value] { (text) }
+                        }
+                    }
+                }
+                (field(&i18n::t(l, "sync.updated"), "updated", "text", d.updated.as_deref().unwrap_or(""), false, problems))
             }
             fieldset.nx-view-part {
                 legend { (i18n::t(l, "sync.schedule")) }
@@ -571,6 +655,13 @@ async fn run(
             .await;
         }
         let def = found.def.clone();
+        if at.phase == "push" {
+            drop(tx);
+            match push_step(outbound, key, cache, &job, &ctx, workspace, &at, found).await? {
+                Step::More => continue,
+                Step::Ended => return Ok(()),
+            }
+        }
         let prepared = connections::prepare(&mut tx, &catalog, key, &def.connection).await;
         let status = sync::status_of(&mut tx, found.id).await.map_err(failure)?;
         tx.rollback().await.map_err(Failure::retry)?;
@@ -636,7 +727,12 @@ async fn run(
             )
             .await?;
             if page.next.is_none() {
-                sync::run_ended(&mut tx, run_id, found.id, None).await?;
+                if def.direction.pushes() {
+                    // Now what changed here goes there.
+                    sync::to_push(&mut tx, run_id).await?;
+                } else {
+                    sync::run_ended(&mut tx, run_id, found.id, None).await?;
+                }
             }
             Ok::<_, Error>(())
         }
@@ -649,7 +745,7 @@ async fn run(
                 return failed(&ctx, run_id, found.id, e.code).await;
             }
         }
-        if page.next.is_none() {
+        if page.next.is_none() && !def.direction.pushes() {
             return Ok(());
         }
     }
@@ -659,4 +755,150 @@ async fn run(
         .await
         .map_err(failure)?;
     tx.commit().await.map_err(Failure::retry)
+}
+
+/// What a step of a run came to.
+enum Step {
+    /// The run goes on.
+    More,
+    /// The run ended (done or failed).
+    Ended,
+}
+
+/// One sending step of run `at`: the next batch of records that changed
+/// here, sent one by one with no transaction held, then what came of it
+/// kept with where the next batch starts. A record the other system does
+/// not take is a problem of the run; a call that is not answered ends the
+/// step after keeping what was sent, and the job is tried again.
+#[allow(clippy::too_many_arguments)]
+async fn push_step(
+    outbound: &Outbound,
+    key: Option<&Key>,
+    cache: &no50kyear_catalog::CatalogCache,
+    job: &Job,
+    ctx: &Context,
+    workspace: i64,
+    at: &sync::Running,
+    found: &no50kyear_core::catalog::Sync,
+) -> Result<Step, Failure> {
+    let def = found.def.clone();
+    let after = at
+        .cursor
+        .as_ref()
+        .and_then(|c| c["after"].as_str())
+        .map(str::to_string);
+    // The batch and the connection, then no transaction.
+    let mut tx = ctx.begin().await?;
+    let catalog = cache.get(&mut tx, workspace).await.map_err(failure)?;
+    let Some(table) = catalog.table_by_id(found.tbl_id) else {
+        drop(tx);
+        failed(
+            ctx,
+            at.id,
+            found.id,
+            Error::new(ErrorKind::NotFound, "table.not_found").code,
+        )
+        .await?;
+        return Ok(Step::Ended);
+    };
+    let batch = async {
+        let records = Records::open(&mut tx, &catalog, &table.internal_name).await?;
+        records.sync_outgoing(&mut tx, &def, after).await
+    }
+    .await;
+    let prepared = connections::prepare(&mut tx, &catalog, key, &def.connection).await;
+    tx.rollback().await.map_err(Failure::retry)?;
+    let (batch, prepared) = match (batch, prepared) {
+        (Ok(batch), Ok(prepared)) => (batch, prepared),
+        (Err(e), _) | (_, Err(e)) if e.kind == ErrorKind::Internal => {
+            return Err(Failure::retry(e.code));
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            failed(ctx, at.id, found.id, e.code).await?;
+            return Ok(Step::Ended);
+        }
+    };
+    // Each record, without a transaction.
+    let mut sent: Vec<(sync::Outgoing, Sent)> = Vec::new();
+    let mut calls: Vec<(String, Outcome)> = Vec::new();
+    let mut outage = None;
+    for out in &batch.records {
+        let action = match out.key {
+            Some(_) => def.update.clone().unwrap_or_default(),
+            None => def.create.clone().unwrap_or_default(),
+        };
+        let (trace, answer) = no50kyear_script::connector::invoke(
+            outbound,
+            &prepared.def,
+            prepared.secret.as_deref(),
+            &action,
+            &out.body,
+        )
+        .await;
+        calls.push((action, Outcome::of(&trace, answer.as_ref().err())));
+        let what = match answer {
+            Ok(answer) if (200..300).contains(&answer.status) => Sent::Taken(answer.body),
+            Ok(_) => Sent::Refused(
+                Error::new(ErrorKind::Conflict, "sync.send_refused")
+                    .code
+                    .into(),
+            ),
+            Err(e) if e.code == "script.http_failed" => {
+                outage = Some(e.code);
+                break;
+            }
+            Err(e) => Sent::Refused(e.code.to_string()),
+        };
+        sent.push((out.clone(), what));
+    }
+    // What came of it, and where the next batch starts.
+    let mut tx = ctx.begin().await?;
+    for (action, outcome) in &calls {
+        if let Err(e) = connections::logged(&mut tx, &prepared, action, "sync", outcome).await {
+            tracing::warn!(error = ?e, "a call of a sync was not logged");
+        }
+    }
+    let catalog = cache.get(&mut tx, workspace).await.map_err(failure)?;
+    let kept = async {
+        let table = catalog
+            .table_by_id(found.tbl_id)
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "table.not_found"))?;
+        let records = Records::open(&mut tx, &catalog, &table.internal_name).await?;
+        let done = records.sync_sent(&mut tx, &def, &sent).await?;
+        if outage.is_some() {
+            // The batch is read again: what was sent now agrees.
+            sync::page_done(&mut tx, at.id, 0, &done, at.cursor.as_ref()).await?;
+            return Ok::<_, Error>(false);
+        }
+        let next = batch
+            .next
+            .as_ref()
+            .map(|n| serde_json::json!({ "after": n }));
+        sync::page_done(&mut tx, at.id, 0, &done, next.as_ref()).await?;
+        if next.is_none() {
+            sync::run_ended(&mut tx, at.id, found.id, None).await?;
+        }
+        Ok(next.is_some())
+    }
+    .await;
+    match kept {
+        Ok(more) => {
+            tx.commit().await.map_err(Failure::retry)?;
+            match outage {
+                Some(code) if job.attempt < job.max_attempts => Err(Failure::retry(code)),
+                Some(code) => {
+                    failed(ctx, at.id, found.id, code).await?;
+                    Ok(Step::Ended)
+                }
+                None if more => Ok(Step::More),
+                None => Ok(Step::Ended),
+            }
+        }
+        Err(e) if e.kind == ErrorKind::Internal => Err(Failure::retry(e.code)),
+        Err(e) => {
+            drop(tx);
+            failed(ctx, at.id, found.id, e.code).await?;
+            Ok(Step::Ended)
+        }
+    }
 }

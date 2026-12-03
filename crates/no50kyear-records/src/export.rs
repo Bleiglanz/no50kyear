@@ -79,7 +79,7 @@ pub enum Cell {
 
 impl Cell {
     /// The cell as text that reads back: ISO forms, a point in numbers.
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         match self {
             Cell::Empty => String::new(),
             Cell::Text(s) | Cell::Number(s) => s.clone(),
@@ -167,7 +167,7 @@ impl<'a> Records<'a> {
 
     /// The names behind the ids of a batch of records: linked records by
     /// field, and documents.
-    async fn export_names(
+    pub(crate) async fn export_names(
         &self,
         conn: &mut PgConnection,
         records: &[Record],
@@ -227,7 +227,7 @@ impl<'a> Records<'a> {
         Ok(named)
     }
 
-    fn cell(
+    pub(crate) fn cell(
         &self,
         field: &Field,
         value: &Value,
@@ -308,7 +308,7 @@ impl<'a> Records<'a> {
 }
 
 #[derive(Default)]
-struct Named {
+pub(crate) struct Named {
     /// (field id, (record id, label)) of the linked records.
     links: Vec<(i64, Vec<(i64, String)>)>,
     files: Vec<FileShown>,

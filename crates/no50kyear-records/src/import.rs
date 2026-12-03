@@ -505,6 +505,42 @@ impl<'a> Records<'a> {
         }
     }
 
+    /// The record whose key field has the value `text` reads as (canonical
+    /// form), for a sync (plan 8.3b); Ok(None) if there is none or the text
+    /// is no key.
+    pub(crate) async fn by_key_text(
+        &self,
+        conn: &mut PgConnection,
+        field: &'a Field,
+        text: &str,
+    ) -> Result<Option<Record>, Error> {
+        let value = match self.key_value(conn, field, text).await {
+            Ok(value) => value,
+            Err(_) => return Ok(None),
+        };
+        match self.keyed(conn, Some(field), text, Some(&value)).await {
+            Ok(found) => Ok(found),
+            Err(e) if e.kind == ErrorKind::Internal => Err(e),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The value of a key field that `text` (canonical form) reads as.
+    pub(crate) async fn key_value(
+        &self,
+        conn: &mut PgConnection,
+        field: &Field,
+        text: &str,
+    ) -> Result<Value, FieldError> {
+        let mut names = Names {
+            people: Vec::new(),
+            options: HashMap::new(),
+            links: HashMap::new(),
+        };
+        self.cell_value(conn, field, text, &mut names, Locale::En, chrono_tz::UTC)
+            .await
+    }
+
     /// Imports the rows of a file as the plan says.
     ///
     /// With `apply` false nothing stays: the report says what would

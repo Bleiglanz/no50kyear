@@ -210,6 +210,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "synced_tables",
         sql: include_str!("../../../migrations/0039_synced_tables.sql"),
     },
+    Migration {
+        version: 40,
+        name: "sync_both_ways",
+        sql: include_str!("../../../migrations/0040_sync_both_ways.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

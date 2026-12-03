@@ -54,6 +54,7 @@ use sqlx::Row;
 mod automations;
 mod links;
 mod rules;
+mod syncs;
 
 pub use links::{ShareInput, share, unshare};
 pub use rules::RuleInput;
@@ -2695,6 +2696,9 @@ async fn update_field(
     {
         return Err(automations::field_used(&automation));
     }
+    if (renamed || input.ty != old.ty) && syncs::names_field(work, old.id).await? {
+        return Err(syncs::field_used());
+    }
     if (renamed || input.ty != old.ty)
         && let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await?
     {
@@ -4140,6 +4144,9 @@ async fn trash_field(work: &mut Work, table: &str, field: &str) -> Result<Touche
     }
     if let Some(automation) = automations::naming_field(work, old.id).await? {
         return Err(automations::field_used(&automation));
+    }
+    if syncs::names_field(work, old.id).await? {
+        return Err(syncs::field_used());
     }
     if let Some(appointment) = overlap_scope_of(work, table.id, &old.internal_name).await? {
         return Err(overlap_scope_kept(&appointment));

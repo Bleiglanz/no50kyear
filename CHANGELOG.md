@@ -36,6 +36,14 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   are logged with their counts and the records not taken. The fields a
   sync fills are read only for everyone else. Backups carry syncs; a
   restored one is off. Migration 39.
+- **Synced tables both ways** (step 8.3b): a sync can also send — only,
+  or both ways — through an action that makes a remote record (whose
+  answer gives the key) and one that changes it; each run sends the
+  records changed here since both sides last agreed. When both sides
+  changed a record, the other system, this table or the newer change
+  wins, as chosen. Runs count what they sent and the conflicts. A field
+  a sync fills can no longer be renamed, retyped or deleted while the
+  sync names it. Deletions are not carried over. Migration 40.
 - **Private addresses are refused** for host names (step 8.2): a name in
   `http.allow` that leads to the loopback, a private network or a
   link-local address is no longer called — by `nx.http`, webhooks or

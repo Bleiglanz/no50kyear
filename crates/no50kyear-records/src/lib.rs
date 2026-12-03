@@ -307,12 +307,13 @@ impl<'a> Records<'a> {
         if field.settings.formula.is_some() || field.settings.rollup.is_some() {
             return false;
         }
-        // What a sync brings in is the other system's (plan 8.3).
+        // What a sync brings in is the other system's, and so is the key of
+        // a sync that sends (plan 8.3).
         if !self.syncing
             && self
                 .catalog
                 .sync(self.table.id)
-                .is_some_and(|s| s.def.fills(&field.internal_name))
+                .is_some_and(|s| s.def.holds(&field.internal_name))
         {
             return false;
         }
@@ -532,7 +533,11 @@ impl<'a> Records<'a> {
         }
     }
 
-    async fn find(&self, conn: &mut PgConnection, id: i64) -> Result<Option<Record>, Error> {
+    pub(crate) async fn find(
+        &self,
+        conn: &mut PgConnection,
+        id: i64,
+    ) -> Result<Option<Record>, Error> {
         let fields = self.readable();
         let (sql, values) = no50kyear_query::select_one(self.target(), &fields, id);
         let row = sqlx::query_with(sqlx::AssertSqlSafe(sql), values)

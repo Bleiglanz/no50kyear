@@ -794,9 +794,10 @@ credentials (the workspace's settings, “Connections”; administrators).
 
 ### Synced tables
 
-A table can take its records from another system (the table's builder
-page, “Sync with another system”; administrators). It reads a **list** —
-an action of a connection that reads a list (see above) — page by page.
+A table can take its records from another system, send its own changes
+there, or both (the table's builder page, “Sync with another system”;
+administrators). It reads a **list** — an action of a connection that
+reads a list (see above) — page by page.
 
 - **Settings:** the list, an input for its action if it needs one (a
   JSON object such as `{"status": "active"}`), the **key field** — a
@@ -811,19 +812,49 @@ an action of a connection that reads a list (see above) — page by page.
   automations; records not in the list stay. “Sync now” starts one; one
   runs at a time. A run that stops (a restart, the other side not
   answering) goes on with the page it stood at.
-- **The fields the sync fills** can only be changed by it while it is
-  there: in the grid, the form and through the API they are read only.
-  Other fields of the table stay everyone's to write.
+- **Direction:** *read from the other system* (as above), *send to the
+  other system*, or *both ways*. A sync that sends needs two actions of
+  the connection that send a body (POST, PUT or PATCH): one that makes a
+  remote record and answers with it — the sync takes the key from the
+  answer, at the key's place — and one that changes the remote record of
+  a key; a placeholder in its path, such as `/items/{sku}`, takes the
+  value the sync sends at the place of the same name (`/sku`). What is
+  sent is a remote record built from the fields at their places: numbers
+  as numbers, truth values as such, an empty field as `null`, anything
+  else as the text an export writes.
+- **Sending:** after reading (both ways) or alone, a run goes through
+  the table and sends each record changed here since both sides last
+  agreed — a record without a key is made in the other system, which
+  gives it its key; the others are changed there. A record the other
+  system refuses is in the run's log with the reason and is tried again
+  at the next run.
+- **When both sides changed a record** since they last agreed, the sync
+  decides as you chose: *the other system wins* (its values are taken),
+  *this table wins* (the table's values are sent), or *the newer change
+  wins* — then say where a remote record says when it changed (a JSON
+  Pointer to an RFC 3339 time, such as `/updated_at`); without such a
+  time the table wins. Each conflict is counted in the run's log.
+- **The fields the sync fills** can only be changed by it while it only
+  reads: in the grid, the form and through the API they are read only.
+  A sync that sends leaves them to everyone except the key, which only
+  the sync writes. Other fields of the table stay everyone's to write; a
+  field the sync fills cannot be renamed, given another type or deleted
+  until the sync no longer names it.
 - **The log:** each run with what started it, the pages and records it
-  read, how many were new, changed, unchanged or not taken — with the key
-  and the reason of the first 50 not taken. Each page is also in the log
-  of the connection.
+  read, how many were new, changed, unchanged or not taken, how many it
+  sent and how many conflicts it met — with the key and the reason of
+  the first 50 not taken. Each page and each record sent is also in the
+  log of the connection.
 - Ending the sync leaves the records; their fields can then be changed
   again. A connection a synced table reads through cannot be deleted. A
   backup carries the sync; restored, it is off until switched on (the
-  credentials of its connection must be set again first).
-- Not yet: writing back to the other system, and a choice who wins when
-  both sides changed a record (step 8.3b).
+  credentials of its connection must be set again first), and it knows
+  none of the records yet: at its first run both ways, a record found on
+  both sides counts as changed on both, and the choice of who wins
+  decides.
+- Deleting is not carried over in either direction: a record deleted
+  here is made again by the next run that reads it, and one gone from
+  the other system stays here.
 
 ### App bundles and templates (since 0.8)
 

@@ -907,11 +907,11 @@ Administratoren).
 
 ### Synchronisierte Tabellen
 
-Eine Tabelle kann ihre Datensätze aus einem anderen System übernehmen
-(Seite der Tabelle im Baumodus, „Mit einem anderen System
-synchronisieren“; Administratoren). Sie liest eine **Liste** — eine
-Aktion einer Verbindung, die eine Liste liest (siehe oben) — Seite für
-Seite.
+Eine Tabelle kann ihre Datensätze aus einem anderen System übernehmen,
+ihre eigenen Änderungen dorthin schicken, oder beides (Seite der Tabelle
+im Baumodus, „Mit einem anderen System synchronisieren“;
+Administratoren). Sie liest eine **Liste** — eine Aktion einer
+Verbindung, die eine Liste liest (siehe oben) — Seite für Seite.
 
 - **Einstellungen:** die Liste, eine Eingabe für ihre Aktion, falls sie
   eine braucht (ein JSON-Objekt wie `{"status": "active"}`), das
@@ -930,22 +930,57 @@ Seite.
   läuft immer nur einer. Ein Lauf, der stehen bleibt (ein Neustart, die
   Gegenseite antwortet nicht), macht mit der Seite weiter, an der er
   stand.
+- **Richtung:** *aus dem anderen System lesen* (wie oben), *an das
+  andere System schicken* oder *in beide Richtungen*. Eine
+  Synchronisierung, die schickt, braucht zwei Aktionen der Verbindung,
+  die einen Inhalt schicken (POST, PUT oder PATCH): eine, die einen
+  entfernten Datensatz anlegt und mit ihm antwortet — die
+  Synchronisierung nimmt den Schlüssel aus der Antwort, an der Stelle des
+  Schlüssels —, und eine, die den entfernten Datensatz eines Schlüssels
+  ändert; ein Platzhalter in ihrem Pfad wie `/items/{sku}` nimmt den
+  Wert, den die Synchronisierung an der gleichnamigen Stelle (`/sku`)
+  schickt. Geschickt wird ein entfernter Datensatz aus den Feldern an
+  ihren Stellen: Zahlen als Zahlen, Wahrheitswerte als solche, ein leeres
+  Feld als `null`, alles andere als der Text, den ein Export schreibt.
+- **Schicken:** nach dem Lesen (in beide Richtungen) oder allein geht ein
+  Lauf durch die Tabelle und schickt jeden Datensatz, der hier geändert
+  wurde, seit beide Seiten zuletzt übereinstimmten — ein Datensatz ohne
+  Schlüssel wird im anderen System angelegt, das ihm seinen Schlüssel
+  gibt; die anderen werden dort geändert. Ein Datensatz, den das andere
+  System ablehnt, steht mit dem Grund im Protokoll des Laufs und wird
+  beim nächsten Lauf wieder versucht.
+- **Wenn beide Seiten einen Datensatz geändert haben,** seit sie zuletzt
+  übereinstimmten, entscheidet die Synchronisierung, wie Sie gewählt
+  haben: *gewinnt das andere System* (seine Werte werden übernommen),
+  *gewinnt diese Tabelle* (die Werte der Tabelle werden geschickt) oder
+  *gewinnt die neuere Änderung* — dann geben Sie an, wo ein entfernter
+  Datensatz sagt, wann er geändert wurde (ein JSON Pointer auf eine Zeit
+  nach RFC 3339, etwa `/updated_at`); ohne eine solche Zeit gewinnt die
+  Tabelle. Jeder Konflikt wird im Protokoll des Laufs gezählt.
 - **Die Felder, die die Synchronisierung füllt,** kann nur sie ändern,
-  solange es sie gibt: im Raster, im Formular und über die API sind sie
-  schreibgeschützt. Die übrigen Felder der Tabelle bleiben für alle
-  beschreibbar.
+  solange sie nur liest: im Raster, im Formular und über die API sind sie
+  schreibgeschützt. Eine Synchronisierung, die schickt, lässt sie allen
+  außer dem Schlüssel, den nur sie schreibt. Die übrigen Felder der
+  Tabelle bleiben für alle beschreibbar; ein Feld, das die
+  Synchronisierung füllt, lässt sich nicht umbenennen, im Typ ändern oder
+  löschen, solange sie es nennt.
 - **Das Protokoll:** jeder Lauf mit seinem Auslöser, den gelesenen Seiten
   und Datensätzen, wie viele neu, geändert, unverändert oder nicht
-  übernommen waren — mit Schlüssel und Grund der ersten 50 nicht
-  übernommenen. Jede Seite steht auch im Protokoll der Verbindung.
+  übernommen waren, wie viele er geschickt hat und auf wie viele
+  Konflikte er stieß — mit Schlüssel und Grund der ersten 50 nicht
+  übernommenen. Jede Seite und jeder geschickte Datensatz steht auch im
+  Protokoll der Verbindung.
 - Wird die Synchronisierung beendet, bleiben die Datensätze; ihre Felder
   lassen sich dann wieder ändern. Eine Verbindung, über die eine
   synchronisierte Tabelle liest, lässt sich nicht löschen. Eine Sicherung
   enthält die Synchronisierung; wiederhergestellt ist sie aus, bis man sie
   einschaltet (zuvor müssen die Zugangsdaten ihrer Verbindung neu gesetzt
-  werden).
-- Noch nicht: das Zurückschreiben in das andere System und die Wahl, wer
-  gewinnt, wenn beide Seiten einen Datensatz geändert haben (Schritt 8.3b).
+  werden), und sie kennt noch keinen der Datensätze: Beim ersten Lauf in
+  beide Richtungen gilt ein Datensatz, den es auf beiden Seiten gibt, als
+  auf beiden geändert, und die Wahl, wer gewinnt, entscheidet.
+- Löschen wird in keiner Richtung übertragen: Ein hier gelöschter
+  Datensatz wird vom nächsten Lauf, der ihn liest, wieder angelegt, und
+  einer, den es im anderen System nicht mehr gibt, bleibt hier.
 
 ### App-Pakete und Vorlagen (ab 0.8)
 

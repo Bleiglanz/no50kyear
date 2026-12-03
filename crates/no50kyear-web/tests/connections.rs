@@ -456,7 +456,9 @@ async fn an_automation_calls_an_action_once_its_write_is_saved_and_a_backup_keep
         )
         .await;
     assert!(
-        fewer.body.contains("An automation or a synced table uses the action"),
+        fewer
+            .body
+            .contains("An automation or a synced table uses the action"),
         "{}",
         fewer.body
     );

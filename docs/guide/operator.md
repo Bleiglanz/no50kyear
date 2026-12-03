@@ -478,7 +478,12 @@ while it waits for a page, imports each page in a transaction of its
 own, and keeps where the next page starts in `meta.sync_run`, so a run
 that a restart interrupts goes on from there. A job reads at most 20
 pages and hands on to the next; a run reads at most 10 000. Runs are in
-`meta.sync_run` (the newest 200 per sync).
+`meta.sync_run` (the newest 200 per sync). A sync that sends (since
+step 8.3b) goes on, in the same run and job, through the table 50
+records at a time and calls the connection once per changed record, again
+with no transaction held; what each side had when they last agreed is in
+`meta.sync_record` (one row per record a sync has met; not in backups —
+a restored sync starts without it).
 
 **The instance key** (`NO50KYEAR_KEY_FILE`, `[instance] key_file`;
 default `instance.key` in the data directory) is 32 random bytes as 64

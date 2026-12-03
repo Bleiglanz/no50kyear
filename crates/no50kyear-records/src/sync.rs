@@ -15,17 +15,29 @@
 //!   page the run keeps where the next one starts, so a run that stopped
 //!   goes on from there. A page goes the way of a file import
 //!   ([`Records::import_each`]): the same checks, the same automations.
+//! * A sync that sends (plan 8.3b, PROGRESS Q156) knows each record it has
+//!   met (`meta.sync_record`): the revision the record had when both sides
+//!   last agreed and the values the other system gave last. Reading, a
+//!   remote record that changed is taken unless the record changed here as
+//!   well — then the sync's [`Wins`] decides. Sending, a run goes through
+//!   the table in batches ([`Records::sync_outgoing`]) and sends each record
+//!   whose revision is not the agreed one, with no transaction held, then
+//!   keeps what came of it ([`Records::sync_sent`]). Deletions are not
+//!   carried either way.
+
+use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use no50kyear_core::catalog::Sync;
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::i18n::Locale;
-use no50kyear_core::sync::{SyncDef, text_at};
+use no50kyear_core::sync::{Direction, SyncDef, Wins, instant_of, text_at};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 
+use crate::export::Cell;
 use crate::import::{Done, Mode, Parsed, Plan};
-use crate::{Records, internal};
+use crate::{PageRequest, Records, internal};
 
 /// The job of a run: payload `run` (id), or `sync` (id) for a run the
 /// schedule starts.
@@ -38,6 +50,8 @@ pub const PAGES_MAX: i32 = 10_000;
 const PROBLEMS_KEPT: usize = 50;
 /// Runs kept per sync.
 const RUNS_KEPT: i64 = 200;
+/// Records a sending step looks at.
+pub const PUSH_BATCH: u32 = 50;
 /// A run that has not moved for this long counts as stopped.
 const STALE_MINUTES: i32 = 60;
 
@@ -55,6 +69,9 @@ pub struct Run {
     pub changed: i32,
     pub unchanged: i32,
     pub rejected: i32,
+    /// Records sent to the other system, and conflicts met.
+    pub sent: i32,
+    pub conflicts: i32,
     pub problems: Vec<Problem>,
     /// The error code that ended it.
     pub error: Option<String>,
@@ -87,7 +104,47 @@ pub struct PageDone {
     pub created: i32,
     pub changed: i32,
     pub unchanged: i32,
+    pub sent: i32,
+    pub conflicts: i32,
     pub problems: Vec<Problem>,
+}
+
+/// A record to send: made remotely if it has no key yet, else changed.
+#[derive(Debug, Clone)]
+pub struct Outgoing {
+    pub record: i64,
+    /// Its revision when it was read.
+    pub rev: i64,
+    /// Its key; None: not in the other system yet.
+    pub key: Option<String>,
+    /// The remote record its values make.
+    pub body: Value,
+}
+
+/// The records of a batch that changed here, and where the next batch
+/// starts (None after the last).
+#[derive(Debug, Clone)]
+pub struct OutgoingBatch {
+    pub records: Vec<Outgoing>,
+    pub next: Option<String>,
+}
+
+/// What became of sending a record.
+#[derive(Debug, Clone)]
+pub enum Sent {
+    /// The other system took it; its answer (the made record, for a new
+    /// one).
+    Taken(Value),
+    /// It refused or failed with this error code.
+    Refused(String),
+}
+
+/// What a sync knows of a record it has met.
+#[derive(Debug, Clone)]
+struct Known {
+    record: i64,
+    rev: Option<i64>,
+    remote: Option<Vec<String>>,
 }
 
 /// A run being made, as its job reads it.
@@ -98,6 +155,8 @@ pub struct Running {
     pub state: String,
     pub cursor: Option<Value>,
     pub pages: i32,
+    /// `pull` or `push`.
+    pub phase: String,
     pub started_at: DateTime<Utc>,
 }
 
@@ -150,6 +209,17 @@ impl<'a> Records<'a> {
             .is_none_or(|a| a.records.is_none())
         {
             return Err(bad(FieldError::new("action", "sync.action_not_a_list")));
+        }
+        if def.direction.pushes() {
+            for (name, action) in [("create", &def.create), ("update", &def.update)] {
+                let found = action.as_deref().and_then(|a| connection.def.action(a));
+                let Some(found) = found.filter(|a| a.method.has_body()) else {
+                    return Err(bad(FieldError::new(name, "sync.action_not_a_write")));
+                };
+                if !def.placeholders_ok(&found.path) {
+                    return Err(bad(FieldError::new(name, "sync.placeholder_not_sent")));
+                }
+            }
         }
         if let Some(schedule) = &def.schedule
             && no50kyear_jobs::schedule::next_run(&schedule.cron, &schedule.time_zone, Utc::now())
@@ -230,13 +300,15 @@ impl<'a> Records<'a> {
             i32,
             i32,
             i32,
+            i32,
+            i32,
             Value,
             Option<String>,
             DateTime<Utc>,
             Option<DateTime<Utc>>,
         );
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, trigger, state, pages, read, created, changed, unchanged, rejected, problems, error, started_at, done_at \
+            "SELECT id, trigger, state, pages, read, created, changed, unchanged, rejected, sent, conflicts, problems, error, started_at, done_at \
              FROM meta.sync_run WHERE sync_id = $1 ORDER BY id DESC LIMIT $2",
         )
         .bind(found.id)
@@ -257,6 +329,8 @@ impl<'a> Records<'a> {
                     changed,
                     unchanged,
                     rejected,
+                    sent,
+                    conflicts,
                     problems,
                     error,
                     started_at,
@@ -271,6 +345,8 @@ impl<'a> Records<'a> {
                     changed,
                     unchanged,
                     rejected,
+                    sent,
+                    conflicts,
                     problems: problems_of(&problems),
                     error,
                     started_at,
@@ -311,8 +387,8 @@ impl<'a> Records<'a> {
             return Err(Error::new(ErrorKind::Conflict, "sync.running"));
         }
         let run: i64 = sqlx::query_scalar(
-            "INSERT INTO meta.sync_run (workspace_id, sync_id, trigger, created_by) \
-             VALUES ($1, $2, $3, (SELECT meta.ctx_user())) RETURNING id",
+            "INSERT INTO meta.sync_run (workspace_id, sync_id, trigger, phase, created_by) \
+             VALUES ($1, $2, $3, $4, (SELECT meta.ctx_user())) RETURNING id",
         )
         .bind(workspace)
         .bind(found.id)
@@ -320,6 +396,11 @@ impl<'a> Records<'a> {
             "schedule"
         } else {
             "manual"
+        })
+        .bind(if found.def.direction.pulls() {
+            "pull"
+        } else {
+            "push"
         })
         .fetch_one(&mut *conn)
         .await
@@ -353,6 +434,9 @@ impl<'a> Records<'a> {
         def: &SyncDef,
         remote: &[Value],
     ) -> Result<PageDone, Error> {
+        if def.direction == Direction::Both {
+            return self.sync_page_both(conn, def, remote).await;
+        }
         let me = self.as_sync();
         let header: Vec<String> = def.fields().map(str::to_string).collect();
         let paths: Vec<&str> = std::iter::once(def.key.path.as_str())
@@ -394,6 +478,389 @@ impl<'a> Records<'a> {
         }
         Ok(done)
     }
+
+    /// [`Self::sync_page`] of a sync both ways: a remote record is taken
+    /// if it is new here, or if it changed there and not here; if both
+    /// changed since they last agreed, the sync's [`Wins`] decides. What
+    /// the other system said is kept for each record either way.
+    async fn sync_page_both(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+        remote: &[Value],
+    ) -> Result<PageDone, Error> {
+        let me = self.as_sync();
+        let sync = self.sync().ok_or_else(not_found)?;
+        let key_field = self
+            .table
+            .field(&def.key.field)
+            .ok_or_else(|| bad(FieldError::new("key", "sync.key_not_valid")))?;
+        let texts: Vec<Vec<String>> = remote.iter().map(|r| def.texts(r)).collect();
+        let keys: Vec<String> = texts.iter().map(|t| t[0].trim().to_string()).collect();
+        let known = known_by_key(conn, sync.id, &keys).await?;
+        let mut done = PageDone::default();
+        // The rows to take, and what is kept of the others.
+        let mut taken: Vec<usize> = Vec::new();
+        for (n, record) in remote.iter().enumerate() {
+            let key = &keys[n];
+            if key.is_empty() {
+                // The import says what is wrong with it.
+                taken.push(n);
+                continue;
+            }
+            let was = known.get(key);
+            let local = match was {
+                Some(k) => me.find(conn, k.record).await?,
+                None => None,
+            };
+            let local = match local {
+                Some(local) => Some(local),
+                None => me.by_key_text(conn, key_field, key).await?,
+            };
+            let Some(local) = local else {
+                taken.push(n);
+                continue;
+            };
+            let remote_changed = was.and_then(|k| k.remote.as_ref()) != Some(&texts[n]);
+            let local_changed =
+                was.is_none_or(|k| k.record != local.id || k.rev != Some(local.rev));
+            let take = if !remote_changed {
+                false
+            } else if !local_changed {
+                true
+            } else {
+                done.conflicts += 1;
+                match def.wins {
+                    Wins::Remote => true,
+                    Wins::Table => false,
+                    Wins::Newest => def
+                        .updated
+                        .as_deref()
+                        .and_then(|p| instant_of(&text_at(record, p)))
+                        .is_some_and(|there| there > local.updated_at),
+                }
+            };
+            if take {
+                taken.push(n);
+            } else {
+                done.unchanged += 1;
+                if remote_changed {
+                    // Seen, not taken: the record stays changed here and is
+                    // sent.
+                    let rev = if local_changed {
+                        was.filter(|k| k.record == local.id).and_then(|k| k.rev)
+                    } else {
+                        Some(local.rev)
+                    };
+                    keep(conn, sync, local.id, key, rev, &texts[n]).await?;
+                }
+            }
+        }
+        if taken.is_empty() {
+            return Ok(done);
+        }
+        let header: Vec<String> = def.fields().map(str::to_string).collect();
+        let parsed = Parsed {
+            header: header.clone(),
+            rows: taken.iter().map(|n| texts[*n].clone()).collect(),
+        };
+        let plan = Plan {
+            mapping: header.iter().cloned().map(Some).collect(),
+            mode: Mode::Upsert,
+            key: Some(def.key.field.clone()),
+            style: Locale::En,
+            automations: true,
+        };
+        let each = me
+            .import_each(conn, &parsed, &plan, chrono_tz::Tz::UTC)
+            .await?;
+        for (n, outcome) in taken.iter().zip(each) {
+            match outcome {
+                Done::Rejected(error) => {
+                    let first = error.fields.first();
+                    done.problems.push(Problem {
+                        key: keys[*n].clone(),
+                        field: first.map(|f| f.field.clone()),
+                        code: first.map_or(error.code, |f| f.code).to_string(),
+                    });
+                    continue;
+                }
+                Done::Created => done.created += 1,
+                Done::Changed => done.changed += 1,
+                Done::Unchanged => done.unchanged += 1,
+            }
+            // Both sides agree now.
+            if let Some(local) = me.by_key_text(conn, key_field, &keys[*n]).await? {
+                keep(conn, sync, local.id, &keys[*n], Some(local.rev), &texts[*n]).await?;
+            }
+        }
+        Ok(done)
+    }
+
+    /// The records of the batch after `after` that changed here since both
+    /// sides last agreed (or were never sent), with the remote record each
+    /// makes: for a sync that sends.
+    pub async fn sync_outgoing(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+        after: Option<String>,
+    ) -> Result<OutgoingBatch, Error> {
+        let me = self.as_sync();
+        let sync = self.sync().ok_or_else(not_found)?;
+        let fields: Vec<_> = def
+            .fields()
+            .filter_map(|name| self.table.field(name))
+            .collect();
+        if fields.len() != def.fields().count() {
+            return Err(Error::new(ErrorKind::NotValid, "sync.field_unknown"));
+        }
+        let page = me
+            .page(
+                conn,
+                &PageRequest {
+                    after,
+                    limit: PUSH_BATCH,
+                    ..PageRequest::default()
+                },
+            )
+            .await?;
+        let ids: Vec<i64> = page.records.iter().map(|r| r.id).collect();
+        let agreed: Vec<(i64, String, Option<i64>)> = sqlx::query_as(
+            "SELECT record_id, key, rev FROM meta.sync_record WHERE sync_id = $1 AND record_id = ANY($2)",
+        )
+        .bind(sync.id)
+        .bind(&ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(internal)?;
+        let changed: Vec<_> = page
+            .records
+            .iter()
+            .filter(|r| {
+                agreed
+                    .iter()
+                    .find(|(id, _, _)| *id == r.id)
+                    .is_none_or(|(_, _, rev)| *rev != Some(r.rev))
+            })
+            .cloned()
+            .collect();
+        let people = if fields
+            .iter()
+            .any(|f| f.ty == no50kyear_core::catalog::FieldType::User)
+        {
+            me.people(conn).await?
+        } else {
+            Vec::new()
+        };
+        let named = me
+            .export_names(conn, &changed, &fields, Locale::En, chrono_tz::UTC)
+            .await?;
+        let records = changed
+            .iter()
+            .map(|record| {
+                let values: Vec<Value> = fields
+                    .iter()
+                    .map(|f| {
+                        sent_value(&me.cell(f, record.value(f.id), &people, &named, Locale::En))
+                    })
+                    .collect();
+                let key = match &values[0] {
+                    Value::Null => None,
+                    Value::String(s) if s.is_empty() => None,
+                    Value::String(s) => Some(s.clone()),
+                    other => Some(other.to_string()),
+                };
+                // A record the other system makes gets its key there.
+                let mut body = def.remote(&values);
+                if key.is_none()
+                    && let Some(name) = def.key.path.strip_prefix('/').filter(|n| !n.contains('/'))
+                    && let Value::Object(object) = &mut body
+                {
+                    object.remove(&name.replace("~1", "/").replace("~0", "~"));
+                }
+                Outgoing {
+                    record: record.id,
+                    rev: record.rev,
+                    key,
+                    body,
+                }
+            })
+            .collect();
+        Ok(OutgoingBatch {
+            records,
+            next: page.next,
+        })
+    }
+
+    /// Keeps what came of sending a batch: a record the other system took
+    /// agrees now — a new one gets the key of the answer, written as the
+    /// sync —, a refused one is a problem. Gives what the batch came to.
+    pub async fn sync_sent(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+        sent: &[(Outgoing, Sent)],
+    ) -> Result<PageDone, Error> {
+        let me = self.as_sync();
+        let sync = self.sync().ok_or_else(not_found)?;
+        let key_field = self
+            .table
+            .field(&def.key.field)
+            .ok_or_else(|| bad(FieldError::new("key", "sync.key_not_valid")))?;
+        let mut done = PageDone::default();
+        for (out, what) in sent {
+            let named = || {
+                out.key
+                    .clone()
+                    .unwrap_or_else(|| format!("#{}", out.record))
+            };
+            let answer = match what {
+                Sent::Taken(answer) => answer,
+                Sent::Refused(code) => {
+                    done.problems.push(Problem {
+                        key: named(),
+                        field: None,
+                        code: code.clone(),
+                    });
+                    continue;
+                }
+            };
+            let mut texts = def.texts(&out.body);
+            let (key, rev) = match &out.key {
+                Some(key) => (key.clone(), Some(out.rev)),
+                None => {
+                    // The other system names the record it made.
+                    let key = text_at(answer, &def.key.path).trim().to_string();
+                    if key.is_empty() {
+                        done.problems.push(Problem {
+                            key: named(),
+                            field: Some(def.key.field.clone()),
+                            code: Error::new(ErrorKind::NotValid, "sync.no_key_in_answer")
+                                .code
+                                .into(),
+                        });
+                        continue;
+                    }
+                    let value = match me.key_value(conn, key_field, &key).await {
+                        Ok(value) => value,
+                        Err(problem) => {
+                            done.problems.push(Problem {
+                                key,
+                                field: Some(problem.field.clone()),
+                                code: problem.code.to_string(),
+                            });
+                            continue;
+                        }
+                    };
+                    let Some(now) = me.find(conn, out.record).await? else {
+                        continue;
+                    };
+                    let written = me
+                        .update(conn, now.id, now.rev, &[(def.key.field.clone(), value)])
+                        .await;
+                    let written = match written {
+                        Ok(written) => written,
+                        Err(e) if e.kind == ErrorKind::Internal => return Err(e),
+                        Err(e) => {
+                            let first = e.fields.first();
+                            done.problems.push(Problem {
+                                key,
+                                field: first.map(|f| f.field.clone()),
+                                code: first.map_or(e.code, |f| f.code).to_string(),
+                            });
+                            continue;
+                        }
+                    };
+                    texts[0] = key.clone();
+                    // Changed here meanwhile: it is sent again.
+                    let rev = (now.rev == out.rev).then_some(written.rev);
+                    (key, rev)
+                }
+            };
+            keep(conn, sync, out.record, &key, rev, &texts).await?;
+            done.sent += 1;
+        }
+        Ok(done)
+    }
+}
+
+/// A value as it is sent: a number as a JSON number, a truth value as one,
+/// nothing as null, anything else as its text.
+fn sent_value(cell: &Cell) -> Value {
+    match cell {
+        Cell::Empty => Value::Null,
+        Cell::Bool(b) => Value::Bool(*b),
+        Cell::Number(n) => n
+            .parse::<serde_json::Number>()
+            .map_or_else(|_| Value::String(n.clone()), Value::Number),
+        other => Value::String(other.text()),
+    }
+}
+
+/// What sync `sync` knows of the records of these keys.
+async fn known_by_key(
+    conn: &mut PgConnection,
+    sync: i64,
+    keys: &[String],
+) -> Result<HashMap<String, Known>, Error> {
+    let rows: Vec<(String, i64, Option<i64>, Option<Value>)> = sqlx::query_as(
+        "SELECT key, record_id, rev, remote FROM meta.sync_record WHERE sync_id = $1 AND key = ANY($2)",
+    )
+    .bind(sync)
+    .bind(keys)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(internal)?;
+    Ok(rows
+        .into_iter()
+        .map(|(key, record, rev, remote)| {
+            let remote = remote.and_then(|r| serde_json::from_value(r).ok());
+            (
+                key,
+                Known {
+                    record,
+                    rev,
+                    remote,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Keeps what sync `sync` knows of a record: its key, the revision both
+/// sides agree on (None: changed here), what the other system has.
+async fn keep(
+    conn: &mut PgConnection,
+    sync: &Sync,
+    record: i64,
+    key: &str,
+    rev: Option<i64>,
+    remote: &[String],
+) -> Result<(), Error> {
+    // A key moves to the record that has it now.
+    sqlx::query("DELETE FROM meta.sync_record WHERE sync_id = $1 AND key = $2 AND record_id <> $3")
+        .bind(sync.id)
+        .bind(key)
+        .bind(record)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+    sqlx::query(
+        "INSERT INTO meta.sync_record (workspace_id, sync_id, record_id, key, rev, remote) \
+         VALUES ((SELECT workspace_id FROM meta.sync WHERE id = $1), $1, $2, $3, $4, $5) \
+         ON CONFLICT (sync_id, record_id) DO UPDATE SET key = EXCLUDED.key, rev = EXCLUDED.rev, \
+           remote = EXCLUDED.remote, seen_at = now()",
+    )
+    .bind(sync.id)
+    .bind(record)
+    .bind(key)
+    .bind(rev)
+    .bind(json!(remote))
+    .execute(&mut *conn)
+    .await
+    .map_err(internal)?;
+    Ok(())
 }
 
 async fn announce(conn: &mut PgConnection, workspace: i64) -> Result<(), Error> {
@@ -446,24 +913,25 @@ pub async fn status_of(conn: &mut PgConnection, id: i64) -> Result<Status, Error
 
 /// Run `id` as its job reads it; None if it is gone.
 pub async fn running(conn: &mut PgConnection, id: i64) -> Result<Option<Running>, Error> {
-    type Row = (i64, i64, String, Option<Value>, i32, DateTime<Utc>);
+    type Row = (i64, i64, String, Option<Value>, i32, String, DateTime<Utc>);
     let row: Option<Row> = sqlx::query_as(
-        "SELECT id, sync_id, state, cursor, pages, started_at FROM meta.sync_run WHERE id = $1",
+        "SELECT id, sync_id, state, cursor, pages, phase, started_at FROM meta.sync_run WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(internal)?;
-    Ok(
-        row.map(|(id, sync_id, state, cursor, pages, started_at)| Running {
+    Ok(row.map(
+        |(id, sync_id, state, cursor, pages, phase, started_at)| Running {
             id,
             sync_id,
             state,
             cursor,
             pages,
+            phase,
             started_at,
-        }),
-    )
+        },
+    ))
 }
 
 /// Keeps what a page came to, and where the next one starts, in the
@@ -483,6 +951,7 @@ pub async fn page_done(
     sqlx::query(
         "UPDATE meta.sync_run SET pages = pages + 1, read = read + $2, created = created + $3, \
            changed = changed + $4, unchanged = unchanged + $5, rejected = rejected + $6, \
+           sent = sent + $10, conflicts = conflicts + $11, \
            problems = CASE WHEN jsonb_array_length(problems) >= $8 THEN problems \
                            ELSE (SELECT coalesce(jsonb_agg(p), '[]') FROM (SELECT p FROM jsonb_array_elements(problems || $7) p LIMIT $8) kept) END, \
            cursor = $9, done_at = now() \
@@ -497,9 +966,22 @@ pub async fn page_done(
     .bind(Value::Array(problems))
     .bind(PROBLEMS_KEPT as i32)
     .bind(next)
+    .bind(done.sent)
+    .bind(done.conflicts)
     .execute(&mut *conn)
     .await
     .map_err(internal)?;
+    Ok(())
+}
+
+/// Turns run `run` from reading the other system to sending what changed
+/// here, from the first record.
+pub async fn to_push(conn: &mut PgConnection, run: i64) -> Result<(), Error> {
+    sqlx::query("UPDATE meta.sync_run SET phase = 'push', cursor = NULL WHERE id = $1")
+        .bind(run)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
     Ok(())
 }
 

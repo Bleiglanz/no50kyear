@@ -8,7 +8,14 @@
 //! `/customer/name`, as for inbound webhooks); one field is the key that
 //! finds the record a remote one is about. A run goes the way of an import:
 //! the same checks, the same automations. The fields a sync fills are read
-//! only for everyone else while it brings data in ([`Direction::Import`]).
+//! only for everyone else while it only brings data in
+//! ([`Direction::Import`]); a sync that sends ([`Direction::Export`],
+//! [`Direction::Both`], plan 8.3b, PROGRESS Q156) keeps only its key so.
+//!
+//! Sending goes through two actions of the connection: one that makes a
+//! remote record and answers with it (its key at the key's place), and one
+//! that changes the record a key names. Their body is the remote record
+//! built from the field values at the same places ([`SyncDef::remote`]).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -25,13 +32,71 @@ pub enum Direction {
     /// From the other system into the table; the other system wins.
     #[default]
     Import,
+    /// From the table to the other system; the table wins.
+    Export,
+    /// Both ways; who wins a conflict is [`Wins`].
+    Both,
 }
 
 impl Direction {
     pub fn as_str(self) -> &'static str {
         match self {
             Direction::Import => "import",
+            Direction::Export => "export",
+            Direction::Both => "both",
         }
+    }
+
+    pub fn parse(name: &str) -> Option<Direction> {
+        [Direction::Import, Direction::Export, Direction::Both]
+            .into_iter()
+            .find(|d| d.as_str() == name)
+    }
+
+    /// Whether a run reads the other system.
+    pub fn pulls(self) -> bool {
+        matches!(self, Direction::Import | Direction::Both)
+    }
+
+    /// Whether a run sends what changed in the table.
+    pub fn pushes(self) -> bool {
+        matches!(self, Direction::Export | Direction::Both)
+    }
+}
+
+/// Who wins when a record changed on both sides since they last agreed
+/// (the plan's "source wins", "target wins", "newest wins": the source is
+/// the other system).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wins {
+    /// The other system's values are taken.
+    #[default]
+    Remote,
+    /// The table's values are sent.
+    Table,
+    /// The side changed last: the remote time at [`SyncDef::updated`]
+    /// against the record's time of change.
+    Newest,
+}
+
+impl Wins {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Wins::Remote => "remote",
+            Wins::Table => "table",
+            Wins::Newest => "newest",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Wins> {
+        [Wins::Remote, Wins::Table, Wins::Newest]
+            .into_iter()
+            .find(|w| w.as_str() == name)
+    }
+
+    fn is_remote(&self) -> bool {
+        *self == Wins::Remote
     }
 }
 
@@ -80,6 +145,20 @@ pub struct SyncDef {
     pub map: Vec<Mapped>,
     #[serde(default)]
     pub direction: Direction,
+    /// The action that makes a remote record (sending ways).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create: Option<String>,
+    /// The action that changes the remote record of a key (sending ways);
+    /// a `{name}` in its path takes the value at `/name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
+    /// Who wins a conflict (both ways).
+    #[serde(default, skip_serializing_if = "Wins::is_remote")]
+    pub wins: Wins,
+    /// Where a remote record says when it was changed last (RFC 3339), for
+    /// [`Wins::Newest`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
 }
@@ -119,6 +198,49 @@ impl SyncDef {
         self.fields().any(|f| f == field)
     }
 
+    /// The places of the fields in a remote record, the key first.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.key.path.as_str()).chain(self.map.iter().map(|m| m.path.as_str()))
+    }
+
+    /// Whether nobody but the sync writes this field: every field it fills
+    /// while it only brings data in, else its key, which the other system
+    /// gives.
+    pub fn holds(&self, field: &str) -> bool {
+        match self.direction {
+            Direction::Import => self.fills(field),
+            Direction::Export | Direction::Both => self.key.field == field,
+        }
+    }
+
+    /// The texts a remote record has at the sync's places, the key first:
+    /// what a run compares with what it saw last.
+    pub fn texts(&self, record: &Value) -> Vec<String> {
+        self.paths().map(|p| text_at(record, p)).collect()
+    }
+
+    /// A remote record of field values (in the order of [`Self::fields`],
+    /// null for none), each at its place. A place inside a list, or under a
+    /// value that is not an object, is left out.
+    pub fn remote(&self, values: &[Value]) -> Value {
+        let mut record = Value::Object(Map::new());
+        for (path, value) in self.paths().zip(values) {
+            if !path.is_empty() {
+                put_at(&mut record, path, value.clone());
+            }
+        }
+        record
+    }
+
+    /// Whether each `{name}` in an action's path is a value the sync
+    /// sends: the one at the place `/name`.
+    pub fn placeholders_ok(&self, path: &str) -> bool {
+        placeholders(path).all(|name| {
+            let place = format!("/{}", name.replace('~', "~0").replace('/', "~1"));
+            self.paths().any(|p| p == place)
+        })
+    }
+
     /// The first problem of the definition as such; whether the names
     /// exist is for the caller, who has the catalog.
     pub fn check(&self) -> Result<(), FieldError> {
@@ -155,8 +277,62 @@ impl SyncDef {
         {
             return Err(FieldError::new("input", "sync.input_not_valid"));
         }
+        if self.direction.pushes() {
+            if self.create.as_deref().is_none_or(str::is_empty) {
+                return Err(FieldError::new("create", "sync.create_missing"));
+            }
+            if self.update.as_deref().is_none_or(str::is_empty) {
+                return Err(FieldError::new("update", "sync.update_missing"));
+            }
+        }
+        if let Some(updated) = &self.updated
+            && (!pointer_ok(updated) || updated.is_empty())
+        {
+            return Err(FieldError::new("updated", "sync.path_not_valid"));
+        }
+        if self.direction == Direction::Both && self.wins == Wins::Newest && self.updated.is_none()
+        {
+            return Err(FieldError::new("updated", "sync.updated_missing"));
+        }
         Ok(())
     }
+}
+
+/// The names of the `{name}` placeholders of an action's path.
+fn placeholders(path: &str) -> impl Iterator<Item = &str> {
+    path.split('{')
+        .skip(1)
+        .filter_map(|part| part.split_once('}').map(|(name, _)| name))
+}
+
+/// Puts `value` at the JSON Pointer `path` of `record`, making the objects
+/// on the way.
+fn put_at(record: &mut Value, path: &str, value: Value) {
+    let parts: Vec<String> = path
+        .split('/')
+        .skip(1)
+        .map(|p| p.replace("~1", "/").replace("~0", "~"))
+        .collect();
+    let mut at = record;
+    for (n, part) in parts.iter().enumerate() {
+        let Value::Object(object) = at else {
+            return;
+        };
+        if n + 1 == parts.len() {
+            object.insert(part.clone(), value);
+            return;
+        }
+        at = object
+            .entry(part.clone())
+            .or_insert_with(|| Value::Object(Map::new()));
+    }
+}
+
+/// A remote time of change, if `text` is one.
+pub fn instant_of(text: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(text.trim())
+        .ok()
+        .map(|t| t.with_timezone(&chrono::Utc))
 }
 
 /// The value at `path` of a remote record as the text an import reads:
@@ -214,5 +390,43 @@ mod tests {
         assert_eq!(text_at(&record, "/stock"), "0");
         assert_eq!(text_at(&record, "/gone"), "");
         assert_eq!(text_at(&record, "/nothing"), "");
+        assert_eq!(d.texts(&record), vec!["B-1", "", "2.5"]);
+    }
+
+    #[test]
+    fn a_sync_that_sends_needs_its_actions_and_builds_remote_records() {
+        let mut d = def();
+        d.direction = Direction::Both;
+        assert_eq!(d.check().unwrap_err().code, "sync.create_missing");
+        d.create = Some("add".into());
+        assert_eq!(d.check().unwrap_err().code, "sync.update_missing");
+        d.update = Some("put".into());
+        assert_eq!(d.check(), Ok(()));
+        d.wins = Wins::Newest;
+        assert_eq!(d.check().unwrap_err().code, "sync.updated_missing");
+        d.updated = Some("/changed".into());
+        assert_eq!(d.check(), Ok(()));
+        // Only the key is the sync's alone when it sends.
+        assert!(d.holds("sku") && !d.holds("name"));
+        d.direction = Direction::Import;
+        assert!(d.holds("name"));
+
+        let built = d.remote(&[json!("B-1"), json!("Bolt"), json!(2.5)]);
+        assert_eq!(
+            built,
+            json!({"sku": "B-1", "name": "Bolt", "price": {"amount": 2.5}})
+        );
+        assert_eq!(d.texts(&built), vec!["B-1", "Bolt", "2.5"]);
+        assert!(d.placeholders_ok("/items/{sku}") && !d.placeholders_ok("/items/{id}"));
+        assert!(d.placeholders_ok("/items"));
+        assert_eq!(
+            instant_of("2026-12-03T10:00:00+01:00")
+                .unwrap()
+                .to_rfc3339(),
+            "2026-12-03T09:00:00+00:00"
+        );
+        // The definition reads back as written.
+        let back: SyncDef = serde_json::from_value(serde_json::to_value(&d).unwrap()).unwrap();
+        assert_eq!(back, d);
     }
 }

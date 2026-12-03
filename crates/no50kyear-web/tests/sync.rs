@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Synced tables (plan 8.3a) through the router and the job, against
+//! Synced tables (plan 8.3a, 8.3b) through the router and the job, against
 //! PostgreSQL and a service on this machine: the sync of a table saved
 //! and checked, a run that reads the list page by page and imports it by
 //! the key, a remote record that does not fit said about, a second run
 //! that changes what changed and sends when the last good one started,
 //! the synced fields read only for people, the connection kept while a
 //! table reads through it, and a backup that brings the sync back off.
+//! Both ways (8.3b): a record made here is made there and gets its key,
+//! what changed on one side goes to the other, a conflict is decided by
+//! the sync's policy, and the fields a sync fills keep their names.
 //!
 //! Olga makes workspace 4 (app `lab`, table `items` with `code` — unique —,
 //! `name`, `price` and `notes`); Bob is an editor there.
@@ -397,4 +400,323 @@ async fn a_table_takes_its_records_from_a_list_page_by_page_and_its_fields_are_t
         scalar_text(&site.t, "SELECT name FROM ws_4_v.items WHERE code = 'B-1'").await,
         "Mine"
     );
+}
+
+/// The other system of a sync both ways: the list as [`service`], `POST
+/// /api/items` makes an item (key `NEW-n`) and answers with it, `PUT
+/// /api/items/{sku}` changes one. What was written is noted.
+async fn writable_service(items: Vec<Value>) -> (u16, Remote) {
+    use axum::extract::{Path, RawQuery};
+    use axum::routing::{get, put};
+    let remote: Remote = Arc::new(Mutex::new((items, Vec::new())));
+    let (listed, made, changed) = (remote.clone(), remote.clone(), remote.clone());
+    let app = axum::Router::new()
+        .route(
+            "/api/items",
+            get(move |RawQuery(query): RawQuery| {
+                let held = listed.clone();
+                async move {
+                    let page: usize = query
+                        .unwrap_or_default()
+                        .split('&')
+                        .find_map(|p| p.strip_prefix("page="))
+                        .and_then(|p| p.parse().ok())
+                        .unwrap_or(1);
+                    let held = held.lock().unwrap();
+                    let items: Vec<Value> = held
+                        .0
+                        .iter()
+                        .skip((page - 1) * 2)
+                        .take(2)
+                        .cloned()
+                        .collect();
+                    axum::Json(json!({ "data": items }))
+                }
+            })
+            .post(move |axum::Json(mut item): axum::Json<Value>| {
+                let held = made.clone();
+                async move {
+                    let mut held = held.lock().unwrap();
+                    held.1.push(format!("POST {item}"));
+                    item["sku"] = json!(format!("NEW-{}", held.0.len()));
+                    held.0.push(item.clone());
+                    (StatusCode::CREATED, axum::Json(item))
+                }
+            }),
+        )
+        .route(
+            "/api/items/{sku}",
+            put(
+                move |Path(sku): Path<String>, axum::Json(item): axum::Json<Value>| {
+                    let held = changed.clone();
+                    async move {
+                        let mut held = held.lock().unwrap();
+                        held.1.push(format!("PUT {sku} {item}"));
+                        let Some(found) = held.0.iter_mut().find(|i| i["sku"] == sku) else {
+                            return StatusCode::NOT_FOUND;
+                        };
+                        for (name, value) in item.as_object().unwrap() {
+                            found[name] = value.clone();
+                        }
+                        StatusCode::OK
+                    }
+                },
+            ),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (port, remote)
+}
+
+const BOTH: &str = "source=erp%2Fitems&key=code&key_path=%2Fsku&map.name=%2Fname&map.price=%2Fprice&map.notes=\
+    &direction=both&create=add&update=put&wins=table&updated=&cron=&time_zone=UTC&enabled=1";
+
+/// The newest run: `state created changed unchanged rejected sent conflicts`.
+async fn last_run(site: &Site) -> String {
+    scalar_text(
+        &site.t,
+        "SELECT concat_ws(' ', state, created, changed, unchanged, rejected, sent, conflicts) \
+         FROM meta.sync_run ORDER BY id DESC LIMIT 1",
+    )
+    .await
+}
+
+async fn row(site: &Site, code: &str) -> String {
+    scalar_text(
+        &site.t,
+        &format!("SELECT concat_ws('|', name, price) FROM ws_4_v.items WHERE code = '{code}'"),
+    )
+    .await
+}
+
+async fn set(site: &Site, olga: &mut Browser, code: &str, field: &str, value: &str) {
+    let (id, rev) = scalar_text(
+        &site.t,
+        &format!("SELECT id || ' ' || rev FROM ws_4_v.items WHERE code = '{code}'"),
+    )
+    .await
+    .split_once(' ')
+    .map(|(i, r)| (i.parse::<i64>().unwrap(), r.parse::<i64>().unwrap()))
+    .unwrap();
+    let changed = olga
+        .json(
+            site,
+            Method::PATCH,
+            RECORDS,
+            &json!({"rows": [{"id": id, "rev": rev, "set": {field: value}}]}).to_string(),
+        )
+        .await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+}
+
+#[tokio::test]
+async fn a_table_synced_both_ways_sends_its_changes_and_a_conflict_goes_by_the_policy() {
+    let (port, remote) = writable_service(items()).await;
+    let site = site_with_outbound(&[format!("http://127.0.0.1:{port}/api")]).await;
+    let mut olga = lab(&site, port).await;
+    // Actions that write: one that makes, one that changes by the key, and
+    // one whose placeholder the sync does not send.
+    let saved = olga
+        .post(
+            &site,
+            "/w/4/settings/connections/erp",
+            &format!(
+                "name=ERP&base_url=http%3A%2F%2F127.0.0.1%3A{port}%2Fapi&auth=none\
+                 &a.0.name=items&a.0.method=GET&a.0.path=%2Fitems&a.0.reads=page&a.0.records=data\
+                 &a.0.param=page&a.0.size_param=per_page&a.0.size=2\
+                 &a.1.name=one&a.1.method=GET&a.1.path=%2Fitems\
+                 &a.2.name=add&a.2.method=POST&a.2.path=%2Fitems\
+                 &a.3.name=put&a.3.method=PUT&a.3.path=%2Fitems%2F%7Bsku%7D\
+                 &a.4.name=by_id&a.4.method=PUT&a.4.path=%2Fitems%2F%7Bid%7D"
+            ),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+
+    let page = olga.get(&site, SYNC).await;
+    assert!(page.body.contains("value=\"both\""), "{}", page.body);
+    for (wrong, says) in [
+        (
+            BOTH.replace("create=add", "create="),
+            "needs the action that makes",
+        ),
+        (BOTH.replace("update=put", "update=one"), "sends a body"),
+        (
+            BOTH.replace("update=put", "update=by_id"),
+            "Each placeholder",
+        ),
+        (BOTH.replace("wins=table", "wins=newest"), "when it changed"),
+    ] {
+        let refused = olga.post(&site, SYNC, &wrong).await;
+        assert!(refused.body.contains(says), "{says}: {}", refused.body);
+    }
+    let saved = olga.post(&site, SYNC, BOTH).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+
+    // A record made here before the first run.
+    let made = olga
+        .json(
+            &site,
+            Method::POST,
+            "/_nx/w/4/a/lab/t/items/records",
+            r#"{"fields": {"name": "Local", "price": "9"}}"#,
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+
+    // The first run takes the list and sends the new record, which gets
+    // the key the other system gave.
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(last_run(&site).await, "done 4 0 0 1 1 0");
+    assert_eq!(row(&site, "NEW-5").await, "Local|9");
+    {
+        let held = remote.lock().unwrap();
+        assert_eq!(held.0[5]["name"], "Local");
+        assert_eq!(held.0[5]["price"], json!(9));
+        assert_eq!(
+            held.1,
+            vec![r#"POST {"name":"Local","price":9}"#.to_string()]
+        );
+    }
+
+    // The key stays the sync's; the other fields are everyone's now.
+    let (id, rev) = scalar_text(
+        &site.t,
+        "SELECT id || ' ' || rev FROM ws_4_v.items WHERE code = 'N-2'",
+    )
+    .await
+    .split_once(' ')
+    .map(|(i, r)| (i.parse::<i64>().unwrap(), r.parse::<i64>().unwrap()))
+    .unwrap();
+    olga.json(
+        &site,
+        Method::PATCH,
+        RECORDS,
+        &json!({"rows": [{"id": id, "rev": rev, "set": {"code": "X"}}]}).to_string(),
+    )
+    .await;
+    assert_eq!(row(&site, "N-2").await, "Nut|0.25");
+
+    // Changed here, changed there, changed on both sides.
+    set(&site, &mut olga, "N-2", "price", "0.3").await;
+    set(&site, &mut olga, "B-1", "name", "Mine").await;
+    {
+        let mut held = remote.lock().unwrap();
+        held.0[0]["name"] = json!("Theirs");
+        held.0[4]["name"] = json!("Big rivet");
+        held.1.clear();
+    }
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    // This table wins: B-1 keeps its name and is sent, with N-2; R-5 is
+    // taken; the others changed nothing.
+    assert_eq!(last_run(&site).await, "done 0 1 4 1 2 1");
+    assert_eq!(row(&site, "B-1").await, "Mine|0.5");
+    assert_eq!(row(&site, "R-5").await, "Big rivet|2");
+    {
+        let held = remote.lock().unwrap();
+        assert_eq!(held.0[0]["name"], "Mine");
+        assert_eq!(held.0[1]["price"], json!(0.3));
+        let mut writes = held.1.clone();
+        writes.sort();
+        assert_eq!(writes.len(), 2, "{writes:?}");
+        assert!(
+            writes[0].starts_with("PUT B-1 ") && writes[1].starts_with("PUT N-2 "),
+            "{writes:?}"
+        );
+    }
+    // Nothing changed since: a run sends nothing.
+    remote.lock().unwrap().1.clear();
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(last_run(&site).await, "done 0 0 5 1 0 0");
+    assert!(remote.lock().unwrap().1.is_empty());
+
+    // The other system wins.
+    let saved = olga
+        .post(&site, SYNC, &BOTH.replace("wins=table", "wins=remote"))
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    set(&site, &mut olga, "B-1", "name", "Mine again").await;
+    remote.lock().unwrap().0[0]["name"] = json!("Theirs again");
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(last_run(&site).await, "done 0 1 4 1 0 1");
+    assert_eq!(row(&site, "B-1").await, "Theirs again|0.5");
+
+    // The newer change wins: the remote one is older.
+    let saved = olga
+        .post(
+            &site,
+            SYNC,
+            &BOTH
+                .replace("wins=table", "wins=newest")
+                .replace("updated=", "updated=%2Fchanged"),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    set(&site, &mut olga, "B-1", "name", "Newer here").await;
+    {
+        let mut held = remote.lock().unwrap();
+        held.0[0]["name"] = json!("Older there");
+        held.0[0]["changed"] = json!("2000-01-01T00:00:00Z");
+    }
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(last_run(&site).await, "done 0 0 5 1 1 1");
+    assert_eq!(row(&site, "B-1").await, "Newer here|0.5");
+    assert_eq!(remote.lock().unwrap().0[0]["name"], "Newer here");
+
+    // Only sending: the list is not read, the change goes there.
+    let saved = olga
+        .post(
+            &site,
+            SYNC,
+            &BOTH.replace("direction=both", "direction=export"),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    set(&site, &mut olga, "W-3", "price", "1.5").await;
+    remote.lock().unwrap().0[4]["name"] = json!("Not read");
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(last_run(&site).await, "done 0 0 0 0 1 0");
+    assert_eq!(row(&site, "R-5").await, "Big rivet|2");
+    assert_eq!(remote.lock().unwrap().0[2]["price"], json!(1.5));
+    // The page shows what was sent.
+    let page = olga.get(&site, SYNC).await;
+    assert!(page.body.contains(">Sent<"), "{}", page.body);
+
+    // A field the sync fills keeps its name and stays.
+    let renamed = olga
+        .patch(
+            &site,
+            "/w/4/a/lab/t/items/fields/name",
+            "name=Title&internal_name=title&type=text",
+        )
+        .await;
+    assert!(
+        renamed
+            .body
+            .contains("The sync of this table fills this field"),
+        "{}",
+        renamed.body
+    );
+    let trashed = olga
+        .delete(&site, "/w/4/a/lab/t/items/fields/price?confirm=1")
+        .await;
+    assert!(
+        trashed
+            .body
+            .contains("The sync of this table fills this field"),
+        "{}",
+        trashed.body
+    );
+    // One it does not fill can go.
+    let trashed = olga
+        .delete(&site, "/w/4/a/lab/t/items/fields/notes?confirm=1")
+        .await;
+    assert!(trashed.status.is_success(), "{}", trashed.body);
 }
