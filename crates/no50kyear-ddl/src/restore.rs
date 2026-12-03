@@ -2084,6 +2084,35 @@ pub async fn load<R: Read + Seek>(
         .await
         .map_err(internal)?;
     }
+    // The syncs of the tables (plan 8.3), through the connections of the
+    // workspace by internal name. They come back off: the credentials are
+    // not in the backup, and a copy should not start reading on its own.
+    // A table that has one already keeps it.
+    for synced in list(catalog, "syncs") {
+        let Some(table) = prepared
+            .tables
+            .iter()
+            .find(|t| t.old_id == number(synced, "tbl_id"))
+        else {
+            continue;
+        };
+        let def = synced.get("def").cloned().unwrap_or(Value::Null);
+        let connection = def.get("connection").and_then(Value::as_str).unwrap_or("");
+        sqlx::query(
+            "INSERT INTO meta.sync (workspace_id, tbl_id, connection_id, def, enabled, created_by, updated_by) \
+             SELECT $1, $2, c.id, $4, false, $5, $5 FROM meta.connection c \
+             WHERE c.workspace_id = $1 AND c.internal_name = $3 \
+             ON CONFLICT (tbl_id) DO NOTHING",
+        )
+        .bind(prepared.workspace)
+        .bind(table.new_id)
+        .bind(connection)
+        .bind(&def)
+        .bind(prepared.restorer)
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    }
     // The automations of the tables (plan 6.1) with their versions. They
     // name fields and tables by internal name, which a restore keeps.
     for table in &prepared.tables {

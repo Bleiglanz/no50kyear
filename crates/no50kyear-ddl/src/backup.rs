@@ -411,6 +411,12 @@ pub async fn dump_scoped<W: Write + Seek>(
             "SELECT to_jsonb(t) - 'credentials' - 'has_credentials' - 'status' - 'last_error' - 'last_used_at' \
              FROM meta.connection t WHERE workspace_id = $1 ORDER BY id",
         ),
+        // The syncs of tables (plan 8.3), without how they went.
+        (
+            "syncs",
+            "SELECT to_jsonb(t) - 'last_status' - 'last_error' - 'last_run_at' - 'last_ok_from' \
+             FROM meta.sync t WHERE workspace_id = $1 ORDER BY id",
+        ),
     ];
     let queries: Vec<(&str, String)> = match app {
         None => whole.iter().map(|(n, q)| (*n, q.to_string())).collect(),
@@ -424,6 +430,10 @@ pub async fn dump_scoped<W: Write + Seek>(
             || (matches!(name, "pages" | "components") && migration < 19)
             || (name.starts_with("automation") && migration < 22)
         {
+            catalog.insert(name.to_string(), Value::Array(Vec::new()));
+            continue;
+        }
+        if name == "syncs" && migration < 39 {
             catalog.insert(name.to_string(), Value::Array(Vec::new()));
             continue;
         }

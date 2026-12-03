@@ -905,6 +905,48 @@ Administratoren).
   Sicherung des Arbeitsbereichs enthält seine Verbindungen ohne
   Zugangsdaten: Nach einer Wiederherstellung werden sie neu gesetzt.
 
+### Synchronisierte Tabellen
+
+Eine Tabelle kann ihre Datensätze aus einem anderen System übernehmen
+(Seite der Tabelle im Baumodus, „Mit einem anderen System
+synchronisieren“; Administratoren). Sie liest eine **Liste** — eine
+Aktion einer Verbindung, die eine Liste liest (siehe oben) — Seite für
+Seite.
+
+- **Einstellungen:** die Liste, eine Eingabe für ihre Aktion, falls sie
+  eine braucht (ein JSON-Objekt wie `{"status": "active"}`), das
+  **Schlüsselfeld** — ein eindeutiges Text- oder Zahlenfeld — und wo der
+  Schlüssel in einem entfernten Datensatz steht, und für jedes Feld, wo
+  sein Wert steht: ein JSON Pointer wie `/name` oder `/price/amount`
+  (leer: Die Synchronisierung lässt das Feld in Ruhe). Optional ein
+  Parameter, der den Beginn des letzten gelungenen Laufs bekommt, für
+  einen Dienst, der nur das seitdem Geänderte geben kann, und ein
+  **Zeitplan** (ein Cron-Ausdruck in einer Zeitzone; ohne ihn läuft sie
+  nur auf Anforderung).
+- **Ein Lauf** findet zu jedem entfernten Datensatz über den Schlüssel
+  seinen Datensatz und ändert ihn, oder legt einen neuen an — wie ein
+  Import, mit denselben Prüfungen und Automationen; Datensätze, die nicht
+  in der Liste stehen, bleiben. „Jetzt synchronisieren“ startet einen; es
+  läuft immer nur einer. Ein Lauf, der stehen bleibt (ein Neustart, die
+  Gegenseite antwortet nicht), macht mit der Seite weiter, an der er
+  stand.
+- **Die Felder, die die Synchronisierung füllt,** kann nur sie ändern,
+  solange es sie gibt: im Raster, im Formular und über die API sind sie
+  schreibgeschützt. Die übrigen Felder der Tabelle bleiben für alle
+  beschreibbar.
+- **Das Protokoll:** jeder Lauf mit seinem Auslöser, den gelesenen Seiten
+  und Datensätzen, wie viele neu, geändert, unverändert oder nicht
+  übernommen waren — mit Schlüssel und Grund der ersten 50 nicht
+  übernommenen. Jede Seite steht auch im Protokoll der Verbindung.
+- Wird die Synchronisierung beendet, bleiben die Datensätze; ihre Felder
+  lassen sich dann wieder ändern. Eine Verbindung, über die eine
+  synchronisierte Tabelle liest, lässt sich nicht löschen. Eine Sicherung
+  enthält die Synchronisierung; wiederhergestellt ist sie aus, bis man sie
+  einschaltet (zuvor müssen die Zugangsdaten ihrer Verbindung neu gesetzt
+  werden).
+- Noch nicht: das Zurückschreiben in das andere System und die Wahl, wer
+  gewinnt, wenn beide Seiten einen Datensatz geändert haben (Schritt 8.3b).
+
 ### App-Pakete und Vorlagen (ab 0.8)
 
 Eine App kann als **Paket** von einem Arbeitsbereich in einen anderen

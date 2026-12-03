@@ -19,6 +19,7 @@ pub mod print;
 pub mod rich;
 pub mod seal;
 pub mod share;
+pub mod sync;
 pub mod value;
 
 pub use error::{Error, ErrorKind, FieldError};

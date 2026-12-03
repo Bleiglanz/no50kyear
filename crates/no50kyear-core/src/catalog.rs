@@ -1217,6 +1217,7 @@ pub struct Parts {
     pub automations: Vec<Automation>,
     pub webhooks: Vec<Webhook>,
     pub connections: Vec<Connection>,
+    pub syncs: Vec<Sync>,
     pub scripts: Vec<Script>,
     pub pages: Vec<Page>,
     pub translations: Vec<Translation>,
@@ -1244,6 +1245,15 @@ pub struct Connection {
     /// Who may call it from a page script: None every member, empty
     /// administrators only.
     pub roles: Option<Vec<String>>,
+}
+
+/// The sync of a table (plan 8.3): where its records come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sync {
+    pub id: i64,
+    pub tbl_id: i64,
+    pub def: crate::sync::SyncDef,
+    pub enabled: bool,
 }
 
 // ---------------------------------------------------------------- errors
@@ -1292,6 +1302,7 @@ pub struct WorkspaceCatalog {
     automations: Vec<Automation>,
     webhooks: Vec<Webhook>,
     connections: Vec<Connection>,
+    syncs: Vec<Sync>,
     scripts: Vec<Script>,
     pages: Vec<Page>,
     translations: HashMap<(Labelled, i64, Locale), String>,
@@ -1550,6 +1561,7 @@ impl WorkspaceCatalog {
             automations: parts.automations,
             webhooks: parts.webhooks,
             connections: parts.connections,
+            syncs: parts.syncs,
             scripts: parts.scripts,
             pages: parts.pages,
             translations,
@@ -1701,6 +1713,16 @@ impl WorkspaceCatalog {
         self.connections
             .iter()
             .find(|c| c.internal_name == internal_name)
+    }
+
+    /// The sync of a table, if it has one.
+    pub fn sync(&self, tbl_id: i64) -> Option<&Sync> {
+        self.syncs.iter().find(|s| s.tbl_id == tbl_id)
+    }
+
+    /// The syncs of the workspace.
+    pub fn syncs(&self) -> &[Sync] {
+        &self.syncs
     }
 
     /// An automation of a table by internal name.
@@ -2014,6 +2036,7 @@ mod tests {
             automations: Vec::new(),
             webhooks: Vec::new(),
             connections: Vec::new(),
+            syncs: Vec::new(),
             scripts: Vec::new(),
             pages: Vec::new(),
             translations: vec![Translation {

@@ -43,6 +43,7 @@ mod workspace;
 pub use session::AppState;
 /// The job of a scheduled automation (plan 6.4a), for the worker.
 pub use table::automations::scheduled_job;
+pub use table::sync::sync_job;
 /// The job that delivers a call of an outbound webhook (plan 6.4b).
 pub use webhooks::deliver_job;
 
@@ -382,6 +383,16 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/w/{ws}/a/{app}/t/{table}/inbound/{hook}/secret",
             post(table::inbound::renew),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/sync",
+            get(table::sync::show)
+                .post(table::sync::save)
+                .delete(table::sync::delete),
+        )
+        .route(
+            "/w/{ws}/a/{app}/t/{table}/sync/run",
+            post(table::sync::run_now),
         )
         .route(
             "/w/{ws}/a/{app}/t/{table}/automations",

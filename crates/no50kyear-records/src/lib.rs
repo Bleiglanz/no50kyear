@@ -33,6 +33,7 @@ pub mod pages;
 pub mod prints;
 pub mod scripts;
 pub mod shares;
+pub mod sync;
 pub mod views;
 pub mod webhooks;
 
@@ -125,6 +126,9 @@ pub struct Records<'a> {
     /// Whether the automations of a table run on its writes (plan 6.2a):
     /// always, but for an import an administrator runs without them.
     automate: bool,
+    /// Whether this is the sync of the table writing (plan 8.3): only it
+    /// writes the fields a sync fills.
+    syncing: bool,
 }
 
 fn internal(e: sqlx::Error) -> Error {
@@ -233,6 +237,7 @@ impl<'a> Records<'a> {
             search: None,
             link_table: None,
             automate: true,
+            syncing: false,
         };
         if !records.may(Action::Read) {
             return Err(forbidden());
@@ -300,6 +305,15 @@ impl<'a> Records<'a> {
         // A calculated field is written by the database alone, a rollup by
         // nobody (plan 5.3).
         if field.settings.formula.is_some() || field.settings.rollup.is_some() {
+            return false;
+        }
+        // What a sync brings in is the other system's (plan 8.3).
+        if !self.syncing
+            && self
+                .catalog
+                .sync(self.table.id)
+                .is_some_and(|s| s.def.fills(&field.internal_name))
+        {
             return false;
         }
         self.is_admin()

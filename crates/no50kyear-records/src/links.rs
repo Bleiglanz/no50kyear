@@ -36,6 +36,7 @@ impl<'a> Records<'a> {
             search: None,
             link_table: self.link_table,
             automate: self.automate,
+            syncing: self.syncing && table.id == self.table.id,
         }
     }
 

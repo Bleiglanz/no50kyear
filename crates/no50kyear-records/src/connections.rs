@@ -310,7 +310,8 @@ pub async fn set_credentials(
     Ok(())
 }
 
-/// The automations that call a connection, with the action each calls.
+/// The automations that call a connection and the tables synced through
+/// it, with the action each uses.
 fn callers(catalog: &WorkspaceCatalog, connection: &str) -> Vec<(String, String)> {
     catalog
         .tables()
@@ -324,6 +325,17 @@ fn callers(catalog: &WorkspaceCatalog, connection: &str) -> Vec<(String, String)
                 .map(|(_, action)| (name.clone(), action.to_string()))
                 .collect::<Vec<_>>()
         })
+        .chain(
+            // A synced table reads through one too (plan 8.3).
+            catalog
+                .syncs()
+                .iter()
+                .filter(|s| s.def.connection == connection)
+                .filter_map(|s| {
+                    let table = catalog.table_by_id(s.tbl_id)?;
+                    Some((table.name.clone(), s.def.action.clone()))
+                }),
+        )
         .collect()
 }
 

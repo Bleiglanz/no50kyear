@@ -469,6 +469,17 @@ with the instance key (see below) and never readable through the
 application's database role. A backup of a workspace carries its
 connections without credentials.
 
+**Synced tables** (since step 8.3) read the list of a connection page by
+page in the job `sync.run`, on their schedule (a row of
+`meta.job_schedule` per synced table that has one) or when an
+administrator asks. A run acts as the administrator who saved the sync
+last (scheduled) or who started it; it holds no database transaction
+while it waits for a page, imports each page in a transaction of its
+own, and keeps where the next page starts in `meta.sync_run`, so a run
+that a restart interrupts goes on from there. A job reads at most 20
+pages and hands on to the next; a run reads at most 10 000. Runs are in
+`meta.sync_run` (the newest 200 per sync).
+
 **The instance key** (`NO50KYEAR_KEY_FILE`, `[instance] key_file`;
 default `instance.key` in the data directory) is 32 random bytes as 64
 hexadecimal digits. The server makes it at its first start if the file

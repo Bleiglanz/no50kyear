@@ -28,6 +28,14 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   the connection's page goes through the list page by page. The log of
   calls keeps the request (method and address) and the beginning of the
   answer. Migration 38.
+- **Synced tables** (step 8.3a): a table takes its records from a list a
+  connection reads — a key field and, for each field, where its value is
+  in a remote record (a JSON Pointer) — on a schedule or when asked
+  (“Sync now”). Runs read the list page by page, go on where they
+  stopped, import like a file import (same checks and automations) and
+  are logged with their counts and the records not taken. The fields a
+  sync fills are read only for everyone else. Backups carry syncs; a
+  restored one is off. Migration 39.
 - **Private addresses are refused** for host names (step 8.2): a name in
   `http.allow` that leads to the loopback, a private network or a
   link-local address is no longer called — by `nx.http`, webhooks or

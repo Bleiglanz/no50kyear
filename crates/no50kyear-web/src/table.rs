@@ -1355,6 +1355,7 @@ fn fields_content(place: &Place) -> Markup {
         p { a.nx-print-link href={ (base) "/prints" } { (i18n::t(l, "print_layout.link")) } }
         p { a.nx-automations-link href={ (base) "/automations" } { (i18n::t(l, "automation.link")) } }
         p { a.nx-inbound-link href={ (base) "/inbound" } { (i18n::t(l, "inbound.link")) } }
+        p { a.nx-sync-link href={ (base) "/sync" } { (i18n::t(l, "sync.link")) } }
         h2 { (i18n::t(l, "field.list")) }
         @if with_column(FieldState::Active).next().is_none() {
             p.nx-empty { (i18n::t(l, "field.none")) }
@@ -1433,6 +1434,7 @@ pub mod formula;
 pub mod inbound;
 pub mod prints;
 pub mod rules;
+pub mod sync;
 
 pub async fn fields(
     State(state): State<AppState>,

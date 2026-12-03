@@ -792,6 +792,39 @@ credentials (the workspace's settings, “Connections”; administrators).
   the workspace carries its connections without their credentials: after
   a restore they are set again.
 
+### Synced tables
+
+A table can take its records from another system (the table's builder
+page, “Sync with another system”; administrators). It reads a **list** —
+an action of a connection that reads a list (see above) — page by page.
+
+- **Settings:** the list, an input for its action if it needs one (a
+  JSON object such as `{"status": "active"}`), the **key field** — a
+  unique text or number field — and where the key is in a remote record,
+  and for each field where its value is: a JSON Pointer such as `/name`
+  or `/price/amount` (empty: the sync leaves the field alone). Optionally
+  a parameter that gets the start of the last run that went well, for a
+  service that can give only what changed since, and a **schedule** (a
+  cron expression in a time zone; without one it runs only when asked).
+- **A run** finds the record of each remote record by the key and changes
+  it, or makes a new one — as an import would, with the same checks and
+  automations; records not in the list stay. “Sync now” starts one; one
+  runs at a time. A run that stops (a restart, the other side not
+  answering) goes on with the page it stood at.
+- **The fields the sync fills** can only be changed by it while it is
+  there: in the grid, the form and through the API they are read only.
+  Other fields of the table stay everyone's to write.
+- **The log:** each run with what started it, the pages and records it
+  read, how many were new, changed, unchanged or not taken — with the key
+  and the reason of the first 50 not taken. Each page is also in the log
+  of the connection.
+- Ending the sync leaves the records; their fields can then be changed
+  again. A connection a synced table reads through cannot be deleted. A
+  backup carries the sync; restored, it is off until switched on (the
+  credentials of its connection must be set again first).
+- Not yet: writing back to the other system, and a choice who wins when
+  both sides changed a record (step 8.3b).
+
 ### App bundles and templates (since 0.8)
 
 An app can go from one workspace into another — of this instance or of

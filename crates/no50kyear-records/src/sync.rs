@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Synced tables (plan 8.3, PROGRESS Q155): the sync of a table, its runs,
+//! and the import of one page of remote records.
+//!
+//! * A sync is a row of `meta.sync` per table (migration 39), made and
+//!   changed by administrators; its definition ([`SyncDef`]) names the
+//!   connection's action that reads a list, the key and the place of each
+//!   field in a remote record. While it brings data in, the fields it fills
+//!   are read only for everyone but itself (`Records::may_write`).
+//! * A run reads the list a page at a time and imports each page in a
+//!   transaction of its own, as the administrator who asked for it (or
+//!   saved the sync last, for a scheduled run): no transaction is held
+//!   while a page is read (the job in `no50kyear-web::sync`). After each
+//!   page the run keeps where the next one starts, so a run that stopped
+//!   goes on from there. A page goes the way of a file import
+//!   ([`Records::import_each`]): the same checks, the same automations.
+
+use chrono::{DateTime, Utc};
+use no50kyear_core::catalog::Sync;
+use no50kyear_core::error::{Error, ErrorKind, FieldError};
+use no50kyear_core::i18n::Locale;
+use no50kyear_core::sync::{SyncDef, text_at};
+use serde_json::{Value, json};
+use sqlx::PgConnection;
+
+use crate::import::{Done, Mode, Parsed, Plan};
+use crate::{Records, internal};
+
+/// The job of a run: payload `run` (id), or `sync` (id) for a run the
+/// schedule starts.
+pub const RUN_JOB: &str = "sync.run";
+/// Pages a job reads before it hands the run on to the next job.
+pub const PAGES_PER_JOB: i32 = 20;
+/// The most pages a run reads.
+pub const PAGES_MAX: i32 = 10_000;
+/// Problems a run keeps.
+const PROBLEMS_KEPT: usize = 50;
+/// Runs kept per sync.
+const RUNS_KEPT: i64 = 200;
+/// A run that has not moved for this long counts as stopped.
+const STALE_MINUTES: i32 = 60;
+
+/// A run as its page shows it.
+#[derive(Debug, Clone)]
+pub struct Run {
+    pub id: i64,
+    /// `schedule` or `manual`.
+    pub trigger: String,
+    /// `running`, `done` or `failed`.
+    pub state: String,
+    pub pages: i32,
+    pub read: i32,
+    pub created: i32,
+    pub changed: i32,
+    pub unchanged: i32,
+    pub rejected: i32,
+    pub problems: Vec<Problem>,
+    /// The error code that ended it.
+    pub error: Option<String>,
+    pub started_at: DateTime<Utc>,
+    pub done_at: Option<DateTime<Utc>>,
+}
+
+/// A remote record that was not taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// Its key, as the other system gave it.
+    pub key: String,
+    /// The field the problem is about, if it is one.
+    pub field: Option<String>,
+    pub code: String,
+}
+
+/// How the sync went last.
+#[derive(Debug, Clone, Default)]
+pub struct Status {
+    pub last_status: Option<String>,
+    pub last_error: Option<String>,
+    pub last_run_at: Option<DateTime<Utc>>,
+    pub last_ok_from: Option<DateTime<Utc>>,
+}
+
+/// What a page came to.
+#[derive(Debug, Clone, Default)]
+pub struct PageDone {
+    pub created: i32,
+    pub changed: i32,
+    pub unchanged: i32,
+    pub problems: Vec<Problem>,
+}
+
+/// A run being made, as its job reads it.
+#[derive(Debug, Clone)]
+pub struct Running {
+    pub id: i64,
+    pub sync_id: i64,
+    pub state: String,
+    pub cursor: Option<Value>,
+    pub pages: i32,
+    pub started_at: DateTime<Utc>,
+}
+
+fn bad(problem: FieldError) -> Error {
+    Error::not_valid(vec![problem])
+}
+
+fn not_found() -> Error {
+    Error::new(ErrorKind::NotFound, "sync.not_found")
+}
+
+impl<'a> Records<'a> {
+    /// The same caller as the sync of the table: it writes the fields the
+    /// sync fills.
+    pub fn as_sync(&self) -> Records<'a> {
+        let mut me = self.on(self.table);
+        me.syncing = true;
+        me
+    }
+
+    /// The sync of the table, if it has one.
+    pub fn sync(&self) -> Option<&'a Sync> {
+        self.catalog.sync(self.table.id)
+    }
+
+    fn sync_admin(&self) -> Result<(), Error> {
+        if self.is_admin() {
+            Ok(())
+        } else {
+            Err(Error::new(ErrorKind::Forbidden, "sync.forbidden"))
+        }
+    }
+
+    /// Makes or changes the sync of the table. For administrators.
+    pub async fn save_sync(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+        enabled: bool,
+    ) -> Result<(), Error> {
+        self.sync_admin()?;
+        def.check().map_err(bad)?;
+        let connection = self
+            .catalog
+            .connection(&def.connection)
+            .ok_or_else(|| bad(FieldError::new("connection", "sync.connection_unknown")))?;
+        if connection
+            .def
+            .action(&def.action)
+            .is_none_or(|a| a.records.is_none())
+        {
+            return Err(bad(FieldError::new("action", "sync.action_not_a_list")));
+        }
+        if let Some(schedule) = &def.schedule
+            && no50kyear_jobs::schedule::next_run(&schedule.cron, &schedule.time_zone, Utc::now())
+                .is_err()
+        {
+            return Err(bad(FieldError::new("schedule", "sync.schedule_not_valid")));
+        }
+        // What the sync may fill: as the sync sees the table.
+        let me = self.as_sync();
+        if !me
+            .import_keys()
+            .iter()
+            .any(|f| f.internal_name == def.key.field)
+            || !me
+                .importable()
+                .iter()
+                .any(|f| f.internal_name == def.key.field)
+        {
+            return Err(bad(FieldError::new("key", "sync.key_not_valid")));
+        }
+        let importable = me.importable();
+        for m in &def.map {
+            if !importable.iter().any(|f| f.internal_name == m.field) {
+                return Err(bad(FieldError::new(
+                    format!("map.{}", m.field),
+                    "sync.field_unknown",
+                )));
+            }
+        }
+        sqlx::query(
+            "INSERT INTO meta.sync (workspace_id, tbl_id, connection_id, def, enabled, created_by, updated_by) \
+             VALUES ($1, $2, $3, $4, $5, (SELECT meta.ctx_user()), (SELECT meta.ctx_user())) \
+             ON CONFLICT (tbl_id) DO UPDATE SET connection_id = EXCLUDED.connection_id, def = EXCLUDED.def, \
+               enabled = EXCLUDED.enabled, updated_by = EXCLUDED.updated_by",
+        )
+        .bind(self.catalog.workspace.id)
+        .bind(self.table.id)
+        .bind(connection.id)
+        .bind(serde_json::to_value(def).map_err(Error::internal)?)
+        .bind(enabled)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+        announce(conn, self.catalog.workspace.id).await
+    }
+
+    /// Ends the sync of the table with its runs; its fields are then
+    /// written like any others. For administrators.
+    pub async fn delete_sync(&self, conn: &mut PgConnection) -> Result<(), Error> {
+        self.sync_admin()?;
+        let found = self.sync().ok_or_else(not_found)?;
+        sqlx::query("DELETE FROM meta.sync WHERE id = $1")
+            .bind(found.id)
+            .execute(&mut *conn)
+            .await
+            .map_err(internal)?;
+        announce(conn, self.catalog.workspace.id).await
+    }
+
+    /// How the sync went last. For administrators.
+    pub async fn sync_status(&self, conn: &mut PgConnection) -> Result<Status, Error> {
+        self.sync_admin()?;
+        let found = self.sync().ok_or_else(not_found)?;
+        status_of(conn, found.id).await
+    }
+
+    /// The latest runs of the sync, at most `limit`. For administrators.
+    pub async fn sync_runs(&self, conn: &mut PgConnection, limit: i64) -> Result<Vec<Run>, Error> {
+        self.sync_admin()?;
+        let found = self.sync().ok_or_else(not_found)?;
+        type Row = (
+            i64,
+            String,
+            String,
+            i32,
+            i32,
+            i32,
+            i32,
+            i32,
+            i32,
+            Value,
+            Option<String>,
+            DateTime<Utc>,
+            Option<DateTime<Utc>>,
+        );
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, trigger, state, pages, read, created, changed, unchanged, rejected, problems, error, started_at, done_at \
+             FROM meta.sync_run WHERE sync_id = $1 ORDER BY id DESC LIMIT $2",
+        )
+        .bind(found.id)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(internal)?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(
+                    id,
+                    trigger,
+                    state,
+                    pages,
+                    read,
+                    created,
+                    changed,
+                    unchanged,
+                    rejected,
+                    problems,
+                    error,
+                    started_at,
+                    done_at,
+                )| Run {
+                    id,
+                    trigger,
+                    state,
+                    pages,
+                    read,
+                    created,
+                    changed,
+                    unchanged,
+                    rejected,
+                    problems: problems_of(&problems),
+                    error,
+                    started_at,
+                    done_at,
+                },
+            )
+            .collect())
+    }
+
+    /// Starts a run of the sync in the caller's transaction and puts its
+    /// job in the queue: `manual` from its page, `schedule` from the job the
+    /// schedule made. One run at a time (`sync.running`); a run that has not
+    /// moved for an hour counts as stopped. For administrators; gives the
+    /// run's id.
+    pub async fn start_sync(&self, conn: &mut PgConnection, trigger: &str) -> Result<i64, Error> {
+        self.sync_admin()?;
+        let found = self.sync().ok_or_else(not_found)?;
+        let workspace = self.catalog.workspace.id;
+        sqlx::query(
+            "UPDATE meta.sync_run SET state = 'failed', error = $3, done_at = now() \
+             WHERE sync_id = $1 AND state = 'running' \
+               AND coalesce(done_at, started_at) < now() - make_interval(mins => $2)",
+        )
+        .bind(found.id)
+        .bind(STALE_MINUTES)
+        .bind(Error::new(ErrorKind::Conflict, "sync.stopped").code)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+        let running: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM meta.sync_run WHERE sync_id = $1 AND state = 'running')",
+        )
+        .bind(found.id)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(internal)?;
+        if running {
+            return Err(Error::new(ErrorKind::Conflict, "sync.running"));
+        }
+        let run: i64 = sqlx::query_scalar(
+            "INSERT INTO meta.sync_run (workspace_id, sync_id, trigger, created_by) \
+             VALUES ($1, $2, $3, (SELECT meta.ctx_user())) RETURNING id",
+        )
+        .bind(workspace)
+        .bind(found.id)
+        .bind(if trigger == "schedule" {
+            "schedule"
+        } else {
+            "manual"
+        })
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(internal)?;
+        // The oldest runs go.
+        sqlx::query(
+            "DELETE FROM meta.sync_run WHERE sync_id = $1 AND id < \
+             (SELECT min(id) FROM (SELECT id FROM meta.sync_run WHERE sync_id = $1 ORDER BY id DESC LIMIT $2) newest)",
+        )
+        .bind(found.id)
+        .bind(RUNS_KEPT)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+        no50kyear_jobs::enqueue(
+            conn,
+            &no50kyear_jobs::NewJob::new(Some(workspace), RUN_JOB, json!({ "run": run })),
+        )
+        .await
+        .map_err(internal)?;
+        Ok(run)
+    }
+
+    /// Imports one page of remote records as the sync: each finds its
+    /// record by the key, which it changes, or is a new record. A record
+    /// that is refused is said about and left out; the others stay. A
+    /// defect or an outage ends it with an error.
+    pub async fn sync_page(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+        remote: &[Value],
+    ) -> Result<PageDone, Error> {
+        let me = self.as_sync();
+        let header: Vec<String> = def.fields().map(str::to_string).collect();
+        let paths: Vec<&str> = std::iter::once(def.key.path.as_str())
+            .chain(def.map.iter().map(|m| m.path.as_str()))
+            .collect();
+        let parsed = Parsed {
+            header: header.clone(),
+            rows: remote
+                .iter()
+                .map(|r| paths.iter().map(|p| text_at(r, p)).collect())
+                .collect(),
+        };
+        let plan = Plan {
+            mapping: header.iter().cloned().map(Some).collect(),
+            mode: Mode::Upsert,
+            key: Some(def.key.field.clone()),
+            // Canonical values: a point in numbers, ISO dates.
+            style: Locale::En,
+            automations: true,
+        };
+        let mut done = PageDone::default();
+        let each = me
+            .import_each(conn, &parsed, &plan, chrono_tz::Tz::UTC)
+            .await?;
+        for (row, outcome) in parsed.rows.iter().zip(each) {
+            match outcome {
+                Done::Created => done.created += 1,
+                Done::Changed => done.changed += 1,
+                Done::Unchanged => done.unchanged += 1,
+                Done::Rejected(error) => {
+                    let first = error.fields.first();
+                    done.problems.push(Problem {
+                        key: row.first().cloned().unwrap_or_default(),
+                        field: first.map(|f| f.field.clone()),
+                        code: first.map_or(error.code, |f| f.code).to_string(),
+                    });
+                }
+            }
+        }
+        Ok(done)
+    }
+}
+
+async fn announce(conn: &mut PgConnection, workspace: i64) -> Result<(), Error> {
+    sqlx::query("SELECT meta.announce_definitions($1)")
+        .bind(workspace)
+        .execute(conn)
+        .await
+        .map_err(internal)?;
+    Ok(())
+}
+
+fn problems_of(value: &Value) -> Vec<Problem> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some(Problem {
+                key: p["key"].as_str()?.to_string(),
+                field: p["field"].as_str().map(str::to_string),
+                code: p["code"].as_str()?.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// How sync `id` went last.
+pub async fn status_of(conn: &mut PgConnection, id: i64) -> Result<Status, Error> {
+    type Row = (
+        Option<String>,
+        Option<String>,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+    );
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT last_status, last_error, last_run_at, last_ok_from FROM meta.sync WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(internal)?;
+    let (last_status, last_error, last_run_at, last_ok_from) = row.ok_or_else(not_found)?;
+    Ok(Status {
+        last_status,
+        last_error,
+        last_run_at,
+        last_ok_from,
+    })
+}
+
+/// Run `id` as its job reads it; None if it is gone.
+pub async fn running(conn: &mut PgConnection, id: i64) -> Result<Option<Running>, Error> {
+    type Row = (i64, i64, String, Option<Value>, i32, DateTime<Utc>);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT id, sync_id, state, cursor, pages, started_at FROM meta.sync_run WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(internal)?;
+    Ok(
+        row.map(|(id, sync_id, state, cursor, pages, started_at)| Running {
+            id,
+            sync_id,
+            state,
+            cursor,
+            pages,
+            started_at,
+        }),
+    )
+}
+
+/// Keeps what a page came to, and where the next one starts, in the
+/// transaction that imported it.
+pub async fn page_done(
+    conn: &mut PgConnection,
+    run: i64,
+    read: usize,
+    done: &PageDone,
+    next: Option<&Value>,
+) -> Result<(), Error> {
+    let problems: Vec<Value> = done
+        .problems
+        .iter()
+        .map(|p| json!({"key": p.key, "field": p.field, "code": p.code}))
+        .collect();
+    sqlx::query(
+        "UPDATE meta.sync_run SET pages = pages + 1, read = read + $2, created = created + $3, \
+           changed = changed + $4, unchanged = unchanged + $5, rejected = rejected + $6, \
+           problems = CASE WHEN jsonb_array_length(problems) >= $8 THEN problems \
+                           ELSE (SELECT coalesce(jsonb_agg(p), '[]') FROM (SELECT p FROM jsonb_array_elements(problems || $7) p LIMIT $8) kept) END, \
+           cursor = $9, done_at = now() \
+         WHERE id = $1",
+    )
+    .bind(run)
+    .bind(i32::try_from(read).unwrap_or(i32::MAX))
+    .bind(done.created)
+    .bind(done.changed)
+    .bind(done.unchanged)
+    .bind(i32::try_from(done.problems.len()).unwrap_or(i32::MAX))
+    .bind(Value::Array(problems))
+    .bind(PROBLEMS_KEPT as i32)
+    .bind(next)
+    .execute(&mut *conn)
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
+/// Ends run `id` of sync `sync`: done, or failed with an error code; the
+/// sync says how it went.
+pub async fn run_ended(
+    conn: &mut PgConnection,
+    run: i64,
+    sync: i64,
+    error: Option<&str>,
+) -> Result<(), Error> {
+    let ok = error.is_none();
+    sqlx::query(
+        "UPDATE meta.sync_run SET state = CASE WHEN $2 THEN 'done' ELSE 'failed' END, error = $3, done_at = now() \
+         WHERE id = $1 AND state = 'running'",
+    )
+    .bind(run)
+    .bind(ok)
+    .bind(error)
+    .execute(&mut *conn)
+    .await
+    .map_err(internal)?;
+    sqlx::query(
+        "UPDATE meta.sync SET last_status = CASE WHEN $2 THEN 'ok' ELSE 'failed' END, last_error = $3, last_run_at = now(), \
+           last_ok_from = CASE WHEN $2 THEN (SELECT started_at FROM meta.sync_run WHERE id = $4) ELSE last_ok_from END \
+         WHERE id = $1",
+    )
+    .bind(sync)
+    .bind(ok)
+    .bind(error)
+    .bind(run)
+    .execute(&mut *conn)
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
+/// Hands a run on to the next job, after the pages of this one.
+pub async fn go_on(conn: &mut PgConnection, workspace: i64, run: i64) -> Result<(), Error> {
+    no50kyear_jobs::enqueue(
+        conn,
+        &no50kyear_jobs::NewJob::new(Some(workspace), RUN_JOB, json!({ "run": run }))
+            .key(format!("sync-run-{run}-{}", Utc::now().timestamp_micros())),
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
+}

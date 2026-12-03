@@ -319,6 +319,26 @@ pub async fn load(
         });
     }
 
+    // Syncs of tables (migration 39): a definition that does not read is
+    // left out.
+    for r in sqlx::query(
+        "SELECT id, tbl_id, def, enabled FROM meta.sync WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        let Ok(def) = serde_json::from_value(r.get("def")) else {
+            continue;
+        };
+        parts.syncs.push(no50kyear_core::catalog::Sync {
+            id: r.get("id"),
+            tbl_id: r.get("tbl_id"),
+            def,
+            enabled: r.get("enabled"),
+        });
+    }
+
     for r in sqlx::query(
         "SELECT id, tbl_id, name, internal_name::text, position, enabled, run_as, def, version, rev \
          FROM meta.automation WHERE workspace_id = $1 ORDER BY id",

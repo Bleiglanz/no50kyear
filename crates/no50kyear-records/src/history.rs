@@ -352,6 +352,7 @@ pub async fn workspace_history(
             search: None,
             link_table: None,
             automate: true,
+            syncing: false,
         })
         .filter(|records| records.may(no50kyear_core::catalog::Action::Read))
         .filter(|records| {

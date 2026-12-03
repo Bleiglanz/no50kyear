@@ -122,6 +122,7 @@ impl<'a> Records<'a> {
             search: None,
             link_table: Some(table.id),
             automate: false,
+            syncing: false,
         })
     }
 }

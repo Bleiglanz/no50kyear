@@ -468,7 +468,11 @@ async fn start_jobs(
             )
             .register(
                 no50kyear_records::connections::CALL_JOB,
-                no50kyear_web::connections::call_job(outbound.clone(), key),
+                no50kyear_web::connections::call_job(outbound.clone(), key.clone()),
+            )
+            .register(
+                no50kyear_records::sync::RUN_JOB,
+                no50kyear_web::sync_job(outbound.clone(), key, cache.clone()),
             )
             .register(
                 no50kyear_records::hooks::SCHEDULED_JOB,
