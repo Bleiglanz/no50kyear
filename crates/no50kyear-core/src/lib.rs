@@ -5,6 +5,7 @@
 pub mod automation;
 pub mod catalog;
 pub mod config;
+pub mod connection;
 pub mod decimal;
 pub mod document;
 pub mod error;
@@ -16,6 +17,7 @@ pub mod mail;
 pub mod page;
 pub mod print;
 pub mod rich;
+pub mod seal;
 pub mod share;
 pub mod value;
 

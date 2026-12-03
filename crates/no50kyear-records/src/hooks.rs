@@ -736,6 +736,19 @@ impl<'a> Records<'a> {
                     )
                     .await?;
                 }
+                Step::CallConnection { connection, action } => {
+                    chain.spend()?;
+                    self.call_connection(
+                        conn,
+                        connection,
+                        action,
+                        &automation.internal_name,
+                        automation.id,
+                        seen.event,
+                        id,
+                    )
+                    .await?;
+                }
                 Step::RunScript { script } => {
                     chain.spend()?;
                     let record = self.get(conn, id).await?;

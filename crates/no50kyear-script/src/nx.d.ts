@@ -104,6 +104,23 @@ declare namespace nx {
     json(): any;
   }
 
+  /** What a connection's action answered, whatever its status. */
+  interface ConnectionAnswer {
+    readonly status: number;
+    /** The status is 2xx. */
+    readonly ok: boolean;
+    /** The body: read as JSON where it is JSON, text otherwise. */
+    readonly body: any;
+  }
+
+  interface Connection {
+    /**
+     * Calls an action of the connection: `{name}` in its path takes the
+     * input's value, the rest goes as query (GET, DELETE) or JSON body.
+     */
+    invoke(action: string, input?: { [name: string]: unknown }): Promise<ConnectionAnswer>;
+  }
+
   interface Api {
     table<K extends Name>(name: K): Query<K>;
     record<K extends Name>(table: K, id: number): Promise<Record<K>>;
@@ -113,6 +130,12 @@ declare namespace nx {
      * 15 seconds.
      */
     http(url: string, options?: HttpOptions): Promise<HttpAnswer>;
+    /**
+     * A connection of the workspace by its internal name (in page scripts;
+     * whom it lets call it is set on its page). The credentials stay on
+     * the server.
+     */
+    connection(name: string): Connection;
     ui: {
       alert(text: string): Promise<void>;
       confirm(text: string): Promise<boolean>;

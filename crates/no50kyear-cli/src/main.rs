@@ -311,10 +311,68 @@ fn file_store(config: &Config) -> Result<std::sync::Arc<no50kyear_files::Files>,
     Ok(std::sync::Arc::new(files))
 }
 
+/// The instance key that seals the secrets kept in the database (plan 8.1):
+/// read from `instance.key_file`, or made there with the first start if the
+/// file is not there yet (readable by this user only). Without a file name
+/// there is none, and nothing secret can be kept; a file that holds no key
+/// stops the start.
+fn instance_key(
+    config: &Config,
+) -> Result<Option<std::sync::Arc<no50kyear_core::seal::Key>>, Failure> {
+    use no50kyear_core::seal::Key;
+    let Some(path) = config.instance.key_file.as_deref() else {
+        tracing::warn!(
+            "no instance key (instance.key_file, or a data directory): connections keep no credentials"
+        );
+        return Ok(None);
+    };
+    match std::fs::read_to_string(path) {
+        Ok(text) => match Key::from_text(&text) {
+            Some(key) => Ok(Some(std::sync::Arc::new(key))),
+            None => Err(Failure(
+                EXIT_CONFIG,
+                format!(
+                    "instance.key_file (NO50KYEAR_KEY_FILE): {path} does not hold a key (64 hexadecimal digits)"
+                ),
+            )),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let key = Key::generate();
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let written = options.open(path).and_then(|mut file| {
+                use std::io::Write;
+                file.write_all(format!("{}\n", key.to_text()).as_bytes())?;
+                file.sync_all()
+            });
+            match written {
+                Ok(()) => {
+                    tracing::info!(
+                        path,
+                        "made the instance key; keep a copy of it with the backups of the database"
+                    );
+                    Ok(Some(std::sync::Arc::new(key)))
+                }
+                Err(e) => {
+                    tracing::warn!(path, error = %e, "cannot write the instance key: connections keep no credentials");
+                    Ok(None)
+                }
+            }
+        }
+        Err(e) => Err(Failure(
+            EXIT_CONFIG,
+            format!("instance.key_file (NO50KYEAR_KEY_FILE): cannot read {path}: {e}"),
+        )),
+    }
+}
+
 async fn start_jobs(
     config: &Config,
     db: &Db,
     files: std::sync::Arc<no50kyear_files::Files>,
+    key: Option<std::sync::Arc<no50kyear_core::seal::Key>>,
     stop: Stop,
 ) -> Result<Vec<tokio::task::JoinHandle<()>>, Failure> {
     no50kyear_jobs::builtin::ensure_schedules(db.owner())
@@ -406,6 +464,10 @@ async fn start_jobs(
                 no50kyear_web::deliver_job(outbound.clone()),
             )
             .register(
+                no50kyear_records::connections::CALL_JOB,
+                no50kyear_web::connections::call_job(outbound.clone(), key),
+            )
+            .register(
                 no50kyear_records::hooks::SCHEDULED_JOB,
                 no50kyear_web::scheduled_job(cache.clone()),
             )
@@ -467,9 +529,10 @@ async fn serve(config: &Config) -> Result<(), Failure> {
             )
         })?;
     let files = file_store(config)?;
+    let key = instance_key(config)?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let jobs = if config.jobs.workers > 0 {
-        start_jobs(config, &db, files.clone(), stopped).await?
+        start_jobs(config, &db, files.clone(), key.clone(), stopped).await?
     } else {
         Vec::new()
     };
@@ -503,6 +566,7 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         map: config.map.clone().map(std::sync::Arc::new),
         imprint: config.server.imprint.as_deref().map(std::sync::Arc::from),
         outbound: std::sync::Arc::new(outbound),
+        key,
         backups: config
             .backup
             .dir
@@ -575,7 +639,14 @@ async fn worker(config: &Config) -> Result<(), Failure> {
     let stop_requested = shutdown();
     let (db, _) = ready(config).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
-    let jobs = start_jobs(config, &db, file_store(config)?, stopped).await?;
+    let jobs = start_jobs(
+        config,
+        &db,
+        file_store(config)?,
+        instance_key(config)?,
+        stopped,
+    )
+    .await?;
     stop_requested.await;
     let _ = stop.send(true);
     for task in jobs {
@@ -1111,6 +1182,30 @@ async fn installation(db: &Db, config: &Config) -> bool {
                 println!("files: FAILED: {problem}");
             }
         }
+    }
+    // The instance key (plan 8.1): read, or to be made with the first start.
+    match config.instance.key_file.as_deref() {
+        None => println!(
+            "instance key: none (no instance.key_file and no data directory); connections keep no credentials"
+        ),
+        Some(path) => match std::fs::read_to_string(path) {
+            Ok(text) if no50kyear_core::seal::Key::from_text(&text).is_some() => {
+                println!("instance key: ok ({path}; keep a copy with the backups of the database)")
+            }
+            Ok(_) => {
+                ok = false;
+                println!(
+                    "instance key: FAILED: {path} does not hold a key (64 hexadecimal digits)"
+                );
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                println!("instance key: not there yet; the server makes {path} when it starts")
+            }
+            Err(e) => {
+                ok = false;
+                println!("instance key: FAILED: cannot read {path}: {e}");
+            }
+        },
     }
     // Server scripts (plan 6.3): a runtime made and a script run, if on.
     let scripts = &config.scripts;

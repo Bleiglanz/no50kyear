@@ -741,6 +741,40 @@ change.
   organization, like a member's. Until it has one, automations that run
   as automation refuse the change.
 
+### Connections to other systems
+
+A **connection** reaches a web service of another system with its
+credentials (the workspace's settings, “Connections”; administrators).
+
+- **Made** with a name and a base address (`https://api.example.org/v2`).
+  Its page then sets the **authentication** — none, a key in a header
+  (`X-API-Key`), a bearer token, or user and password — and its
+  **actions**: a name, a method and a path below the base address.
+  A name in curly braces in the path (`/customers/{id}`) takes the value
+  of that name from the input; the rest of the input goes as the query
+  of GET and DELETE and as the JSON body of POST, PUT and PATCH.
+- **Credentials** (the key, token or password) are typed on the page and
+  then never shown again: they are kept sealed with the installation's
+  key, and nobody reads them from the database. Typing new ones replaces
+  them; they can be removed.
+- **Calling an action:** from an automation (“Call a connection”, with
+  the record as the input, once the change is saved), from the scripts
+  of pages — `await nx.connection("stock").invoke("item", { id: 7 })`
+  answers `{ status, ok, body }`, the body read as JSON where it is JSON —
+  and from the page of the connection (“Try an action”, with an input
+  typed as JSON). Scripts may call a connection only if its setting
+  “Who may call it from page scripts” lets the visitor (administrators
+  always; when it is made, administrators only); the credentials never
+  reach the browser.
+- **The log:** the page shows whether the connection works, its latest
+  calls — from where, which record, the status the other side answered,
+  how long it took — and keeps the newest 1 000. A call an automation set
+  going is tried again only when the other side does not answer at all.
+- A connection or an action an automation calls cannot be removed.
+- The installation calls only addresses its operator allows. A backup of
+  the workspace carries its connections without their credentials: after
+  a restore they are set again.
+
 ### App bundles and templates (since 0.8)
 
 An app can go from one workspace into another — of this instance or of

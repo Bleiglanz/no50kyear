@@ -17,6 +17,7 @@
 //! Answers are JSON. An error is `{"error": {"message", "code", …}}` with
 //! the status ADR 9 gives its kind.
 
+mod connections;
 mod http;
 mod inbound;
 mod openapi;
@@ -58,6 +59,8 @@ pub struct ApiState {
     pub catalog: Arc<CatalogCache>,
     /// What `nx.http` of page scripts may reach; nothing unless set.
     pub outbound: Arc<no50kyear_script::http::Outbound>,
+    /// The instance key that opens connector credentials (plan 8.1).
+    pub key: Option<Arc<no50kyear_core::seal::Key>>,
     limiter: Arc<DefaultKeyedRateLimiter<uuid::Uuid>>,
     /// Calls of each inbound webhook (plan 6.4c).
     pub(crate) hooks: Arc<DefaultKeyedRateLimiter<i64>>,
@@ -73,12 +76,19 @@ impl ApiState {
             auth,
             catalog,
             outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+            key: None,
             limiter: Arc::new(RateLimiter::keyed(quota)),
             hooks: Arc::new(RateLimiter::keyed(
                 Quota::per_minute(NonZeroU32::new(HOOK_PER_MINUTE).expect("above zero"))
                     .allow_burst(NonZeroU32::new(HOOK_BURST).expect("above zero")),
             )),
         }
+    }
+
+    /// The instance key (`instance.key_file`).
+    pub fn with_key(mut self, key: Option<Arc<no50kyear_core::seal::Key>>) -> ApiState {
+        self.key = key;
+        self
     }
 
     /// The addresses `nx.http` may call (`scripts.http_allow`).
@@ -169,6 +179,12 @@ pub fn browser_router(state: ApiState) -> Router {
             get(records::one)
                 .patch(records::change)
                 .delete(records::delete),
+        )
+        .route(
+            "/_nx/w/{ws}/a/{app}/connections/{connection}/{action}",
+            post(connections::invoke).layer(axum::extract::DefaultBodyLimit::max(
+                no50kyear_script::http::MAX_BYTES + 64 * 1024,
+            )),
         )
         .route(
             "/_nx/w/{ws}/a/{app}/http",

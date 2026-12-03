@@ -17,6 +17,7 @@ pub mod bookmarks;
 pub mod bulk;
 pub mod choices;
 pub mod comments;
+pub mod connections;
 pub mod documents;
 pub mod export;
 pub mod files;

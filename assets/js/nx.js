@@ -245,10 +245,30 @@ async function http(url, options = {}) {
   });
 }
 
+// `nx.connection(name).invoke(action, input)`: an action of a connection of
+// the workspace (plan 8.1), called by this server with the connection's
+// credentials, which the page never sees; the answer is the other system's,
+// whatever its status.
+function connection(name) {
+  if (!ws || !app) throw new Error('nx: this page is not inside an app');
+  const base = `/_nx/w/${ws}/a/${app}/connections/${encodeURIComponent(String(name))}`;
+  return Object.freeze({
+    invoke: async (action, input = {}) => {
+      const answer = await call('POST', `${base}/${encodeURIComponent(String(action))}`, input ?? {});
+      return Object.freeze({
+        status: answer.status,
+        ok: answer.status >= 200 && answer.status < 300,
+        body: answer.body,
+      });
+    },
+  });
+}
+
 const nx = {
   table: (name) => new Query(name),
   record: (table, id) => new Query(table).get(id),
   http,
+  connection,
   ui: {
     alert: (text) => dialog(text, false).then(() => undefined),
     confirm: (text) => dialog(text, true),

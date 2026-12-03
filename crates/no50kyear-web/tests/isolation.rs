@@ -457,6 +457,55 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/settings/connections",
+        "GET",
+        "/w/4/settings/connections",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/connections",
+        "POST",
+        "/w/4/settings/connections",
+        "name=X&base_url=https%3A%2F%2Fapi.example.org",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/connections/{connection}",
+        "GET",
+        "/w/4/settings/connections/stock",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/connections/{connection}",
+        "POST",
+        "/w/4/settings/connections/stock",
+        "name=X&base_url=https%3A%2F%2Fapi.example.org&auth=none",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/connections/{connection}",
+        "DELETE",
+        "/w/4/settings/connections/stock",
+        "",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/connections/{connection}/credentials",
+        "POST",
+        "/w/4/settings/connections/stock/credentials",
+        "secret=s3cret",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/settings/connections/{connection}/test",
+        "POST",
+        "/w/4/settings/connections/stock/test",
+        "action=level&input=",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings/webhooks",
         "GET",
         "/w/4/settings/webhooks",
@@ -1747,6 +1796,23 @@ async fn world(site: &Site) -> Browser {
         )
         .await;
     assert_eq!(inbound.status, StatusCode::OK, "{}", inbound.body);
+    // A connection with an action, for the addresses of connections.
+    let stock = olga
+        .post(
+            site,
+            "/w/4/settings/connections",
+            "name=Stock&base_url=https%3A%2F%2Fapi.example.org",
+        )
+        .await;
+    assert_eq!(stock.status, StatusCode::NO_CONTENT, "{}", stock.body);
+    let level = olga
+        .post(
+            site,
+            "/w/4/settings/connections/stock",
+            "name=Stock&base_url=https%3A%2F%2Fapi.example.org&auth=bearer&a.0.name=level&a.0.method=GET&a.0.path=%2Flevel",
+        )
+        .await;
+    assert_eq!(level.status, StatusCode::NO_CONTENT, "{}", level.body);
     // A webhook, for the addresses of webhooks.
     let hook = olga
         .post(

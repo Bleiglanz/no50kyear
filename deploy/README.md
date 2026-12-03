@@ -39,6 +39,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_DB_CA_FILE` | the CA that signed the server's certificate; without it the certificate store of the operating system |
 | `NO50KYEAR_ADMIN_EMAIL`, `NO50KYEAR_ADMIN_PASSWORD` | the first administrator, created while there is no user |
 | `NO50KYEAR_DATA_DIR` | where No50kyear keeps files of its own |
+| `NO50KYEAR_KEY_FILE` | the instance key that seals connector credentials (64 hexadecimal digits); default `instance.key` in the data directory, made at the first start; keep a copy with the database backups |
 | `NO50KYEAR_PUBLIC_URL` | the address people reach the instance at (`https://data.example.org`); needed for links in mails |
 | `NO50KYEAR_SMTP_HOST`, `NO50KYEAR_SMTP_PORT`, `NO50KYEAR_SMTP_SECURITY` | mail server; security is `starttls` (port 587), `tls` (465) or `off` (25) |
 | `NO50KYEAR_SMTP_USER`, `NO50KYEAR_SMTP_PASSWORD` | login at the mail server, together or not at all |

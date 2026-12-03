@@ -35,7 +35,7 @@ const TESTS_MAX: usize = 10;
 /// What a test of the condition can ask.
 const TESTS: [&str; 8] = ["eq", "ne", "lt", "le", "gt", "ge", "empty", "filled"];
 /// What an action can be, as the select names it.
-const KINDS: [&str; 9] = [
+const KINDS: [&str; 10] = [
     "set_field",
     "create_record",
     "update_linked",
@@ -44,6 +44,7 @@ const KINDS: [&str; 9] = [
     "send_mail",
     "attach_pdf",
     "call_webhook",
+    "call_connection",
     "run_script",
 ];
 /// Whom a mail can go to, as the select names it.
@@ -105,6 +106,8 @@ struct StepDraft {
     field: String,
     /// The webhook called (internal name).
     webhook: String,
+    /// The connection and action called, as `connection/action`.
+    call: String,
     /// The server script run (internal name).
     script: String,
 }
@@ -126,6 +129,7 @@ impl StepDraft {
             print: String::new(),
             field: String::new(),
             webhook: String::new(),
+            call: String::new(),
             script: String::new(),
         }
     }
@@ -335,6 +339,9 @@ fn draft_of(automation: &Automation, def: &AutomationDef, l: Locale) -> Draft {
                     d.field = field.clone();
                 }
                 Step::CallWebhook { webhook } => d.webhook = webhook.clone(),
+                Step::CallConnection { connection, action } => {
+                    d.call = format!("{connection}/{action}");
+                }
                 Step::RunScript { script } => d.script = script.clone(),
             }
             d
@@ -410,6 +417,7 @@ fn read(pairs: &[(String, String)]) -> Draft {
         step.print = text("print");
         step.field = text("field");
         step.webhook = text("webhook");
+        step.call = text("call");
         step.script = text("script");
         for j in 0..RECIPIENTS_MAX {
             let Some(kind) = sent(pairs, &format!("a.{k}.r.{j}.k")) else {
@@ -622,6 +630,15 @@ fn def_of(draft: &Draft, l: Locale, other_language: &str) -> Result<AutomationDe
                     script: step.script.clone(),
                 }
             }
+            "call_connection" => {
+                let Some((connection, action)) = step.call.split_once('/') else {
+                    return Err(format!("a.{k}.call"));
+                };
+                Step::CallConnection {
+                    connection: connection.to_string(),
+                    action: action.to_string(),
+                }
+            }
             "call_webhook" => {
                 if step.webhook.is_empty() {
                     return Err(format!("a.{k}.webhook"));
@@ -709,6 +726,7 @@ fn kind_label(l: Locale, kind: &str) -> String {
         "send_mail" => i18n::t(l, "automation.send_mail"),
         "attach_pdf" => i18n::t(l, "automation.attach_pdf"),
         "call_webhook" => i18n::t(l, "automation.call_webhook"),
+        "call_connection" => i18n::t(l, "automation.call_connection"),
         "run_script" => i18n::t(l, "automation.run_script"),
         _ => i18n::t(l, "automation.refuse"),
     }
@@ -1088,6 +1106,23 @@ impl Editor<'_> {
                         }
                         @if inside.catalog.webhooks().is_empty() {
                             p.nx-note { (i18n::t(l, "automation.no_webhooks")) }
+                        }
+                    }
+                    "call_connection" => {
+                        label.nx-field {
+                            span.nx-field-label { (i18n::t(l, "automation.connection_action")) }
+                            select name={ (at) ".call" } aria-invalid=[(self.wrong == Some(&format!("{at}.call"))).then_some("true")] {
+                                option value="" {}
+                                @for c in inside.catalog.connections() {
+                                    @for a in &c.def.actions {
+                                        @let value = format!("{}/{}", c.internal_name, a.name);
+                                        option value=(value) selected[value == step.call] { (c.name) " — " (a.name) }
+                                    }
+                                }
+                            }
+                        }
+                        @if inside.catalog.connections().iter().all(|c| c.def.actions.is_empty()) {
+                            p.nx-note { (i18n::t(l, "automation.no_connections")) }
                         }
                     }
                     "attach_pdf" => {

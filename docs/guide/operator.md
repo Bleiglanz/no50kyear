@@ -400,8 +400,9 @@ application gives it.
 
 ## Requests to other servers
 
-`nx.http` in a script of an app (since 0.4) and outbound webhooks of
-automations (since 0.5) make requests from this server to another one.
+`nx.http` in a script of an app (since 0.4), outbound webhooks of
+automations (since 0.5) and connections make requests from this server to
+another one.
 By default no address is allowed and nothing goes out.
 
 - `NO50KYEAR_HTTP_ALLOW` (`[http] allow`, a list in the file, commas in
@@ -436,6 +437,28 @@ with the queue's pauses for about a day; an address the list does not
 allow fails at once. The secret is never readable through the
 application's database role; the delivering job reads it as the owner.
 Webhooks and their deliveries are not in backups.
+
+**Connections.** Administrators of a workspace make connections
+(settings, “Connections”, since step 8.1): a base address under
+`NO50KYEAR_HTTP_ALLOW`, an authentication and named actions. They are
+called by automations (a job, `connections.call`, once the write is
+saved; tried again only when there is no answer at all), by page scripts
+(`nx.connection`, for the roles the connection names) and from the
+connection's page. The credentials are sealed with the instance key (see
+below) and never readable through the application's database role. A
+backup of a workspace carries its connections without credentials.
+
+**The instance key** (`NO50KYEAR_KEY_FILE`, `[instance] key_file`;
+default `instance.key` in the data directory) is 32 random bytes as 64
+hexadecimal digits. The server makes it at its first start if the file
+is not there, readable by its user only; `no50kyear doctor` says whether
+it is there. It seals what must be kept secret in the database — today
+the credentials of connections — so the database alone gives none of
+them away. **Keep a copy of it with the backups of the database:**
+without it, credentials are lost and must be typed again (they are
+then simply not there; nothing else breaks). A file that does not hold a
+key stops the start. Without a key file name and data directory there is
+no key, and connections keep no credentials.
 
 **Inbound webhooks.** Other systems call `POST /hooks/{workspace}/{app}/{name}`
 on the public address with a JSON body of at most 1 MB and the hook's

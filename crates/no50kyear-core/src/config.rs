@@ -283,6 +283,11 @@ pub struct Instance {
     /// The first administrator, created by `no50kyear init` while there is no
     /// user at all (ADR 5 §2): address and password.
     pub first_admin: Option<(String, Secret)>,
+    /// The file of the instance key that seals secrets kept in the
+    /// database (connector credentials, plan 8.1): given, or
+    /// `instance.key` in the data directory. None: no key, and nothing
+    /// secret can be kept.
+    pub key_file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -457,6 +462,7 @@ struct RawInstance {
     admin_email: Option<String>,
     admin_password: Option<String>,
     admin_password_file: Option<String>,
+    key_file: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -839,6 +845,15 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             .as_deref()
             .map(|dir| format!("{}/backups", dir.trim_end_matches(['/', '\\'])))
     });
+    // The instance key: a file of its own, or `instance.key` in the data
+    // directory.
+    let key_file = l
+        .plain("NO50KYEAR_KEY_FILE", raw.instance.key_file)
+        .or_else(|| {
+            data_dir
+                .as_deref()
+                .map(|dir| format!("{}/instance.key", dir.trim_end_matches(['/', '\\'])))
+        });
     let map_tiles = l.plain("NO50KYEAR_MAP_TILES", raw.map.tiles);
     let map_attribution = l.plain("NO50KYEAR_MAP_ATTRIBUTION", raw.map.attribution);
     let map = match map_tiles {
@@ -1265,6 +1280,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             instance: Instance {
                 default_locale: locale,
                 first_admin,
+                key_file,
             },
             jobs: Jobs {
                 workers,
@@ -1533,6 +1549,7 @@ mod tests {
         assert_eq!(c.instance.first_admin, None);
         assert!(c.server.trusted_proxies.is_empty());
         assert_eq!(c.server.data_dir, None);
+        assert_eq!(c.instance.key_file, None);
 
         let file = "[server]\ntrusted_proxies = [\"10.0.0.1\", \"::1\"]\ndata_dir = \"/var/lib/no50kyear\"\n\
                     [instance]\nadmin_email = \"root@example.org\"\nadmin_password = \"from the file\"\n";
@@ -1545,6 +1562,20 @@ mod tests {
             .collect();
         assert_eq!(proxies, ["10.0.0.1", "::1"]);
         assert_eq!(c.server.data_dir.as_deref(), Some("/var/lib/no50kyear"));
+        // The instance key lives in the data directory unless it is given.
+        assert_eq!(
+            c.instance.key_file.as_deref(),
+            Some("/var/lib/no50kyear/instance.key")
+        );
+        let given = load(
+            Some(file),
+            &env(&[("NO50KYEAR_KEY_FILE", "/etc/no50kyear/key")]),
+        )
+        .unwrap();
+        assert_eq!(
+            given.instance.key_file.as_deref(),
+            Some("/etc/no50kyear/key")
+        );
         let (email, password) = c.instance.first_admin.unwrap();
         assert_eq!(
             (email.as_str(), password.expose()),

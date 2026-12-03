@@ -2060,6 +2060,30 @@ pub async fn load<R: Read + Seek>(
             .map_err(internal)?;
         }
     }
+    // The connections of the workspace (plan 8.1), before the automations
+    // that call them: without credentials, which a backup does not carry.
+    // One the workspace has already (a restore in its place keeps them)
+    // stays as it is, with its credentials.
+    for connection in list(catalog, "connections")
+        .iter()
+        .filter(|c| matches!(text(c, "kind"), "" | "rest"))
+    {
+        sqlx::query(
+            "INSERT INTO meta.connection (workspace_id, name, internal_name, kind, definition, roles, created_by) \
+             VALUES ($1, $2, $3, $4, $5, $6::meta.role_token[], $7) \
+             ON CONFLICT (workspace_id, internal_name) DO NOTHING",
+        )
+        .bind(prepared.workspace)
+        .bind(text(connection, "name"))
+        .bind(text(connection, "internal_name"))
+        .bind("rest")
+        .bind(connection.get("definition").cloned().unwrap_or(Value::Null))
+        .bind(role_tokens(connection, "roles", &prepared.roles))
+        .bind(prepared.restorer)
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    }
     // The automations of the tables (plan 6.1) with their versions. They
     // name fields and tables by internal name, which a restore keeps.
     for table in &prepared.tables {

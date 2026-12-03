@@ -26,6 +26,7 @@
 //! requests this server makes for scripts, to the addresses the operator
 //! allows.
 
+pub mod connector;
 mod declarations;
 pub mod http;
 #[cfg(feature = "server-js")]

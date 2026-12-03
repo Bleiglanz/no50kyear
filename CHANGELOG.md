@@ -4,6 +4,23 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Connections to other systems** (step 8.1): administrators of a
+  workspace make connections to web services (settings, “Connections”) —
+  a base address, an authentication (a key in a header, a bearer token,
+  user and password) and named actions (method and path, values of the
+  input in the path). The credentials are sealed with the new instance
+  key and never shown again. Actions are called by automations (“Call a
+  connection”, once the change is saved), by page scripts
+  (`nx.connection(name).invoke(action, input)`, for the roles the
+  connection lets) and from the connection's page, which tries one and
+  keeps a log of the latest calls. Backups carry connections without
+  credentials.
+- **The instance key** (`NO50KYEAR_KEY_FILE`, default `instance.key` in the
+  data directory) is made at the first start; `doctor` reports it. Keep a
+  copy with the database backups. Migration 37.
+
 ## 0.9.0 — 2026-12-02
 
 The end of step 7: a new look, free placing on print layouts, a backups

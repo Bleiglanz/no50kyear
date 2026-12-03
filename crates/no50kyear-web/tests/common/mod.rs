@@ -60,6 +60,7 @@ pub async fn site_storing(settings: Settings, secure: SecureCookies, file_max: u
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
+        key: Some(test_key()),
     };
     Site {
         app: router(state),
@@ -105,6 +106,7 @@ pub async fn site_mailing(port: u16) -> Site {
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
+        key: Some(test_key()),
     };
     Site {
         app: router(state),
@@ -138,6 +140,7 @@ pub async fn site_changed(change: impl FnOnce(&mut AppState)) -> Site {
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
+        key: Some(test_key()),
     };
     change(&mut state);
     Site {
@@ -171,6 +174,7 @@ pub async fn site_with_map(map: no50kyear_core::config::Map) -> Site {
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
+        key: Some(test_key()),
     };
     Site {
         app: router(state),
@@ -204,6 +208,7 @@ pub async fn site_with_outbound(allow: &[String]) -> Site {
         imprint: None,
         outbound: Arc::new(no50kyear_script::http::Outbound::new(allow).unwrap()),
         backups: None,
+        key: Some(test_key()),
     };
     Site {
         app: router(state),
@@ -541,4 +546,12 @@ async fn smtp_session(
         };
         write.write_all(answer).await?;
     }
+}
+
+/// The instance key of every test site: one key, so that what one site
+/// seals the job handlers of a test open.
+pub fn test_key() -> Arc<no50kyear_core::seal::Key> {
+    static KEY: std::sync::OnceLock<Arc<no50kyear_core::seal::Key>> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| Arc::new(no50kyear_core::seal::Key::generate()))
+        .clone()
 }

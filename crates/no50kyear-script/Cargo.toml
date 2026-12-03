@@ -14,7 +14,7 @@ workspace = true
 # The QuickJS runtime for server scripts (plan 6.3a, step6-goal.md Q2): in
 # the released binaries, switched on per instance by `scripts.server`.
 default = ["server-js"]
-server-js = ["dep:rquickjs", "dep:tokio", "dep:serde_json"]
+server-js = ["dep:rquickjs", "dep:tokio"]
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
@@ -26,7 +26,9 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 # QuickJS (rquickjs, FINAL-project §4.2; spike S4).
 rquickjs = { version = "0.15.0", features = ["futures", "parallel", "loader"], optional = true }
-serde_json = { version = "1.0.154", optional = true }
+serde_json = "1.0.154"
+# Basic authentication of connections (plan 8.1).
+base64 = "0.23.1"
 tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"], optional = true }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
 tracing = "0.1.44"

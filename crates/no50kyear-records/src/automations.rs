@@ -445,6 +445,20 @@ impl<'a> Records<'a> {
                         .param("script", script)));
                     }
                 }
+                Action::CallConnection { connection, action } => {
+                    let known = self
+                        .catalog
+                        .connection(connection)
+                        .is_some_and(|c| c.def.action(action).is_some());
+                    if !known {
+                        return Err(bad(FieldError::new(
+                            "definition",
+                            "automation.connection_unknown",
+                        )
+                        .param("connection", connection)
+                        .param("action", action)));
+                    }
+                }
                 Action::CallWebhook { webhook } => {
                     if self.catalog.webhook(webhook).is_none() {
                         return Err(bad(FieldError::new(

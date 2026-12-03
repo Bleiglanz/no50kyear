@@ -1216,6 +1216,7 @@ pub struct Parts {
     pub prints: Vec<PrintLayout>,
     pub automations: Vec<Automation>,
     pub webhooks: Vec<Webhook>,
+    pub connections: Vec<Connection>,
     pub scripts: Vec<Script>,
     pub pages: Vec<Page>,
     pub translations: Vec<Translation>,
@@ -1229,6 +1230,20 @@ pub struct Webhook {
     pub name: String,
     pub internal_name: String,
     pub url: String,
+}
+
+/// A connection of the workspace to another system (plan 8.1), as
+/// automations and scripts name it; its credentials are never in the
+/// catalog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Connection {
+    pub id: i64,
+    pub name: String,
+    pub internal_name: String,
+    pub def: crate::connection::ConnectionDef,
+    /// Who may call it from a page script: None every member, empty
+    /// administrators only.
+    pub roles: Option<Vec<String>>,
 }
 
 // ---------------------------------------------------------------- errors
@@ -1276,6 +1291,7 @@ pub struct WorkspaceCatalog {
     prints: Vec<PrintLayout>,
     automations: Vec<Automation>,
     webhooks: Vec<Webhook>,
+    connections: Vec<Connection>,
     scripts: Vec<Script>,
     pages: Vec<Page>,
     translations: HashMap<(Labelled, i64, Locale), String>,
@@ -1533,6 +1549,7 @@ impl WorkspaceCatalog {
             prints: parts.prints,
             automations: parts.automations,
             webhooks: parts.webhooks,
+            connections: parts.connections,
             scripts: parts.scripts,
             pages: parts.pages,
             translations,
@@ -1672,6 +1689,18 @@ impl WorkspaceCatalog {
         self.webhooks
             .iter()
             .find(|w| w.internal_name == internal_name)
+    }
+
+    /// The connections of the workspace, by name.
+    pub fn connections(&self) -> &[Connection] {
+        &self.connections
+    }
+
+    /// A connection by internal name.
+    pub fn connection(&self, internal_name: &str) -> Option<&Connection> {
+        self.connections
+            .iter()
+            .find(|c| c.internal_name == internal_name)
     }
 
     /// An automation of a table by internal name.
@@ -1984,6 +2013,7 @@ mod tests {
             prints: Vec::new(),
             automations: Vec::new(),
             webhooks: Vec::new(),
+            connections: Vec::new(),
             scripts: Vec::new(),
             pages: Vec::new(),
             translations: vec![Translation {

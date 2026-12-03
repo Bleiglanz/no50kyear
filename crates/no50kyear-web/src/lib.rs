@@ -10,6 +10,7 @@ mod branding;
 mod bundles;
 mod collab;
 mod components;
+pub mod connections;
 pub mod cookie;
 mod csp;
 pub mod database;
@@ -162,6 +163,24 @@ pub fn router(state: AppState) -> Router {
             get(keys::list).post(keys::create),
         )
         .route("/w/{ws}/settings/api-keys/{key}", delete(keys::revoke))
+        .route(
+            "/w/{ws}/settings/connections",
+            get(connections::list).post(connections::create),
+        )
+        .route(
+            "/w/{ws}/settings/connections/{connection}",
+            get(connections::show)
+                .post(connections::save)
+                .delete(connections::delete),
+        )
+        .route(
+            "/w/{ws}/settings/connections/{connection}/credentials",
+            post(connections::credentials),
+        )
+        .route(
+            "/w/{ws}/settings/connections/{connection}/test",
+            post(connections::test),
+        )
         .route(
             "/w/{ws}/settings/webhooks",
             get(webhooks::list).post(webhooks::create),
@@ -557,7 +576,8 @@ pub fn router(state: AppState) -> Router {
     // CSRF middleware.
     let browser = no50kyear_api::browser_router(
         no50kyear_api::ApiState::new(state.db.clone(), state.auth.clone(), state.catalog.clone())
-            .with_outbound(state.outbound.clone()),
+            .with_outbound(state.outbound.clone())
+            .with_key(state.key.clone()),
     )
     .layer(axum::middleware::from_fn(session::browser_caller))
     .layer(axum::middleware::from_fn(session::csrf))

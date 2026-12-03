@@ -297,6 +297,28 @@ pub async fn load(
         });
     }
 
+    // Connections (migration 37): never the credentials. A definition that
+    // does not read (written by a later program) leaves the connection out.
+    for r in sqlx::query(
+        "SELECT id, name, internal_name::text, definition, roles::text[] AS roles FROM meta.connection \
+         WHERE workspace_id = $1 ORDER BY lower(name), id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        let Ok(def) = serde_json::from_value(r.get("definition")) else {
+            continue;
+        };
+        parts.connections.push(no50kyear_core::catalog::Connection {
+            id: r.get("id"),
+            name: r.get("name"),
+            internal_name: r.get("internal_name"),
+            def,
+            roles: r.get("roles"),
+        });
+    }
+
     for r in sqlx::query(
         "SELECT id, tbl_id, name, internal_name::text, position, enabled, run_as, def, version, rev \
          FROM meta.automation WHERE workspace_id = $1 ORDER BY id",

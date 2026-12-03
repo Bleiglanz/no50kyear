@@ -848,6 +848,45 @@ der Sprache dessen, der die Änderung macht.
   lehnen Automatisierungen, die als Automatisierung laufen, die Änderung
   ab.
 
+### Verbindungen zu anderen Systemen
+
+Eine **Verbindung** erreicht einen Webdienst eines anderen Systems mit
+dessen Zugangsdaten (Einstellungen des Arbeitsbereichs, „Verbindungen“;
+Administratoren).
+
+- **Angelegt** mit einem Namen und einer Basisadresse
+  (`https://api.example.org/v2`). Ihre Seite legt dann die **Anmeldung**
+  fest — keine, ein Schlüssel in einem Header (`X-API-Key`), ein
+  Bearer-Token oder Benutzer und Passwort — und ihre **Aktionen**: ein
+  Name, eine Methode und ein Pfad unter der Basisadresse. Ein Name in
+  geschweiften Klammern im Pfad (`/customers/{id}`) übernimmt den Wert
+  dieses Namens aus der Eingabe; der Rest der Eingabe geht bei GET und
+  DELETE als Query, bei POST, PUT und PATCH als JSON-Body mit.
+- **Zugangsdaten** (Schlüssel, Token oder Passwort) werden auf der Seite
+  eingegeben und danach nie wieder angezeigt: Sie werden mit dem Schlüssel
+  der Installation versiegelt aufbewahrt, und niemand liest sie aus der
+  Datenbank. Neue ersetzen sie; sie lassen sich entfernen.
+- **Eine Aktion aufrufen:** aus einer Automatisierung („Eine Verbindung
+  aufrufen“, mit dem Datensatz als Eingabe, sobald die Änderung
+  gespeichert ist), aus den Skripten von Seiten —
+  `await nx.connection("stock").invoke("item", { id: 7 })` antwortet
+  `{ status, ok, body }`, der Body als JSON gelesen, wo er JSON ist — und
+  von der Seite der Verbindung („Eine Aktion ausprobieren“, mit einer als
+  JSON eingegebenen Eingabe). Skripte dürfen eine Verbindung nur aufrufen,
+  wenn ihre Einstellung „Wer sie aus Seitenskripten aufrufen darf“ den
+  Besucher zulässt (Administratoren immer; beim Anlegen nur
+  Administratoren); die Zugangsdaten erreichen den Browser nie.
+- **Das Protokoll:** Die Seite zeigt, ob die Verbindung funktioniert, ihre
+  letzten Aufrufe — woher, welcher Datensatz, welchen Status die
+  Gegenseite antwortete, wie lange es dauerte — und behält die neuesten
+  1 000. Ein Aufruf aus einer Automatisierung wird nur dann wiederholt,
+  wenn die Gegenseite gar nicht antwortet.
+- Eine Verbindung oder Aktion, die eine Automatisierung aufruft, lässt
+  sich nicht entfernen.
+- Die Installation ruft nur Adressen auf, die ihr Betreiber erlaubt. Eine
+  Sicherung des Arbeitsbereichs enthält seine Verbindungen ohne
+  Zugangsdaten: Nach einer Wiederherstellung werden sie neu gesetzt.
+
 ### App-Pakete und Vorlagen (ab 0.8)
 
 Eine App kann als **Paket** von einem Arbeitsbereich in einen anderen

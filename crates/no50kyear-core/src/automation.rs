@@ -141,6 +141,10 @@ pub enum Action {
     /// 6.4b): the record as the actor reads it, signed, once the write is
     /// saved.
     CallWebhook { webhook: String },
+    /// Calls `action` of the connection of the workspace with this
+    /// internal name (plan 8.1), with the record as the actor reads it as
+    /// input, once the write is saved.
+    CallConnection { connection: String, action: String },
     /// Runs a published server script of the table's app (plan 6.3b) in
     /// the write, with what set it going; what it throws refuses the write.
     RunScript { script: String },
@@ -172,6 +176,7 @@ impl Action {
             Action::SendMail { .. } => "send_mail",
             Action::AttachPdf { .. } => "attach_pdf",
             Action::CallWebhook { .. } => "call_webhook",
+            Action::CallConnection { .. } => "call_connection",
             Action::RunScript { .. } => "run_script",
         }
     }
@@ -192,6 +197,7 @@ impl Action {
             | Action::SendMail { .. }
             | Action::AttachPdf { .. }
             | Action::CallWebhook { .. }
+            | Action::CallConnection { .. }
             | Action::RunScript { .. } => &[],
         }
     }
@@ -308,7 +314,9 @@ impl AutomationDef {
                     out.extend(mail.placeholders().iter().map(|f| own(f)));
                 }
                 Action::AttachPdf { field, .. } => out.push(own(field)),
-                Action::CallWebhook { .. } | Action::RunScript { .. } => {}
+                Action::CallWebhook { .. }
+                | Action::CallConnection { .. }
+                | Action::RunScript { .. } => {}
             }
         }
         out
@@ -320,6 +328,19 @@ impl AutomationDef {
             .iter()
             .filter_map(|a| match a {
                 Action::CallWebhook { webhook } => Some(webhook.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The connections it calls, by internal name, with the action.
+    pub fn connections(&self) -> Vec<(&str, &str)> {
+        self.actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::CallConnection { connection, action } => {
+                    Some((connection.as_str(), action.as_str()))
+                }
                 _ => None,
             })
             .collect()

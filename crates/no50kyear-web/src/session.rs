@@ -43,6 +43,9 @@ pub struct AppState {
     /// The directory of the backups of workspaces (`backup.dir`); None:
     /// the backups page says there is none.
     pub backups: Option<Arc<std::path::PathBuf>>,
+    /// The instance key that seals connector credentials (plan 8.1); None:
+    /// none can be kept.
+    pub key: Option<Arc<no50kyear_core::seal::Key>>,
 }
 
 /// Name of the form field and of the header that carry the CSRF token.
