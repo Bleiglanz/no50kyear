@@ -14,7 +14,7 @@
 //! language of whoever exports. An XLSX file has numbers, dates and yes /
 //! no as what they are, so that a spreadsheet calculates with them.
 
-use crate::{PageRequest, Record, Records, files::FileShown, internal};
+use crate::{PageRequest, Record, Records, files::FileShown};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use no50kyear_core::catalog::{Field, FieldType};
@@ -442,16 +442,13 @@ pub async fn record_export(
     format: Format,
     records: usize,
 ) -> Result<(), Error> {
-    sqlx::query(
-        "INSERT INTO meta.audit_log (actor, organization_id, workspace_id, action, detail) \
-         SELECT meta.ctx_user(), w.organization_id, w.id, 'records.exported', $2 FROM meta.workspace w WHERE w.id = $1",
+    crate::audit(
+        conn,
+        workspace,
+        "records.exported",
+        serde_json::json!({ "table": table, "format": format.extension(), "records": records }),
     )
-    .bind(workspace)
-    .bind(serde_json::json!({ "table": table, "format": format.extension(), "records": records }))
-    .execute(conn)
     .await
-    .map_err(internal)?;
-    Ok(())
 }
 
 #[cfg(test)]

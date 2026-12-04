@@ -9,7 +9,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use no50kyear_catalog::migrate::{self, MIGRATIONS};
 use no50kyear_catalog::{CatalogCache, Db};
-use no50kyear_core::config::{Config, Database, LogFormat, LogLevel};
+use no50kyear_core::config::{Config, Database, LogFormat, LogLevel, SecureCookies};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -190,6 +190,22 @@ enum AdminTask {
         #[arg(long)]
         email: String,
     },
+    /// Print the security event log (sign-ins, roles, keys, exports,
+    /// credentials, …), newest first, one JSON object per line
+    Audit {
+        /// At most this many entries
+        #[arg(long, default_value_t = 100)]
+        limit: i64,
+        /// Only entries of this workspace (its number)
+        #[arg(long)]
+        workspace: Option<i64>,
+        /// Only actions that start with this, e.g. `auth.` or `member.removed`
+        #[arg(long)]
+        action: Option<String>,
+        /// Only entries from this day on (YYYY-MM-DD, UTC)
+        #[arg(long)]
+        since: Option<chrono::NaiveDate>,
+    },
 }
 
 fn init_logging(config: &Config) {
@@ -308,7 +324,9 @@ fn file_store(config: &Config) -> Result<std::sync::Arc<no50kyear_files::Files>,
             .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
         (None, None) => no50kyear_files::Files::none(max),
     };
-    Ok(std::sync::Arc::new(files))
+    Ok(std::sync::Arc::new(
+        files.with_scan(config.files.scan_command.as_deref()),
+    ))
 }
 
 /// The instance key that seals the secrets kept in the database (plan 8.1):
@@ -580,7 +598,15 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         auth: std::sync::Arc::new(auth),
         default_locale: no50kyear_core::i18n::Locale::from_code(&config.instance.default_locale)
             .unwrap_or(no50kyear_core::i18n::Locale::En),
-        secure_cookies: config.server.secure_cookies,
+        // `auto` behind a proxy that does not say `X-Forwarded-Proto`
+        // would leave cookies without `Secure` on a public https address
+        // (PROGRESS Q159 g): the address the operator gave decides then.
+        secure_cookies: match (config.server.secure_cookies, &config.server.public_url) {
+            (SecureCookies::Auto, Some(url)) if url.starts_with("https://") => {
+                SecureCookies::Always
+            }
+            (setting, _) => setting,
+        },
         trusted_proxies: std::sync::Arc::new(config.server.trusted_proxies.clone()),
         files,
         live: live.clone(),
@@ -831,6 +857,12 @@ async fn admin(config: &Config, task: AdminTask) -> Result<(), Failure> {
                     }
                 })
         }
+        AdminTask::Audit {
+            limit,
+            workspace,
+            action,
+            since,
+        } => audit_log(&db, limit, workspace, action, since).await,
         AdminTask::ResetSecondFactor { email } => {
             let auth = no50kyear_auth::Auth::new(db.clone(), no50kyear_auth::Settings::default());
             auth.reset_second_factor(&email).await.map(|_| {
@@ -843,6 +875,38 @@ async fn admin(config: &Config, task: AdminTask) -> Result<(), Failure> {
     };
     db.close().await;
     result.map_err(|e| Failure(1, explain(&e)))
+}
+
+/// The entries of `meta.audit_log` as JSON lines, through the auth role
+/// (which may read the log; the app role may only append to it).
+async fn audit_log(
+    db: &no50kyear_catalog::Db,
+    limit: i64,
+    workspace: Option<i64>,
+    action: Option<String>,
+    since: Option<chrono::NaiveDate>,
+) -> Result<(), no50kyear_core::error::Error> {
+    let rows: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('at', a.at, 'action', a.action, 'actor', a.actor, \
+                'actor_email', u.email, 'organization', a.organization_id, \
+                'workspace', a.workspace_id, 'detail', a.detail) \
+         FROM meta.audit_log a LEFT JOIN meta.usr u ON u.id = a.actor \
+         WHERE ($2::bigint IS NULL OR a.workspace_id = $2) \
+           AND ($3::text IS NULL OR starts_with(a.action, $3)) \
+           AND ($4::date IS NULL OR a.at >= $4::timestamp AT TIME ZONE 'UTC') \
+         ORDER BY a.id DESC LIMIT $1",
+    )
+    .bind(limit.clamp(1, 100_000))
+    .bind(workspace)
+    .bind(action)
+    .bind(since)
+    .fetch_all(db.auth())
+    .await
+    .map_err(no50kyear_core::error::Error::internal)?;
+    for row in rows {
+        println!("{row}");
+    }
+    Ok(())
 }
 
 /// Resolves when the process is asked to stop. The handlers are installed
@@ -897,6 +961,10 @@ async fn doctor(config: &Config, origin: &str) -> bool {
     println!(
         "  files                    {store}, at most {} MB each",
         config.files.max_bytes / (1024 * 1024)
+    );
+    println!(
+        "  files.scan_command       {}",
+        config.files.scan_command.as_deref().unwrap_or("(none)")
     );
     println!(
         "  server.public_url        {}",

@@ -333,8 +333,10 @@ pub fn is_time(s: &str) -> bool {
 
 /// YYYY-MM-DDTHH:MM:SSZ — UTC, second precision, nothing else.
 pub fn is_datetime(s: &str) -> bool {
+    // ASCII first: the parts below are cut by byte (a letter of two bytes
+    // inside the time panicked — found by fuzzing, PROGRESS Q159 a).
     s.len() == 20
-        && s.is_char_boundary(10)
+        && s.is_ascii()
         && is_date(&s[..10])
         && &s[10..11] == "T"
         && is_time(&s[11..19])

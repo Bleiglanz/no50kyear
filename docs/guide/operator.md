@@ -359,7 +359,9 @@ An import of more than 20 000 rows and an export of more than 20 000
 records are done by a job; the page shows how far it is. They need a
 running worker (`serve` has one). Limits: 500 000 rows or records, an
 import file of 100 MB and within `NO50KYEAR_FILES_MAX_MB`. An export file
-is kept for one day.
+is kept for one day. Whatever its size, a file may give at most 10 million
+cells and 256 MB of text, and a workbook may hold at most 1 GB unpacked; a
+process reads at most two files at a time.
 
 ## Size and measured numbers
 
@@ -697,6 +699,7 @@ yours.
     no50kyear admin create-user --email <address> --name <name> [--admin]
     no50kyear admin reset-password --email <address>
     no50kyear admin reset-second-factor --email <address>
+    no50kyear admin audit
 
 for when nobody can log in any more. The first two make a password and
 print it once, or read one from standard input with `--password-stdin`. A
@@ -705,6 +708,50 @@ second step of signing in of someone who lost both their authenticator app
 and their recovery codes, and ends their sessions; they can set it up
 again on their account page. Make sure first that it is really them who
 asks.
+
+## The security event log
+
+Sign-ins and failed sign-ins of existing accounts, sign-outs, second steps,
+passwords set, members, roles and invitations, API keys, public links,
+exports, backups, workspaces and organizations, connection credentials,
+and the secrets of webhooks and inbound hooks are written to
+`meta.audit_log`. No secret goes into it. Read it with
+
+    no50kyear admin audit [--limit 100] [--workspace N] [--action auth.] [--since 2026-12-01]
+
+one JSON object per line, newest first (`at`, `action`, `actor`,
+`actor_email`, `organization`, `workspace`, `detail`). The log is never
+cleaned up by the program.
+
+## Security
+
+What has been checked, and what is left, is in `docs/security-review.md`;
+`SECURITY.md` says how to report a vulnerability.
+
+- **Behind a proxy with TLS**, set `NO50KYEAR_PUBLIC_URL` to the `https://`
+  address: cookies then always carry `Secure`, whatever the proxy sends.
+  Answers over https carry `Strict-Transport-Security` (one year). Set a
+  timeout for request bodies at the proxy as well (nginx:
+  `client_body_timeout`); the server ends an upload itself after 30 s without
+  data or 15 minutes in all.
+- **Give the instance a host name of its own**, without sibling subdomains
+  that others control: a site on one could set cookies for it.
+- **A virus scanner** can check every upload: `NO50KYEAR_FILES_SCAN_COMMAND`
+  (`files.scan_command`) names a program and its arguments, split at spaces.
+  It gets the file on standard input. Exit code 0 keeps the file, 1 refuses
+  it ("refused by the virus scanner"), and anything else, including a
+  program that cannot be started or takes more than two minutes, refuses it
+  too: no upload goes through unchecked. With ClamAV:
+  `NO50KYEAR_FILES_SCAN_COMMAND="clamdscan --no-summary -"`. Files that come
+  in through a restore or an app's bundle are not scanned.
+- **Sign-in limits:** five wrong passwords for an account from one address,
+  then one a minute; 50 an hour for an account from all addresses together.
+  So nobody can lock a person out from elsewhere, and guessing from many
+  addresses gets nowhere. Set `NO50KYEAR_TRUSTED_PROXIES` to your proxy, or
+  every visitor counts as the proxy's address.
+- **Signed inbound calls** can be sent again within five minutes by whoever
+  captured one. For hooks that create records, use the mode with a key,
+  which makes a second call change nothing.
 
 ## Not in 0.9
 

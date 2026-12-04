@@ -30,6 +30,11 @@ pub(crate) fn readable(kind: &str) -> bool {
     plain(kind) || kind == "application/pdf"
 }
 
+/// Most a PDF may unpack while it is loaded, and per page while its text is
+/// read.
+const PDF_UNPACKED_MAX: usize = 64 * 1024 * 1024;
+const PDF_PAGE_MAX: usize = 16 * 1024 * 1024;
+
 fn plain(kind: &str) -> bool {
     kind.starts_with("text/") || matches!(kind, "application/json" | "application/xml")
 }
@@ -55,10 +60,22 @@ pub fn extract(content_type: &str, content: &[u8]) -> String {
     let text = if plain(content_type) {
         String::from_utf8_lossy(&content[..content.len().min(TEXT_MAX)]).into_owned()
     } else if content_type == "application/pdf" {
-        match lopdf::Document::load_mem(content) {
+        // A small stream can inflate to gigabytes: loading and every page
+        // have a limit of what they unpack (PROGRESS Q159 c). A page beyond
+        // it gives no text, the others still do.
+        let options = lopdf::LoadOptions::with_max_decompressed_size(PDF_UNPACKED_MAX);
+        match lopdf::Document::load_mem_with_options(content, options) {
             Ok(doc) => {
-                let pages: Vec<u32> = doc.get_pages().keys().copied().collect();
-                doc.extract_text(&pages).unwrap_or_default()
+                let mut text = String::new();
+                for page in doc.get_pages().keys() {
+                    if let Ok(found) = doc.extract_text_with_limit(&[*page], PDF_PAGE_MAX) {
+                        text.push_str(&found);
+                    }
+                    if text.len() >= TEXT_MAX {
+                        break;
+                    }
+                }
+                text
             }
             Err(_) => String::new(),
         }
@@ -140,5 +157,45 @@ mod tests {
         assert_eq!(extract("image/png", b"\x89PNG"), "");
         assert_eq!(extract("application/pdf", b"not a pdf"), "");
         assert_eq!(cut("äöü".into(), 3), "ä");
+    }
+
+    /// A page whose content unpacks to more than a page may is left out;
+    /// the other pages give their text (PROGRESS Q159 c).
+    #[test]
+    fn a_page_that_unpacks_to_too_much_gives_no_text() {
+        use lopdf::{Document, Object, Stream, dictionary};
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        });
+        let resources = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => font } });
+        let mut kids = Vec::new();
+        for content in [
+            b"BT /F1 12 Tf 72 712 Td (Hex bolt) Tj ET".to_vec(),
+            vec![b' '; PDF_PAGE_MAX + PDF_PAGE_MAX / 2],
+        ] {
+            let mut stream = Stream::new(dictionary! {}, content);
+            stream.compress().unwrap();
+            let content = doc.add_object(stream);
+            kids.push(Object::from(doc.add_object(dictionary! {
+                "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+            })));
+        }
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => kids, "Count" => 2,
+                "Resources" => resources, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert!(bytes.len() < 1 << 20, "{}", bytes.len());
+        let text = extract("application/pdf", &bytes);
+        assert!(text.contains("Hex bolt"), "{text:?}");
+        assert!(text.len() < 1000, "{}", text.len());
     }
 }

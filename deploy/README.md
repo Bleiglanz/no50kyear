@@ -52,6 +52,7 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_SMTP_PER_HOUR` | most mails one workspace sends in an hour (default 500); more wait in the queue |
 | `NO50KYEAR_FILES_DIR` | directory for uploaded files |
 | `NO50KYEAR_FILES_MAX_MB` | largest file that is accepted |
+| `NO50KYEAR_FILES_SCAN_COMMAND` | a program that checks every upload on its standard input (exit 0 keeps it, anything else refuses it); none by default |
 | `NO50KYEAR_BACKUP_DIR` | directory for the backups of workspaces |
 | `NO50KYEAR_BACKUP_KEEP` | newest backups of each workspace the nightly job keeps |
 | `NO50KYEAR_MAP_TILES` | address of a map tile with `{z}`, `{x}`, `{y}`; without it there is no map (location fields are typed) |

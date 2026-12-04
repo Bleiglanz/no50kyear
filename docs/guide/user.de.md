@@ -489,6 +489,8 @@ Eine leere Zelle bedeutet leer. Dieselbe Datei zweimal zu importieren
 importiert: Geprüft werden ihre ersten 1 000 Zeilen; die Zeilen, die
 sich schreiben lassen, werden geschrieben, die anderen mit ihrer
 Zeilennummer aufgelistet.
+Eine Datei darf höchstens 500 000 Zeilen und 200 Spalten haben und
+insgesamt höchstens 10 Millionen gefüllte Zellen.
 
 ## Drucken
 

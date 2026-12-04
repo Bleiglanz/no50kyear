@@ -48,9 +48,33 @@ fn too_large() -> Error {
         .param("columns", COLUMNS_MAX)
 }
 
+/// Most cells a file may give, all rows together (PROGRESS Q159 c): what a
+/// file costs in memory must not depend on how far apart its cells stand.
+pub const CELLS_MAX: usize = 10_000_000;
+/// Most text a file may give, all cells together: a workbook can repeat one
+/// long shared string in every cell, so this is not bounded by its size.
+pub const TEXT_MAX: usize = 256 * 1024 * 1024;
+/// Most a workbook may hold unpacked, by what its directory says (reading
+/// stops at those sizes): no zip bomb gets past it.
+pub const XLSX_UNPACKED_MAX: u64 = 1024 * 1024 * 1024;
+/// Files read at the same time in one process.
+const PARSING_AT_ONCE: usize = 2;
+
+/// [`parse`] on a thread for blocking work, at most [`PARSING_AT_ONCE`]
+/// files at a time: reading a large workbook takes seconds of processor
+/// time and must not hold up the threads that answer requests.
+pub async fn read(bytes: Vec<u8>, file_name: String) -> Result<Parsed, Error> {
+    static PARSING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(PARSING_AT_ONCE);
+    let _turn = PARSING.acquire().await.map_err(Error::internal)?;
+    tokio::task::spawn_blocking(move || parse(&bytes, &file_name))
+        .await
+        .map_err(Error::internal)?
+}
+
 /// Reads a file by what it is: an XLSX workbook (its first sheet), a JSON
 /// array of objects, or else CSV with commas, semicolons or tabs. The
-/// first row names the columns.
+/// first row names the columns. Synchronous and slow for large files:
+/// callers in a request or job use [`read`].
 pub fn parse(bytes: &[u8], file_name: &str) -> Result<Parsed, Error> {
     let name = file_name.to_lowercase();
     let table = if bytes.starts_with(b"PK") || name.ends_with(".xlsx") {
@@ -93,6 +117,32 @@ pub fn parse(bytes: &[u8], file_name: &str) -> Result<Parsed, Error> {
     Ok(Parsed { header, rows: kept })
 }
 
+/// The rows of a file as they are read, within the limits: the first row,
+/// then every row that is not blank, each cut to one cell more than a
+/// header may have.
+#[derive(Default)]
+struct Table {
+    rows: Vec<Vec<String>>,
+    cells: usize,
+    text: usize,
+}
+
+impl Table {
+    fn push(&mut self, mut row: Vec<String>) -> Result<(), Error> {
+        if !self.rows.is_empty() && row.iter().all(|cell| cell.trim().is_empty()) {
+            return Ok(());
+        }
+        row.truncate(COLUMNS_MAX + 1);
+        self.cells += row.len();
+        self.text += row.iter().map(String::len).sum::<usize>();
+        if self.rows.len() > ROWS_JOB_MAX || self.cells > CELLS_MAX || self.text > TEXT_MAX {
+            return Err(too_large());
+        }
+        self.rows.push(row);
+        Ok(())
+    }
+}
+
 fn csv_rows(bytes: &[u8]) -> Result<Vec<Vec<String>>, Error> {
     let text = std::str::from_utf8(bytes).map_err(|_| not_readable())?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -108,92 +158,176 @@ fn csv_rows(bytes: &[u8]) -> Result<Vec<Vec<String>>, Error> {
         .flexible(true)
         .delimiter(delimiter)
         .from_reader(text.as_bytes());
-    let mut rows = Vec::new();
-    for record in reader.records() {
-        let record = record.map_err(|_| not_readable())?;
-        rows.push(
+    let mut table = Table::default();
+    let mut record = csv::StringRecord::new();
+    while reader
+        .read_record(&mut record)
+        .map_err(|_| not_readable())?
+    {
+        table.push(
             record
                 .iter()
+                .take(COLUMNS_MAX + 1)
                 // What an export disarmed (`'=…`) is the text it was.
                 .map(|cell| match cell.strip_prefix('\'') {
                     Some(rest) if rest.starts_with(['=', '+', '-', '@']) => rest.to_string(),
                     _ => cell.to_string(),
                 })
                 .collect(),
-        );
-        if rows.len() > ROWS_JOB_MAX + 1 {
-            return Err(too_large());
-        }
+        )?;
     }
-    Ok(rows)
+    Ok(table.rows)
 }
 
+/// A JSON array of objects, read one object after the other: values stay
+/// the text they were written as (a number keeps its digits), and reading
+/// stops as soon as the file is beyond the limits.
 fn json(bytes: &[u8]) -> Result<Vec<Vec<String>>, Error> {
-    let read: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| not_readable())?;
-    let objects = read.as_array().ok_or_else(not_readable)?;
-    if objects.len() > ROWS_JOB_MAX {
+    use serde::de::{Deserializer, SeqAccess, Visitor};
+    use serde_json::value::RawValue;
+    use std::collections::BTreeMap;
+
+    type Object<'a> = BTreeMap<String, &'a RawValue>;
+    struct Objects<'f>(&'f mut bool);
+    impl<'de> Visitor<'de> for Objects<'_> {
+        type Value = Vec<Object<'de>>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an array of objects")
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut objects = Vec::new();
+            let mut cells = 0usize;
+            while let Some(object) = seq.next_element::<Object<'de>>()? {
+                cells += object.len();
+                if objects.len() == ROWS_JOB_MAX || cells > CELLS_MAX {
+                    *self.0 = true;
+                    return Err(serde::de::Error::custom("too large"));
+                }
+                objects.push(object);
+            }
+            Ok(objects)
+        }
+    }
+
+    let mut large = false;
+    let mut reader = serde_json::Deserializer::from_slice(bytes);
+    let objects = reader.deserialize_seq(Objects(&mut large));
+    if large {
         return Err(too_large());
     }
+    let objects = objects.map_err(|_| not_readable())?;
+    reader.end().map_err(|_| not_readable())?;
     let mut header: Vec<String> = Vec::new();
-    for object in objects {
-        for key in object.as_object().ok_or_else(not_readable)?.keys() {
+    for object in &objects {
+        for key in object.keys() {
             if !header.contains(key) {
+                if header.len() == COLUMNS_MAX {
+                    return Err(too_large());
+                }
                 header.push(key.clone());
             }
         }
     }
-    let mut rows = vec![header.clone()];
-    for object in objects {
-        rows.push(
-            header
-                .iter()
-                .map(|key| match object.get(key) {
-                    None | Some(serde_json::Value::Null) => String::new(),
-                    Some(serde_json::Value::String(s)) => s.clone(),
-                    Some(other) => other.to_string(),
-                })
-                .collect(),
-        );
+    let mut table = Table::default();
+    table.push(header.clone())?;
+    for object in &objects {
+        let mut row = Vec::with_capacity(header.len());
+        for key in &header {
+            row.push(match object.get(key).map(|raw| raw.get()) {
+                None | Some("null") => String::new(),
+                Some(raw) if raw.starts_with('"') => {
+                    serde_json::from_str::<String>(raw).map_err(|_| not_readable())?
+                }
+                Some(raw) => raw.to_string(),
+            });
+        }
+        table.push(row)?;
     }
-    Ok(rows)
+    Ok(table.rows)
 }
 
+/// The first sheet of a workbook, cell by cell: only cells with something
+/// in them are kept, so a sheet with two cells far apart is two cells (as a
+/// rectangle it was a hundred million).
 fn xlsx(bytes: &[u8]) -> Result<Vec<Vec<String>>, Error> {
-    use calamine::{Data, DataType, Reader, Xlsx};
-    let mut workbook: Xlsx<_> =
-        calamine::open_workbook_from_rs(Cursor::new(bytes)).map_err(|_| not_readable())?;
-    let range = workbook
-        .worksheet_range_at(0)
-        .ok_or_else(not_readable)?
-        .map_err(|_| not_readable())?;
-    if range.height() > ROWS_JOB_MAX + 1 || range.width() > COLUMNS_MAX {
+    use calamine::{DataRef, DataType, Reader, Xlsx};
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| not_readable())?;
+    let mut unpacked: u64 = 0;
+    for i in 0..archive.len() {
+        let entry = archive.by_index_raw(i).map_err(|_| not_readable())?;
+        unpacked = unpacked.saturating_add(entry.size());
+    }
+    if unpacked > XLSX_UNPACKED_MAX {
         return Err(too_large());
     }
-    Ok(range
-        .rows()
-        .map(|row| {
-            row.iter()
-                .map(|cell| match cell {
-                    Data::Empty | Data::Error(_) => String::new(),
-                    Data::String(s) => s.clone(),
-                    Data::Bool(b) => b.to_string(),
-                    Data::Int(n) => n.to_string(),
-                    // A whole number is written without ".0".
-                    Data::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{f:.0}"),
-                    Data::Float(f) => f.to_string(),
-                    // Dates as ISO text; a date without a time as a date.
-                    Data::DateTime(_) => match cell.as_datetime() {
-                        Some(t) if t.time() == chrono::NaiveTime::MIN => {
-                            t.date().format("%Y-%m-%d").to_string()
-                        }
-                        Some(t) => t.format("%Y-%m-%dT%H:%M:%S").to_string(),
-                        None => String::new(),
-                    },
-                    Data::DateTimeIso(s) | Data::DurationIso(s) => s.clone(),
-                })
-                .collect()
-        })
-        .collect())
+    let mut workbook: Xlsx<_> =
+        calamine::open_workbook_from_rs(Cursor::new(bytes)).map_err(|_| not_readable())?;
+    let first = workbook
+        .sheet_names()
+        .first()
+        .cloned()
+        .ok_or_else(not_readable)?;
+    let mut reader = workbook
+        .worksheet_cells_reader(&first)
+        .map_err(|_| not_readable())?;
+    let mut cells: Vec<(u32, u32, String)> = Vec::new();
+    let mut text = 0usize;
+    while let Some(cell) = reader.next_cell().map_err(|_| not_readable())? {
+        let value = cell.get_value();
+        let shown = match value {
+            DataRef::Empty | DataRef::Error(_) => continue,
+            DataRef::String(s) | DataRef::DateTimeIso(s) | DataRef::DurationIso(s) => s.clone(),
+            DataRef::SharedString(s) => s.to_string(),
+            DataRef::Bool(b) => b.to_string(),
+            DataRef::Int(n) => n.to_string(),
+            // A whole number is written without ".0".
+            DataRef::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{f:.0}"),
+            DataRef::Float(f) => f.to_string(),
+            // Dates as ISO text; a date without a time as a date.
+            DataRef::DateTime(_) => match value.as_datetime() {
+                Some(t) if t.time() == chrono::NaiveTime::MIN => {
+                    t.date().format("%Y-%m-%d").to_string()
+                }
+                Some(t) => t.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                None => continue,
+            },
+        };
+        if shown.is_empty() {
+            continue;
+        }
+        text += shown.len();
+        if cells.len() == CELLS_MAX || text > TEXT_MAX {
+            return Err(too_large());
+        }
+        let (row, column) = cell.get_position();
+        cells.push((row, column, shown));
+    }
+    drop(reader);
+    // The sheet starts at its first row and column with something in them.
+    let (Some(left), Some(right)) = (
+        cells.iter().map(|c| c.1).min(),
+        cells.iter().map(|c| c.1).max(),
+    ) else {
+        return Err(not_readable());
+    };
+    let width = (right - left) as usize + 1;
+    if width > COLUMNS_MAX {
+        return Err(too_large());
+    }
+    cells.sort_unstable_by_key(|c| (c.0, c.1));
+    let mut table = Table::default();
+    let mut row: Option<(u32, Vec<String>)> = None;
+    for (at, column, shown) in cells {
+        if row.as_ref().is_some_and(|(r, _)| *r != at) {
+            table.push(row.take().unwrap().1)?;
+        }
+        let (_, cells) = row.get_or_insert_with(|| (at, vec![String::new(); width]));
+        cells[(column - left) as usize] = shown;
+    }
+    if let Some((_, cells)) = row {
+        table.push(cells)?;
+    }
+    Ok(table.rows)
 }
 
 /// What happens to a row.
@@ -790,7 +924,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read.header, ["id", "name", "ok", "stock", "note", "since"]);
-        assert_eq!(read.rows[0], ["1", "Bolt", "true", "12.5", "", ""]);
+        assert_eq!(read.rows[0], ["1", "Bolt", "true", "12.50", "", ""]);
         assert_eq!(read.rows[1], ["", "Nut", "", "", "", "2026-03-02"]);
     }
 
@@ -813,6 +947,95 @@ mod tests {
             parse(wide.as_bytes(), "wide.csv").unwrap_err().code,
             "import.too_large"
         );
+    }
+
+    /// A workbook of two cells far apart, a sheet of the same shared
+    /// string in every cell, a bomb in the zip, a CSV of one endless row,
+    /// a JSON array of too many objects: refused or read cell by cell,
+    /// never a rectangle in memory (PROGRESS Q159 c).
+    #[test]
+    fn what_a_file_costs_does_not_grow_with_where_its_cells_stand() {
+        fn workbook(sheet: &str, strings: &str) -> Vec<u8> {
+            use std::io::Write;
+            let mut out = Cursor::new(Vec::new());
+            let mut zip = zip::ZipWriter::new(&mut out);
+            let options = zip::write::SimpleFileOptions::default();
+            for (name, body) in [
+                ("[Content_Types].xml", r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>"#.to_string()),
+                ("_rels/.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#.to_string()),
+                ("xl/workbook.xml", r#"<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#.to_string()),
+                ("xl/_rels/workbook.xml.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>"#.to_string()),
+                ("xl/sharedStrings.xml", format!(r#"<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{strings}</sst>"#)),
+                ("xl/worksheets/sheet1.xml", format!(r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{sheet}</sheetData></worksheet>"#)),
+            ] {
+                zip.start_file(name, options).unwrap();
+                zip.write_all(body.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+            out.into_inner()
+        }
+        let started = std::time::Instant::now();
+        // Two cells as far apart as the limits allow: two cells.
+        let far = workbook(
+            r#"<row r="1"><c r="B1" t="inlineStr"><is><t>name</t></is></c></row><row r="500000"><c r="GR500000"><v>1</v></c></row>"#,
+            "",
+        );
+        let read = parse(&far, "far.xlsx").unwrap();
+        assert_eq!((read.header.len(), read.rows.len()), (199, 1));
+        assert_eq!(read.rows[0][198], "1");
+        let too_wide = workbook(
+            r#"<row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c></row><row r="2"><c r="GS2"><v>1</v></c></row>"#,
+            "",
+        );
+        assert_eq!(
+            parse(&too_wide, "wide.xlsx").unwrap_err().code,
+            "import.too_large"
+        );
+        let near = workbook(
+            r#"<row r="3"><c r="C3" t="inlineStr"><is><t>name</t></is></c><c r="E3" t="inlineStr"><is><t>stock</t></is></c></row><row r="400000"><c r="E400000"><v>1</v></c></row>"#,
+            "",
+        );
+        let read = parse(&near, "near.xlsx").unwrap();
+        assert_eq!(read.header, ["name", "", "stock"]);
+        assert_eq!(read.rows, [vec!["", "", "1"]]);
+        // One long shared string in every cell: the text is counted.
+        let long = "x".repeat(32_000);
+        let cells: String = (1..=9_000)
+            .map(|r| format!(r#"<row r="{r}"><c r="A{r}" t="s"><v>0</v></c></row>"#))
+            .collect();
+        let repeated = workbook(&cells, &format!("<si><t>{long}</t></si>"));
+        assert_eq!(
+            parse(&repeated, "repeated.xlsx").unwrap_err().code,
+            "import.too_large"
+        );
+        // More unpacked than a workbook may be.
+        // (What the directory says is what counts — and reading stops there.)
+        let mut bomb = workbook("", "<si><t>x</t></si>");
+        let name = b"xl/sharedStrings.xml";
+        let at = (0..bomb.len() - 46 - name.len())
+            .find(|&i| bomb[i..].starts_with(b"PK\x01\x02") && bomb[i + 46..].starts_with(name))
+            .unwrap();
+        bomb[at + 24..at + 28].copy_from_slice(&(XLSX_UNPACKED_MAX as u32 + 1).to_le_bytes());
+        assert_eq!(
+            parse(&bomb, "bomb.xlsx").unwrap_err().code,
+            "import.too_large"
+        );
+        // A CSV row of ten million cells is cut, not kept.
+        let endless = format!("a,b\n{}\n", ",x".repeat(CELLS_MAX / 2));
+        let read = parse(endless.as_bytes(), "endless.csv").unwrap();
+        assert_eq!(read.rows, [vec!["", "x"]]);
+        let many = format!("a\n{}", "x\n".repeat(ROWS_JOB_MAX + 1));
+        assert_eq!(
+            parse(many.as_bytes(), "many.csv").unwrap_err().code,
+            "import.too_large"
+        );
+        // A JSON array stops at the limit, whatever follows.
+        let objects = format!("[{}{{}}", "{},".repeat(ROWS_JOB_MAX + 1));
+        assert_eq!(
+            parse(objects.as_bytes(), "x.json").unwrap_err().code,
+            "import.too_large"
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(60));
     }
 
     #[test]

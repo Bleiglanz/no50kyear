@@ -148,6 +148,10 @@ pub struct Auth {
     db: Db,
     settings: Settings,
     by_account: DefaultKeyedRateLimiter<String>,
+    /// Password attempts at one account from all clients together: wide
+    /// enough that nobody locks a person out, narrow enough that guessing
+    /// from many addresses gets nowhere (PROGRESS Q159 f).
+    by_account_wide: DefaultKeyedRateLimiter<String>,
     by_client: DefaultKeyedRateLimiter<IpAddr>,
     /// Requests of each public link (plan 5.7), by its principal.
     pub(crate) by_link: DefaultKeyedRateLimiter<Uuid>,
@@ -158,6 +162,11 @@ pub struct Auth {
     /// None: no single sign-on (plan 8.4).
     pub(crate) oidc: Option<std::sync::Arc<crate::oidc::Provider>>,
 }
+
+/// The limit of password attempts at one account from all clients: 50 at
+/// once, then one every 72 seconds (50 an hour).
+const ACCOUNT_WIDE_BURST: u32 = 50;
+const ACCOUNT_WIDE_REFILL: Duration = Duration::from_secs(72);
 
 fn quota(burst: u32, refill: Duration) -> Quota {
     Quota::with_period(refill.max(Duration::from_millis(1)))
@@ -178,6 +187,7 @@ impl Auth {
     pub fn new(db: Db, settings: Settings) -> Auth {
         Auth {
             by_account: RateLimiter::keyed(quota(settings.account_burst, settings.account_refill)),
+            by_account_wide: RateLimiter::keyed(quota(ACCOUNT_WIDE_BURST, ACCOUNT_WIDE_REFILL)),
             by_client: RateLimiter::keyed(quota(settings.client_burst, settings.client_refill)),
             by_link: RateLimiter::keyed(quota(
                 crate::links::REQUESTS_BURST,
@@ -284,7 +294,17 @@ impl Auth {
     ) -> Result<Uuid, Error> {
         let email = email.trim();
         let account = email.to_lowercase();
-        self.limit(&account, client)?;
+        // Per account and client: someone else's wrong passwords do not
+        // lock a person out (only the wide limit below, which takes 50).
+        let from = client.map_or_else(|| "-".to_string(), |c| c.to_string());
+        self.limit(&format!("{account}|{from}"), client)?;
+        if self.by_account_wide.len() > 10_000 {
+            self.by_account_wide.retain_recent();
+        }
+        let now = DefaultClock::default().now();
+        self.by_account_wide
+            .check_key(&account)
+            .map_err(|wait| too_many(wait.wait_time_from(now)))?;
 
         let found = sqlx::query(
             "SELECT id, password_hash, state FROM meta.usr WHERE lower(email) = lower($1) AND kind = 'person'",
@@ -311,6 +331,19 @@ impl Auth {
             Some(id) if matches && active => Ok(id),
             _ => {
                 tracing::warn!(account = %account, client = ?client, "login refused");
+                // In the security event log for an account there is (Q159 e);
+                // an address nobody has stays in the server log alone.
+                if let Some(id) = user_id {
+                    sqlx::query(
+                        "INSERT INTO meta.audit_log (actor, action, detail) \
+                         VALUES ($1, 'auth.login_failed', jsonb_build_object('client', $2::text))",
+                    )
+                    .bind(id)
+                    .bind(client.map(|c| c.to_string()))
+                    .execute(self.db.auth())
+                    .await
+                    .map_err(internal)?;
+                }
                 Err(Error::new(
                     ErrorKind::Unauthenticated,
                     "auth.invalid_credentials",

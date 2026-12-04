@@ -1437,6 +1437,8 @@ no_store = "This installation has no place to keep files. Its operator has to co
 too_large = "The file is too large: at most {max} MB are accepted."
 empty = "The file is empty."
 incomplete = "The file did not arrive completely. Please try again."
+refused_by_scan = "The virus scanner of this server refused the file."
+scan_failed = "The file could not be checked for viruses, so it was not kept. Please try again later."
 
 [file]
 remove = "Remove"
@@ -1722,6 +1724,7 @@ too_large = "The app is too large for a template (at most {max} MB)."
 tables_elsewhere = "Tables of the bundle are tables of other apps here (or in the trash): {tables}. Rename them first, or import the bundle elsewhere."
 no_file = "Choose the bundle first."
 not_an_app = "This file is not the bundle of an app."
+too_large = "Unpacked, this bundle would be larger than 1 GB. Import a smaller one, or one without its records."
 tables_taken = "This workspace already has tables of these internal names: {tables}. Import the bundle into another workspace, or rename those tables first."
 
 [sample]

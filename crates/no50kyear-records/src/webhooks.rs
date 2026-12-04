@@ -185,6 +185,13 @@ pub async fn create(
     .execute(&mut *conn)
     .await
     .map_err(internal)?;
+    crate::audit(
+        conn,
+        workspace,
+        "webhook.created",
+        serde_json::json!({ "webhook": internal_name }),
+    )
+    .await?;
     announce(conn, workspace).await?;
     Ok((internal_name, secret))
 }
@@ -207,6 +214,13 @@ pub async fn renew_secret(
         .execute(&mut *conn)
         .await
         .map_err(internal)?;
+    crate::audit(
+        conn,
+        workspace,
+        "webhook.secret_renewed",
+        serde_json::json!({ "webhook": found.internal_name }),
+    )
+    .await?;
     Ok(secret)
 }
 

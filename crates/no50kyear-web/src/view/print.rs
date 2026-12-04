@@ -82,7 +82,7 @@ async fn content(
         return Ok(None);
     }
     let mut stream = files.read(&document).await?;
-    let mut bytes = Vec::with_capacity(document.size_bytes.max(0) as usize);
+    let mut bytes = Vec::with_capacity(document.size_bytes.clamp(0, 1 << 26) as usize);
     while let Some(chunk) = stream.next().await {
         bytes.extend_from_slice(&chunk.map_err(Error::internal)?);
     }

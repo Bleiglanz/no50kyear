@@ -74,10 +74,22 @@ fn what_is_not_well_formed_is_refused_not_guessed() {
         r#"{"op": "field", "name": "a"}"#,
         r#"{"op": "eq", "left": {"op": "field", "name": "mc"}, "right": {"op": "field", "name": "mc"}}"#,
         r#"{"op": "contains", "left": {"op": "field", "name": "a"}, "right": {"op": "field", "name": "a"}}"#,
+        // Found by fuzzing (Q159 a): letters of more than one byte where the digits of a time or date stand.
+        r#"{"op": "eq", "left": {"op": "field", "name": "a"}, "right": {"op": "lit", "type": "datetime", "value": "7560-11-20T2;:30:0ӵ"}}"#,
+        r#"{"op": "eq", "left": {"op": "field", "name": "a"}, "right": {"op": "lit", "type": "datetime", "value": "2026-11-ä0T10:30:00Z"}}"#,
+        r#"{"op": "eq", "left": {"op": "field", "name": "a"}, "right": {"op": "lit", "type": "date", "value": "2026-1ä-20"}}"#,
+        r#"{"op": "eq", "left": {"op": "field", "name": "a"}, "right": {"op": "lit", "type": "time", "value": "10:3ä:0"}}"#,
     ] {
         let expr: Expr = serde_json::from_str(bad).unwrap();
         assert!(eval.eval(&expr, &record, "rec").is_err(), "{bad}");
     }
+    // Letters of more than one byte are no digits and cut nothing (Q159 a).
+    use no50kyear_core::expr::{is_date, is_datetime, is_time};
+    assert!(!is_datetime("7560-11-20T2;:30:0ӵ"));
+    assert!(!is_datetime("2026-11-20T10:3ä:0Z"));
+    assert!(!is_date("2026-1ä-20"));
+    assert!(!is_time("10:3ä:0"));
+    assert!(is_datetime("2026-11-20T10:30:00Z"));
     // An unknown node or key is no expression at all.
     for bad in [
         r#"{"op": "regex", "left": {"op": "field", "name": "a"}}"#,

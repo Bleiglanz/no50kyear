@@ -218,6 +218,13 @@ impl Records<'_> {
         .execute(&mut *conn)
         .await
         .map_err(internal)?;
+        crate::audit(
+            conn,
+            self.catalog.workspace.id,
+            "inbound.created",
+            json!({ "hook": internal_name, "table": self.table.internal_name }),
+        )
+        .await?;
         Ok((internal_name, secret))
     }
 
@@ -255,6 +262,13 @@ impl Records<'_> {
             .execute(&mut *conn)
             .await
             .map_err(internal)?;
+        crate::audit(
+            conn,
+            self.catalog.workspace.id,
+            "inbound.secret_renewed",
+            json!({ "hook": hook }),
+        )
+        .await?;
         Ok(secret)
     }
 

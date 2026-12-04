@@ -74,6 +74,37 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   10 seconds. Requests run without JIT compilation. New settings
   `NO50KYEAR_DB_POOL` (connections, default 10) and
   `NO50KYEAR_DB_STATEMENT_TIMEOUT` (default none). Migrations 42 and 43.
+- **Security review and hardening** (step 8.6): the review is
+  `docs/security-review.md`, the policy for reporting `SECURITY.md`.
+  Fixed:
+  - A server script that left a host call waiting could escape its time
+    limit and hold a server thread for good.
+  - A small crafted workbook could make an import allocate gigabytes.
+    Files are now read cell by cell, within 10 million cells and 256 MB
+    of text, and a workbook within 1 GB unpacked.
+  - A restored or imported bundle kept the size, hash and type its archive
+    claimed; a bundle may unpack to at most 1 GB.
+  - A date-time with a letter of more than one byte made a filter panic.
+  - Wrong passwords for someone else's address, from anywhere, locked that
+    person out. They now count per address, with a wider limit for the
+    account (50 an hour).
+  - Anyone could keep all invitations from being opened.
+  - Slow uploads held database connections. An upload now ends after 30 s
+    without data or 15 minutes in all.
+  - Outbound calls ignore proxies from the environment and refuse `%2F`
+    below an allowed address.
+
+  New:
+  - Every answer carries `nosniff` and `Referrer-Policy`, and HSTS over
+    https. An https `NO50KYEAR_PUBLIC_URL` makes cookies `Secure`.
+  - Failed sign-ins, connection credentials and the secrets of webhooks
+    and inbound hooks go into the security event log, which
+    `no50kyear admin audit` prints.
+  - An optional virus scanner for uploads, `NO50KYEAR_FILES_SCAN_COMMAND`.
+  - PDF text extraction is limited in what it unpacks.
+  - Dependency advisories are checked in CI, calamine is upgraded to 0.39,
+    and fuzz targets are in `fuzz/`.
+  - JSON imports keep numbers as written (`12.50`, no longer `12.5`).
 
 ## 0.9.0 — 2026-12-02
 

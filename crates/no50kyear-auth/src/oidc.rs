@@ -119,6 +119,7 @@ impl Provider {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
             .timeout(TIMEOUT)
             .user_agent(concat!("no50kyear/", env!("CARGO_PKG_VERSION")))
             .build()

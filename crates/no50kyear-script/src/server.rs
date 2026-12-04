@@ -131,6 +131,9 @@ struct Budget {
     spent: Duration,
     since: Option<Instant>,
     limit: Duration,
+    /// The wall time's end: past it the script stops even while it runs
+    /// without ever giving way (PROGRESS Q159 d).
+    deadline: Option<Instant>,
     stopped: bool,
 }
 
@@ -138,12 +141,17 @@ struct Budget {
 struct Clock(Arc<StdMutex<Budget>>);
 
 impl Clock {
-    fn start(limit: Duration) -> Clock {
+    /// A clock that runs only while the script's future is polled
+    /// ([`Timed`]): that is when JavaScript runs — the script's own code,
+    /// its promise jobs, also while a host call it did not await is still
+    /// out. (It used to stop during host calls, and a script that left one
+    /// waiting ran on uncounted.)
+    fn start(limit: Duration, wall: Duration) -> Clock {
         let clock = Clock::default();
         {
             let mut b = clock.0.lock().expect("the clock");
             b.limit = limit;
-            b.since = Some(Instant::now());
+            b.deadline = Some(Instant::now() + wall);
         }
         clock
     }
@@ -156,14 +164,17 @@ impl Clock {
     }
 
     fn resume(&self) {
-        self.0.lock().expect("the clock").since = Some(Instant::now());
+        let mut b = self.0.lock().expect("the clock");
+        if b.since.is_none() {
+            b.since = Some(Instant::now());
+        }
     }
 
     /// Whether the script must stop: asked by QuickJS now and then.
     fn over(&self) -> bool {
         let mut b = self.0.lock().expect("the clock");
         let used = b.spent + b.since.map(|s| s.elapsed()).unwrap_or_default();
-        if used > b.limit {
+        if used > b.limit || b.deadline.is_some_and(|d| Instant::now() > d) {
             b.stopped = true;
         }
         b.stopped
@@ -175,6 +186,34 @@ impl Clock {
 
     fn stopped(&self) -> bool {
         self.0.lock().expect("the clock").stopped
+    }
+}
+
+/// A future whose polls are counted on the clock.
+struct Timed<F> {
+    inner: std::pin::Pin<Box<F>>,
+    clock: Clock,
+}
+
+impl<F: std::future::Future> std::future::Future for Timed<F> {
+    type Output = F::Output;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<F::Output> {
+        let this = &mut *self;
+        this.clock.resume();
+        let polled = this.inner.as_mut().poll(cx);
+        this.clock.pause();
+        polled
+    }
+}
+
+fn timed<F: std::future::Future>(clock: &Clock, inner: F) -> Timed<F> {
+    Timed {
+        inner: Box::pin(inner),
+        clock: clock.clone(),
     }
 }
 
@@ -263,22 +302,19 @@ fn describe(e: CaughtError<'_>) -> String {
     }
 }
 
-/// `__host(op, json)`: a call to the host; the clock stops while it waits.
-fn install<'js>(
-    ctx: &Ctx<'js>,
-    calls: mpsc::UnboundedSender<Call>,
-    clock: Clock,
-) -> rquickjs::Result<()> {
+/// `__host(op, json)`: a call to the host. Waiting for it is not counted
+/// against the script's time — the script's future gives way then — but
+/// whatever JavaScript runs meanwhile is.
+fn install<'js>(ctx: &Ctx<'js>, calls: mpsc::UnboundedSender<Call>) -> rquickjs::Result<()> {
     ctx.globals().set(
         "__host",
         Function::new(
             ctx.clone(),
             Async(move |ctx: Ctx<'js>, op: String, argument: String| {
-                let (calls, clock) = (calls.clone(), clock.clone());
+                let calls = calls.clone();
                 async move {
                     let argument: Json = serde_json::from_str(&argument).unwrap_or(Json::Null);
                     let (reply, answer) = oneshot::channel();
-                    clock.pause();
                     let sent = calls
                         .send(Call {
                             op,
@@ -287,7 +323,6 @@ fn install<'js>(
                         })
                         .is_ok();
                     let answer = if sent { answer.await.ok() } else { None };
-                    clock.resume();
                     match answer {
                         Some(Ok(value)) => Ok(value.to_string()),
                         Some(Err(refused)) => {
@@ -325,7 +360,7 @@ async fn invoke<H: Host>(
         loader.add_module("globals.js", globals.to_string());
     }
     runtime.set_loader(resolver, loader).await;
-    let clock = Clock::start(limits.cpu);
+    let clock = Clock::start(limits.cpu, limits.wall);
     let watch = clock.clone();
     runtime
         .set_interrupt_handler(Some(Box::new(move || watch.over())))
@@ -344,9 +379,8 @@ async fn invoke<H: Host>(
         ),
     };
     let (send, mut calls) = mpsc::unbounded_channel::<Call>();
-    let installed = clock.clone();
     let run = ctx.async_with(async move |ctx| {
-        install(&ctx, send, installed).map_err(|e| format!("Error: {e}"))?;
+        install(&ctx, send).map_err(|e| format!("Error: {e}"))?;
         ctx.eval::<(), _>(prelude).catch(&ctx).map_err(describe)?;
         if let Some((source, input)) = module {
             let declared = Module::declare(ctx.clone(), "script.js", source)
@@ -383,7 +417,7 @@ async fn invoke<H: Host>(
         )
     });
     let result = {
-        tokio::pin!(run);
+        let mut run = timed(&clock, run);
         let deadline = tokio::time::sleep(limits.wall);
         tokio::pin!(deadline);
         let mut result = 'run: loop {
@@ -404,8 +438,7 @@ async fn invoke<H: Host>(
         if matches!(result, Some(Ok(Ok(_)))) {
             // Calls the script started without awaiting them belong to it:
             // they are served until the runtime has nothing left to do.
-            let idle = runtime.idle();
-            tokio::pin!(idle);
+            let mut idle = timed(&clock, runtime.idle());
             let finished = 'drain: loop {
                 tokio::select! {
                     biased;

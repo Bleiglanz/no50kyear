@@ -885,7 +885,10 @@ impl Auth {
     /// a token that is unknown, used or too old. Asking is limited like
     /// logging in: a token is a secret someone could try to guess.
     pub async fn invited(&self, secret: &str, client: Option<IpAddr>) -> Result<Invited, Error> {
-        self.limit("invitation", client)?;
+        // The client is limited at once; only a token that leads nowhere
+        // counts against the limit of all invitations, so nobody can keep
+        // the real ones from being opened (PROGRESS Q159 f).
+        self.limit_client(client)?;
         let row = sqlx::query(
             "SELECT i.workspace_id, w.name, i.email, \
                     EXISTS (SELECT FROM meta.usr u WHERE lower(u.email) = lower(i.email)) AS has_account \
@@ -897,6 +900,7 @@ impl Auth {
         .await
         .map_err(internal)?;
         let Some(row) = row else {
+            self.limit("invitation", client)?;
             return Err(no_invitation());
         };
         Ok(Invited {

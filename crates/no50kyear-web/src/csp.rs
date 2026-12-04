@@ -75,7 +75,22 @@ fn policy(nonce: &str, tiles: Option<&str>) -> String {
 
 pub async fn layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let nonce = no50kyear_auth::token::new_token();
+    let https = crate::session::secure(&state, request.headers());
     let mut response = NONCE.scope(nonce.clone(), next.run(request)).await;
+    // On every answer (PROGRESS Q159 g): no guessing of types, no address
+    // of a page to another site, and over https only https from now on.
+    let headers = response.headers_mut();
+    headers
+        .entry(axum::http::header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert(HeaderValue::from_static("nosniff"));
+    headers
+        .entry(axum::http::header::REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("same-origin"));
+    if https {
+        headers
+            .entry(axum::http::header::STRICT_TRANSPORT_SECURITY)
+            .or_insert(HeaderValue::from_static("max-age=31536000"));
+    }
     if !response.headers().contains_key(CONTENT_SECURITY_POLICY) {
         let tiles = state.map.as_ref().map(|m| m.tiles.as_str());
         if let Ok(value) = HeaderValue::from_str(&policy(&nonce, tiles)) {

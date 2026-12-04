@@ -39,11 +39,21 @@ use uuid::Uuid;
 const NAME_MAX: usize = 200;
 /// How much of a file is looked at to tell what it is.
 const SNIFFED: usize = 8192;
+/// An upload is read while its request holds a database connection: a
+/// body that stops coming for this long, or takes longer than
+/// [`UPLOAD_TIME_MAX`] in all, ends the upload, so slow senders cannot keep
+/// the connections of the pool (PROGRESS Q159 c).
+pub const UPLOAD_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
+pub const UPLOAD_TIME_MAX: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 /// The store, and how large a file may be.
 pub struct Files {
     store: Option<Arc<dyn ObjectStore>>,
     max_bytes: u64,
+    /// [`UPLOAD_IDLE`]; shorter in tests.
+    idle: std::time::Duration,
+    /// `files.scan_command`, split at spaces: checks every upload.
+    scan: Option<Arc<Vec<String>>>,
 }
 
 /// One stored file as its row describes it.
@@ -149,12 +159,65 @@ pub fn content_type(head: &[u8], name: &str) -> String {
         .to_string()
 }
 
+/// How long the scanner of an upload may take.
+const SCAN_TIME_MAX: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Hands a stored upload to the scanner on its standard input. Exit 0 is
+/// clean, 1 is refused (`file.refused_by_scan`); anything else — another
+/// code, no such program, too long — refuses the file as well
+/// (`file.scan_failed`): an upload is never let through unchecked.
+async fn scan(store: &dyn ObjectStore, path: &Path, command: &[String]) -> Result<(), Error> {
+    use tokio::io::AsyncWriteExt;
+    let failed = || Error::new(ErrorKind::Busy, "file.scan_failed");
+    let mut child = tokio::process::Command::new(&command[0])
+        .args(&command[1..])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| {
+            tracing::error!(error = %e, program = %command[0], "the scanner of uploads cannot be started");
+            failed()
+        })?;
+    let checked = async {
+        let mut input = child.stdin.take().ok_or_else(failed)?;
+        let mut content = store.get(path).await.map_err(internal)?.into_stream();
+        while let Some(part) = content.next().await {
+            // A scanner may stop reading once it has decided.
+            if input.write_all(&part.map_err(internal)?).await.is_err() {
+                break;
+            }
+        }
+        drop(input);
+        child.wait().await.map_err(|_| failed())
+    };
+    match tokio::time::timeout(SCAN_TIME_MAX, checked).await {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        Ok(Ok(status)) if status.code() == Some(1) => {
+            tracing::warn!(path = %path, "an upload was refused by the scanner");
+            Err(Error::new(ErrorKind::NotValid, "file.refused_by_scan"))
+        }
+        Ok(Ok(status)) => {
+            tracing::error!(status = %status, "the scanner of uploads failed");
+            Err(failed())
+        }
+        Ok(Err(e)) => Err(e),
+        Err(_) => {
+            tracing::error!("the scanner of uploads took too long");
+            Err(failed())
+        }
+    }
+}
+
 impl Files {
     /// No store: uploads are refused, nothing can be read.
     pub fn none(max_bytes: u64) -> Files {
         Files {
             store: None,
             max_bytes,
+            idle: UPLOAD_IDLE,
+            scan: None,
         }
     }
 
@@ -168,6 +231,8 @@ impl Files {
         Ok(Files {
             store: Some(Arc::new(store)),
             max_bytes,
+            idle: UPLOAD_IDLE,
+            scan: None,
         })
     }
 
@@ -194,6 +259,8 @@ impl Files {
         Ok(Files {
             store: Some(Arc::new(store)),
             max_bytes,
+            idle: UPLOAD_IDLE,
+            scan: None,
         })
     }
 
@@ -245,11 +312,29 @@ impl Files {
         }
     }
 
+    /// The same store, with every upload checked by `command`
+    /// (`files.scan_command`).
+    pub fn with_scan(mut self, command: Option<&str>) -> Files {
+        self.scan = command
+            .map(|c| c.split_whitespace().map(str::to_string).collect::<Vec<_>>())
+            .filter(|parts| !parts.is_empty())
+            .map(Arc::new);
+        self
+    }
+
+    /// The same store, ending uploads that stop coming for `idle`.
+    pub fn with_upload_idle(mut self, idle: std::time::Duration) -> Files {
+        self.idle = idle;
+        self
+    }
+
     /// Files in memory, gone with the process: for tests.
     pub fn memory(max_bytes: u64) -> Files {
         Files {
             store: Some(Arc::new(object_store::memory::InMemory::new())),
             max_bytes,
+            idle: UPLOAD_IDLE,
+            scan: None,
         }
     }
 
@@ -312,7 +397,16 @@ impl Files {
         let mut head: Vec<u8> = Vec::new();
         let mut size: u64 = 0;
         let mut problem = None;
-        while let Some(chunk) = body.next().await {
+        let started = std::time::Instant::now();
+        loop {
+            let chunk = match tokio::time::timeout(self.idle, body.next()).await {
+                Ok(Some(chunk)) if started.elapsed() <= UPLOAD_TIME_MAX => chunk,
+                Ok(None) => break,
+                _ => {
+                    problem = Some(Error::new(ErrorKind::BadRequest, "file.incomplete"));
+                    break;
+                }
+            };
             let Ok(chunk) = chunk else {
                 // The connection ended before the file did.
                 problem = Some(Error::new(ErrorKind::BadRequest, "file.incomplete"));
@@ -347,6 +441,14 @@ impl Files {
             return Err(problem);
         }
         writer.finish().await.map_err(internal)?;
+        if let Some(command) = &self.scan
+            && let Err(refused) = scan(store.as_ref(), &path, command).await
+        {
+            if let Err(e) = store.delete(&path).await {
+                tracing::warn!(error = %e, "a refused upload could not be removed from the store");
+            }
+            return Err(refused);
+        }
 
         let kind = content_type(&head, &name);
         let sha256 = hasher.finalize().to_vec();

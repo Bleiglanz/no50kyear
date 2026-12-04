@@ -493,6 +493,55 @@ async fn too_many_attempts_for_one_address_are_refused_before_the_password_is_lo
     assert_eq!(err.code, "auth.invalid_credentials");
 }
 
+/// Someone else's wrong passwords from elsewhere do not lock a person out;
+/// guessing from many addresses meets the limit of the account over all of
+/// them (PROGRESS Q159 f).
+#[tokio::test]
+async fn wrong_passwords_from_elsewhere_do_not_lock_a_person_out() {
+    let t = TestDb::migrated().await;
+    create_user(t.db.auth(), anna()).await.unwrap();
+    let auth = Auth::new(
+        t.db.clone(),
+        Settings {
+            account_burst: 3,
+            account_refill: Duration::from_secs(600),
+            ..relaxed()
+        },
+    );
+    let attacker: IpAddr = "203.0.113.9".parse().unwrap();
+    let anna_at: IpAddr = "198.51.100.4".parse().unwrap();
+    let mut codes = Vec::new();
+    for _ in 0..5 {
+        let err = auth
+            .login("anna@example.org", "wrong password", Some(attacker), None)
+            .await
+            .err()
+            .unwrap();
+        codes.push(err.code);
+    }
+    assert_eq!(codes[2], "auth.invalid_credentials");
+    assert_eq!(codes[3], "auth.too_many_attempts");
+    // Anna, from her own address, still gets in.
+    auth.login("anna@example.org", PASSWORD, Some(anna_at), None)
+        .await
+        .unwrap();
+    // From many addresses, the account stops answering after fifty.
+    let mut refused = None;
+    for n in 0..60u8 {
+        let from: IpAddr = format!("192.0.2.{n}").parse().unwrap();
+        let err = auth
+            .login("anna@example.org", "wrong password", Some(from), None)
+            .await
+            .err()
+            .unwrap();
+        if err.code == "auth.too_many_attempts" {
+            refused = Some(n);
+            break;
+        }
+    }
+    assert!(refused.is_some_and(|n| n <= 50), "{refused:?}");
+}
+
 #[tokio::test]
 async fn the_limit_refills_with_time() {
     let t = TestDb::migrated().await;

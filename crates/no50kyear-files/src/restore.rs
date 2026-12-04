@@ -34,13 +34,6 @@ pub struct Restored {
     pub notes: Vec<String>,
 }
 
-fn hex(text: &str) -> Vec<u8> {
-    let digits = text.trim_start_matches("\\x");
-    (0..digits.len() / 2)
-        .filter_map(|i| u8::from_str_radix(&digits[2 * i..2 * i + 2], 16).ok())
-        .collect()
-}
-
 impl Files {
     /// Restores the backup at `path` as a new workspace of an
     /// organization that `who` administers; `name` instead of the name the
@@ -131,6 +124,15 @@ impl Files {
                     .map(|b| format!("{b:02x}"))
                     .collect::<String>()
             );
+            // What the file is, how large and its hash are taken from the
+            // content, never from the archive: a bundle is a workspace
+            // administrator's upload (PROGRESS Q159 c).
+            let size = content.len() as i64;
+            let sha256 = {
+                use sha2::Digest;
+                sha2::Sha256::digest(&content).to_vec()
+            };
+            let kind = crate::content_type(&content[..content.len().min(8192)], name);
             store
                 .put(
                     &Path::from(key.as_str()),
@@ -156,9 +158,9 @@ impl Files {
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()), $10, $11) RETURNING id",
             )
             .bind(prepared.workspace)
-            .bind(hex(row.get("sha256").and_then(Value::as_str).unwrap_or("")))
-            .bind(row.get("size_bytes").and_then(Value::as_i64).unwrap_or(0))
-            .bind(row.get("content_type").and_then(Value::as_str).unwrap_or("application/octet-stream"))
+            .bind(&sha256)
+            .bind(size)
+            .bind(&kind)
             .bind(name)
             .bind(&key)
             .bind(row.get("state").and_then(Value::as_str).unwrap_or("attached"))
@@ -176,12 +178,8 @@ impl Files {
             let id: i64 = made.get("id");
             // A file whose text was never read (a backup made before the job
             // ran, or before 0.7) gets it read now, as its uploader.
-            let kind = row
-                .get("content_type")
-                .and_then(Value::as_str)
-                .unwrap_or("");
             let unread = row.get("text_content").is_none_or(Value::is_null);
-            if unread && crate::text::readable(kind) {
+            if unread && crate::text::readable(&kind) {
                 let job = no50kyear_jobs::NewJob::new(
                     Some(prepared.workspace),
                     crate::TEXT_JOB,

@@ -71,6 +71,21 @@ async fn a_page_allows_only_the_scripts_that_carry_its_nonce() {
     assert!(first.body.contains("&quot;allowEval&quot;:false"));
     let second = browser.get(&site, "/login").await;
     assert!(!second.header("content-security-policy").contains(&nonce));
+    // Every answer, page or API, guesses no types and names no page to
+    // other sites; HSTS only where the request came over https (Q159 g).
+    assert_eq!(first.header("x-content-type-options"), "nosniff");
+    assert_eq!(first.header("referrer-policy"), "same-origin");
+    assert!(first.headers.get("strict-transport-security").is_none());
+    let api = browser.get(&site, "/api/v1/workspace/1/records").await;
+    assert_eq!(api.header("x-content-type-options"), "nosniff");
+    let secure = site_storing(
+        no50kyear_auth::Settings::default(),
+        no50kyear_core::config::SecureCookies::Always,
+        1 << 20,
+    )
+    .await;
+    let page = Browser::default().get(&secure, "/login").await;
+    assert_eq!(page.header("strict-transport-security"), "max-age=31536000");
 }
 
 // ---------------------------------------------------------------- login

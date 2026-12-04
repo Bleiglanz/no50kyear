@@ -17,7 +17,7 @@ use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::i18n::Locale;
 use no50kyear_core::value::Value;
 use no50kyear_records::history::{Op, Scope, workspace_history};
-use no50kyear_records::import::{Mode, Parsed, Plan, Report, parse};
+use no50kyear_records::import::{Mode, Parsed, Plan, Report, read};
 use no50kyear_records::{PageRequest, Record, Records};
 use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
@@ -590,7 +590,7 @@ pub async fn import_csv(
     let dry = on(&importing.dry_run);
     let done = async {
         let records = open(&mut caller, &catalog, &app, &table).await?;
-        let parsed = parse(&body, "body.csv")?;
+        let parsed = read(body.to_vec(), "body.csv".into()).await?;
         let importable = records.importable();
         let mapping = parsed
             .header

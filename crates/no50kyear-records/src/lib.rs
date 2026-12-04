@@ -133,6 +133,27 @@ pub struct Records<'a> {
     syncing: bool,
 }
 
+/// A security event of the caller in a workspace, into the audit log
+/// (FINAL-project §9; PROGRESS Q159 e). Names and kinds only, never a secret.
+pub(crate) async fn audit(
+    conn: &mut PgConnection,
+    workspace: i64,
+    action: &str,
+    detail: serde_json::Value,
+) -> Result<(), Error> {
+    sqlx::query(
+        "INSERT INTO meta.audit_log (actor, organization_id, workspace_id, action, detail) \
+         SELECT meta.ctx_user(), w.organization_id, w.id, $2, $3 FROM meta.workspace w WHERE w.id = $1",
+    )
+    .bind(workspace)
+    .bind(action)
+    .bind(detail)
+    .execute(conn)
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
 fn internal(e: sqlx::Error) -> Error {
     Error::internal(e)
 }

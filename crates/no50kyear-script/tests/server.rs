@@ -284,3 +284,39 @@ async fn a_script_is_a_module_whose_default_export_gets_the_input() {
         );
     }
 }
+
+/// A host call that is still out while the script runs on must not stop
+/// its clock (PROGRESS Q159 d): the review found that the time a script
+/// spends while one of its calls waits was not counted, so a loop after a
+/// call it did not await ran for ever and held its thread. Each case runs
+/// on a thread of its own, so a script that is not stopped fails the test
+/// instead of hanging it.
+#[test]
+fn a_call_left_waiting_does_not_stop_the_clock() {
+    for source in [
+        "nx.call('echo', 1).catch(() => {}); await null; for (;;) {}",
+        "nx.call('sleep', 100000); for (;;) {}",
+        "nx.call('sleep', 100000); await null; for (;;) {}",
+        "nx.call('sleep', 50); nx.call('sleep', 60000); await nx.call('sleep', 100); for (;;) {}",
+    ] {
+        let (done, outcome) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let got = runtime.block_on(async {
+                let pool = Pool::new(1, limits()).await.unwrap();
+                run(&pool, source).await.0
+            });
+            let _ = done.send(got);
+        });
+        let got = outcome
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap_or_else(|_| panic!("not stopped: {source}"));
+        assert!(
+            matches!(got, Outcome::CpuLimit | Outcome::WallLimit),
+            "{source}: {got:?}"
+        );
+    }
+}

@@ -234,7 +234,7 @@ pub(crate) async fn uploaded(
         Found::IfHeld(_) => return Err(missing()),
     };
     let mut content = state.files.read(&document).await?;
-    let mut bytes = Vec::with_capacity(document.size_bytes.max(0) as usize);
+    let mut bytes = Vec::with_capacity(document.size_bytes.clamp(0, 1 << 26) as usize);
     while let Some(part) = content.next().await {
         bytes.extend_from_slice(&part.map_err(Error::internal)?);
     }

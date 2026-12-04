@@ -1437,6 +1437,8 @@ no_store = "Diese Installation hat keinen Ablageort für Dateien. Der Betreiber 
 too_large = "Die Datei ist zu groß: höchstens {max} MB werden angenommen."
 empty = "Die Datei ist leer."
 incomplete = "Die Datei ist nicht vollständig angekommen. Bitte versuchen Sie es noch einmal."
+refused_by_scan = "Der Virenscanner dieses Servers hat die Datei abgelehnt."
+scan_failed = "Die Datei konnte nicht auf Viren geprüft werden und wurde deshalb nicht gespeichert. Bitte versuchen Sie es später noch einmal."
 
 [file]
 remove = "Entfernen"
@@ -1722,6 +1724,7 @@ too_large = "Die App ist zu groß für eine Vorlage (höchstens {max} MB)."
 tables_elsewhere = "Tabellen des Pakets sind hier Tabellen anderer Apps (oder im Papierkorb): {tables}. Bitte zuerst umbenennen oder das Paket anderswo importieren."
 no_file = "Bitte zuerst das Paket wählen."
 not_an_app = "Diese Datei ist kein Paket einer App."
+too_large = "Entpackt wäre dieses Paket größer als 1 GB. Bitte ein kleineres importieren oder eines ohne Datensätze."
 tables_taken = "Dieser Arbeitsbereich hat schon Tabellen mit diesen internen Namen: {tables}. Bitte das Paket in einen anderen Arbeitsbereich importieren oder diese Tabellen zuerst umbenennen."
 
 [sample]

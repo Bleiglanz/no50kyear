@@ -120,6 +120,9 @@ impl Outbound {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            // Never through a proxy from the environment: the proxy would
+            // resolve the name, past the check of private addresses (Q159 g).
+            .no_proxy()
             .timeout(TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
             .user_agent(concat!("no50kyear/", env!("CARGO_PKG_VERSION")))
@@ -344,6 +347,12 @@ fn below(url: &Url, allowed: &Url) -> bool {
     }
     let base = allowed.path();
     let path = url.path();
+    // A slash or backslash written as `%2F` / `%5C` is a separator to many
+    // servers: below a base it could climb out of it (`/v2/..%2Fadmin`).
+    let lower = path.to_ascii_lowercase();
+    if base != "/" && (lower.contains("%2f") || lower.contains("%5c")) {
+        return false;
+    }
     base == "/"
         || path == base
         || (base.ends_with('/') && path.starts_with(base))
@@ -375,6 +384,8 @@ mod tests {
         assert!(!allows(&api, "https://evil.test/api.example.org/v2"));
         assert!(!allows(&api, "https://user@api.example.org/v2"));
         assert!(!allows(&api, "https://api.example.org/v2/../admin"));
+        assert!(!allows(&api, "https://api.example.org/v2/..%2Fadmin"));
+        assert!(!allows(&api, "https://api.example.org/v2/..%5cadmin"));
         let host = ["http://127.0.0.1:8080"];
         assert!(allows(&host, "http://127.0.0.1:8080/anything"));
         assert!(!allows(&host, "http://127.0.0.1:8081/anything"));

@@ -428,6 +428,8 @@ An empty cell means empty. Importing the same file twice changes
 nothing. A file with more than 20 000 rows is imported in the
 background: the check looks at its first 1 000 rows, the rows that can
 be written are written, the others are listed with their row number.
+A file may have at most 500 000 rows and 200 columns, and at most 10
+million filled cells in all.
 
 ## Printing
 

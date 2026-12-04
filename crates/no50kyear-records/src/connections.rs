@@ -301,13 +301,24 @@ pub async fn set_credentials(
             Some(key.seal(&purpose(workspace, found.id), secret))
         }
     };
+    let action = if sealed.is_some() {
+        "connection.credentials_set"
+    } else {
+        "connection.credentials_removed"
+    };
     sqlx::query("UPDATE meta.connection SET credentials = $2, status = 'new', last_error = NULL WHERE id = $1")
         .bind(found.id)
         .bind(sealed)
         .execute(&mut *conn)
         .await
         .map_err(internal)?;
-    Ok(())
+    crate::audit(
+        conn,
+        workspace,
+        action,
+        json!({ "connection": found.internal_name }),
+    )
+    .await
 }
 
 /// The automations that call a connection and the tables synced through

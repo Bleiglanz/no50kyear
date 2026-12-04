@@ -85,7 +85,7 @@ impl Visitor {
     }
 }
 
-fn secure(state: &AppState, headers: &HeaderMap) -> bool {
+pub(crate) fn secure(state: &AppState, headers: &HeaderMap) -> bool {
     match state.secure_cookies {
         SecureCookies::Always => true,
         SecureCookies::Never => false,

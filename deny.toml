@@ -46,3 +46,25 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+# Security advisories (RustSec), checked in CI since 8.6. An advisory is
+# either fixed by an upgrade or written down here with the reason it does
+# not reach this program (PROGRESS Q159 b, docs/security-review.md). Look at
+# each entry again whenever its crate can be upgraded.
+[advisories]
+ignore = [
+    # rsa 0.9 (through openidconnect): timing of private-key operations.
+    # This program only verifies ID-token signatures with public keys.
+    # No fixed version exists.
+    { id = "RUSTSEC-2023-0071", reason = "only public-key verification of ID tokens; no fix released" },
+    # quick-xml 0.38 (through typst -> citationberg, the CSL reader of
+    # bibliographies). Typst markup is made from layouts only and never has
+    # a bibliography, so no XML of a user reaches it.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38 only in typst's CSL reader, which print layouts never use" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38 only in typst's CSL reader, which print layouts never use" },
+    # chrono and chrono-tz are unmaintained, no vulnerability; used through
+    # sqlx, sea-query, calamine and rust_xlsxwriter too. A move to another
+    # date library is a change of its own.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; replacement is a separate change" },
+    { id = "RUSTSEC-2026-0555", reason = "unmaintained, no vulnerability; replacement is a separate change" },
+]

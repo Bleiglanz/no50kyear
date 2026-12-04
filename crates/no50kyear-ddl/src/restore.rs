@@ -85,6 +85,31 @@ pub(crate) fn list<'v>(catalog: &'v Value, key: &str) -> &'v [Value] {
 }
 
 /// One file of an archive as text.
+/// Most an app's bundle may hold unpacked, all entries together, by what
+/// its directory says (reading an entry stops there). A bundle is an upload
+/// of a workspace's administrator and is read into memory: no zip bomb
+/// gets past this (PROGRESS Q159 c). A backup restored by the operator
+/// (`no50kyear restore`) is their own file and has no such limit.
+pub const BUNDLE_UNPACKED_MAX: u64 = 1024 * 1024 * 1024;
+
+/// Refuses an archive whose entries add up to more than `max` unpacked.
+pub fn unpacked_within<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    max: u64,
+) -> Result<(), Error> {
+    let mut unpacked: u64 = 0;
+    for i in 0..archive.len() {
+        let entry = archive
+            .by_index_raw(i)
+            .map_err(|_| Error::new(ErrorKind::BadRequest, "bundle.not_an_app"))?;
+        unpacked = unpacked.saturating_add(entry.size());
+    }
+    if unpacked > max {
+        return Err(Error::new(ErrorKind::TooLarge, "bundle.too_large"));
+    }
+    Ok(())
+}
+
 pub fn read_text<R: Read + Seek>(
     archive: &mut zip::ZipArchive<R>,
     name: &str,
@@ -385,6 +410,7 @@ pub async fn prepare_app<R: Read + Seek>(
     name: Option<&str>,
     records: bool,
 ) -> Result<(Prepared, Batch), Error> {
+    unpacked_within(archive, BUNDLE_UNPACKED_MAX)?;
     let (mut manifest, mut catalog) = opened(db, archive).await?;
     if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
         return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));
@@ -462,6 +488,7 @@ pub async fn compare_over<R: Read + Seek>(
 ) -> Result<crate::bundle::Comparison, Error> {
     let mut archive = zip::ZipArchive::new(content)
         .map_err(|_| Error::new(ErrorKind::BadRequest, "bundle.not_an_app"))?;
+    unpacked_within(&mut archive, BUNDLE_UNPACKED_MAX)?;
     let (manifest, catalog) = opened(db, &mut archive).await?;
     if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
         return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));
@@ -489,6 +516,7 @@ pub async fn prepare_over<R: Read + Seek>(
     workspace: i64,
     app: &str,
 ) -> Result<(Prepared, Batch, crate::bundle::Comparison), Error> {
+    unpacked_within(archive, BUNDLE_UNPACKED_MAX)?;
     let (mut manifest, mut catalog) = opened(db, archive).await?;
     if !is_bundle(&manifest) || list(&catalog, "apps").len() != 1 {
         return Err(Error::new(ErrorKind::BadRequest, "bundle.not_an_app"));

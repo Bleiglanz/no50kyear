@@ -453,3 +453,50 @@ fn a_build_without_s3_says_so() {
     let problem = Files::s3(&config.files.s3.unwrap(), 1024).err().unwrap();
     assert!(problem.contains("--features s3"), "{problem}");
 }
+
+/// A body that stops coming ends the upload instead of holding its
+/// request's connection (PROGRESS Q159 c).
+#[tokio::test]
+async fn an_upload_that_stops_coming_is_ended() {
+    let t = TestDb::migrated().await.with_inventory().await;
+    let files = Files::memory(1024 * 1024).with_upload_idle(std::time::Duration::from_millis(200));
+    let first = stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from_static(
+        b"some text",
+    ))]);
+    let stalled = first.chain(stream::pending());
+    let mut tx = begin_session(&t.db.app, who::BOB).await.unwrap();
+    let started = std::time::Instant::now();
+    let made = files
+        .upload(&mut tx, 1, "slow.txt", Box::pin(stalled))
+        .await;
+    assert_eq!(made.unwrap_err().code, "file.incomplete");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+/// The scanner of `files.scan_command` sees every upload on its standard
+/// input: what it refuses is not kept, and a scanner that cannot run keeps
+/// everything out (PROGRESS Q159 h).
+#[cfg(unix)]
+#[tokio::test]
+async fn the_scanner_decides_what_is_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TestDb::migrated().await.with_inventory().await;
+    let dir = std::env::temp_dir().join(format!("nx-scan-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scanner = dir.join("scan.sh");
+    std::fs::write(
+        &scanner,
+        "#!/bin/sh\nif grep -q EICAR; then exit 1; fi\nexit 0\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&scanner, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let files = Files::memory(1024 * 1024).with_scan(Some(scanner.to_str().unwrap()));
+    let clean = upload(&t, &files, who::BOB, 1, "note.txt", &[b"a note"]).await;
+    assert!(clean.is_ok(), "{clean:?}");
+    let bad = upload(&t, &files, who::BOB, 1, "x.txt", &[b"xx EIC", b"AR yy"]).await;
+    assert_eq!(bad.unwrap_err().code, "file.refused_by_scan");
+    let broken = Files::memory(1024 * 1024).with_scan(Some("/nonexistent/scanner --stdin"));
+    let refused = upload(&t, &broken, who::BOB, 1, "note.txt", &[b"a note"]).await;
+    assert_eq!(refused.unwrap_err().code, "file.scan_failed");
+    let _ = std::fs::remove_dir_all(&dir);
+}

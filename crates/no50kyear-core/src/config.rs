@@ -175,6 +175,11 @@ pub struct Files {
     pub s3: Option<S3>,
     /// The largest file that is accepted, in bytes.
     pub max_bytes: u64,
+    /// A program that checks every upload (FINAL-project §9: the optional
+    /// malware-scan hook, PROGRESS Q159 h): the file comes on its standard
+    /// input; exit 0 is clean, 1 is refused, anything else is a failure and
+    /// refuses the file too. Program and arguments split at spaces.
+    pub scan_command: Option<String>,
 }
 
 /// A bucket of an S3-compatible object store.
@@ -471,6 +476,7 @@ struct RawFiles {
     s3_access_key: Option<String>,
     s3_secret_key: Option<String>,
     s3_secret_key_file: Option<String>,
+    scan_command: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -919,6 +925,9 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 .map(|dir| format!("{}/files", dir.trim_end_matches(['/', '\\'])))
         }),
     };
+    let scan_command = l
+        .plain("NO50KYEAR_FILES_SCAN_COMMAND", raw.files.scan_command)
+        .filter(|c| !c.trim().is_empty());
     let files_max_mb = l.number(
         "NO50KYEAR_FILES_MAX_MB",
         raw.files.max_mb,
@@ -1537,6 +1546,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 dir: files_dir,
                 s3,
                 max_bytes: u64::from(files_max_mb) * 1024 * 1024,
+                scan_command,
             },
             map,
             scripts: Scripts {

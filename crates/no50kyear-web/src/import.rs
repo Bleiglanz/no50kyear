@@ -30,7 +30,7 @@ use no50kyear_core::error::{Error, ErrorKind};
 use no50kyear_core::i18n::{self, Locale};
 use no50kyear_files::Found;
 use no50kyear_records::Records;
-use no50kyear_records::import::{Done, Mode, Parsed, Plan, ROWS_MAX, Report, parse};
+use no50kyear_records::import::{Done, Mode, Parsed, Plan, ROWS_MAX, Report, read};
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::sync::Arc;
@@ -74,11 +74,11 @@ async fn read_file(
             .param("max", FILE_MAX / (1024 * 1024)));
     }
     let mut content = state.files.read(&document).await?;
-    let mut bytes = Vec::with_capacity(document.size_bytes as usize);
+    let mut bytes = Vec::with_capacity(document.size_bytes.clamp(0, 1 << 26) as usize);
     while let Some(chunk) = content.next().await {
         bytes.extend_from_slice(&chunk.map_err(Error::internal)?);
     }
-    parse(&bytes, &document.file_name)
+    read(bytes, document.file_name.clone()).await
 }
 
 /// The plan as the form of the mapping sends it. A column without a
@@ -616,12 +616,13 @@ async fn run_job(
             Err(e) => return Err(failure(e)),
         };
         let mut content = files.read(&found).await.map_err(failure)?;
-        let mut bytes = Vec::with_capacity(found.size_bytes as usize);
+        let mut bytes = Vec::with_capacity(found.size_bytes.clamp(0, 1 << 26) as usize);
         while let Some(chunk) = content.next().await {
             bytes.extend_from_slice(&chunk.map_err(Failure::retry)?);
         }
-        let parsed = parse(&bytes, &found.file_name).map_err(failure)?;
-        drop(bytes);
+        let parsed = read(bytes, found.file_name.clone())
+            .await
+            .map_err(failure)?;
         let all = std::iter::once((1, "header", &parsed.header)).chain(
             parsed
                 .rows
