@@ -41,6 +41,13 @@ pub fn csrf_matches(secret: &str, given: &str) -> bool {
     }
 }
 
+/// Whether two texts are the same, in a time that does not tell how much
+/// of them is (the hashes are compared).
+pub fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (hash(a), hash(b));
+    a.iter().zip(&b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -15,6 +15,7 @@ code_text = "Your account asks for a second step: enter the six-digit code your 
 code = "Code"
 code_submit = "Continue"
 start_again = "Sign in again"
+sso = "Sign in with {provider}"
 
 [logout]
 submit = "Sign out"
@@ -367,6 +368,14 @@ current_password_wrong = "The current password is not correct."
 no_such_user = "There is no active user with this address."
 code_wrong = "This code is not correct, or it was used already. Codes from the app change every 30 seconds."
 challenge_gone = "That took too long, or there were too many attempts. Please sign in again."
+sso_off = "Single sign-on is not set up on this instance."
+sso_failed = "The sign-in service cannot be reached or gave an answer that could not be checked. Please try again later."
+sso_gone = "That sign-in took too long or was started in another browser. Please start again."
+sso_refused = "The sign-in service did not sign you in."
+sso_no_account = "There is no active account here for this sign-in. Ask an administrator for an invitation."
+sso_email_not_verified = "The sign-in service does not say that your e-mail address is verified, so no account here can be matched to it."
+sso_linked_elsewhere = "The account with this address is linked to another sign-in of this service. Ask an administrator."
+password_login_off = "Sign in with single sign-on: passwords are only for administrators of the instance."
 second_factor_required = "This account signs in with a second step."
 second_factor_on = "The second step is on already."
 second_factor_not_started = "Set the second step up first."
@@ -1345,6 +1354,8 @@ role_not_valid = "This role does not exist in the organization of the workspace.
 not_found = "This person is not a member of the workspace."
 last_admin = "The workspace needs an administrator who can log in. Make someone else one first."
 already = "This address belongs to a member of the workspace already."
+group_not_valid = "A group is a name of up to 200 characters."
+group_not_found = "This group gives nothing in the workspace."
 
 [error.invitation]
 not_found = "This invitation does not exist any more: it was used, taken back, or is too old."
@@ -1352,6 +1363,13 @@ other_account = "This invitation is for another address than the one you are log
 has_account = "There is an account with this address already. Log in with it and open the link again."
 
 [member]
+by_group = "By group"
+by_group_hint = "Given by a group of single sign-on and set again at each sign-in. Saving a change here makes it a membership by hand."
+sso_title = "Groups of single sign-on"
+sso_hint = "People in one of these groups of the sign-in service become members with this role when they sign in; the strongest role of their groups counts. Whoever is in none of them any more loses a membership a group gave at their next sign-in."
+sso_group = "Group"
+sso_add = "Add"
+sso_remove = "Remove"
 automation_title = "Automations"
 automation_hint = "Automations that run “as automation” act with this role; the history names them “Automation”."
 automation_unset = "Automations that run “as automation” have no role yet and cannot run until one is given here."

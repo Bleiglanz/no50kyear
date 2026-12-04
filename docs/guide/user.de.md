@@ -68,6 +68,16 @@ Telefon und Wiederherstellungscodes verloren? Wer die Installation
 betreibt, kann den zweiten Schritt für Sie ausschalten
 (Betriebshandbuch, „Administrator accounts“).
 
+**Single Sign-on** (ab 1.0): Nutzt die Installation einen Anmeldedienst
+Ihrer Firma, hat die Anmeldeseite einen zweiten Knopf, „Anmelden mit …“.
+Er führt zu diesem Dienst und angemeldet zurück. Beim ersten Mal wird Ihr
+Konto hier über Ihre E-Mail-Adresse gefunden (der Dienst muss sie als
+geprüft melden), danach allein über den Dienst; haben Sie noch kein
+Konto, legt die Installation vielleicht eines an oder verlangt eine
+Einladung. Der zweite Schritt dieser Seite wird dann nicht gefragt: Der
+Dienst hat seinen eigenen. Manche Installationen lassen nur ihre
+Administratoren mit Passwort anmelden.
+
 ## Datensätze ansehen
 
 Öffnen Sie eine App, dann eine Tabelle. Sie sehen ihre erste Ansicht als
@@ -1078,6 +1088,15 @@ ist; der Inhalt der Seiten behält seine Farben.
 - **Mitglieder** (Einstellungen des Arbeitsbereichs): jemanden mit
   E-Mail-Adresse und Rolle einladen. Hat die Installation keinen
   Mailserver, zeigt die Seite den Link zum Weitergeben.
+- **„Gruppen des Single Sign-on“** (auf derselben Seite, wenn die
+  Installation Gruppen ihres Anmeldedienstes liest): eine Gruppe des
+  Dienstes und die Rolle und eigenen Rollen, die sie im Arbeitsbereich
+  gibt. Wer in der Gruppe ist, wird bei der Anmeldung über den Dienst
+  Mitglied; bei mehreren Gruppen zählt die stärkste Rolle und alle
+  eigenen Rollen. Wer in keiner der Gruppen mehr ist, verliert eine
+  solche Mitgliedschaft bei der nächsten Anmeldung. Diese Mitglieder sind
+  mit „Durch Gruppe“ markiert; eine von Hand gespeicherte Änderung macht
+  daraus eine eigene Mitgliedschaft, die die Gruppen nicht mehr ändern.
 - **„Mail“** (Einstellungen des Arbeitsbereichs): der Absendername der
   Mails des Arbeitsbereichs und die Adresse, an die Antworten gehen. Die
   Adresse, von der sie kommen, ist die der Installation.

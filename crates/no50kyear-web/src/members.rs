@@ -19,7 +19,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Markup, html};
-use no50kyear_auth::{Accept, Invitation, Mailed, Member, Role, token};
+use no50kyear_auth::{Accept, Invitation, Mailed, Member, Role, SsoGroup, token};
 use no50kyear_core::error::{Error, ErrorKind};
 use no50kyear_core::format;
 use no50kyear_core::i18n::{self, Locale};
@@ -150,6 +150,9 @@ struct Shown<'a> {
     /// The role the automations of the workspace act with, if given
     /// (step6-goal.md Q5).
     automation: Option<&'a (String, Vec<i64>)>,
+    /// The groups of single sign-on that give memberships, if the
+    /// instance reads groups (plan 8.4).
+    sso_groups: Option<&'a [SsoGroup]>,
 }
 
 fn content(inside: &Inside, shown: &Shown) -> Markup {
@@ -182,6 +185,7 @@ fn content(inside: &Inside, shown: &Shown) -> Markup {
                 span.nx-row-name { (member.display_name) }
                 @if let Some(email) = &member.email { code { (email) } }
                 @if member.disabled { span.nx-tag { (i18n::t(l, "member.disabled")) } }
+                @if member.by_group { span.nx-tag title=(i18n::t(l, "member.by_group_hint")) { (i18n::t(l, "member.by_group")) } }
                 form.nx-inline hx-patch=(address) {
                     select name="base_role" aria-label=(i18n::t(l, "member.base_role")) {
                         @for (value, label) in base_roles(l) {
@@ -215,6 +219,36 @@ fn content(inside: &Inside, shown: &Shown) -> Markup {
                 }
                 (role_boxes(shown.roles, held))
                 button type="submit" { (i18n::t(l, "form.save")) }
+            }
+        }
+        @if let Some(groups) = shown.sso_groups {
+            section.nx-sso-groups {
+                h2 { (i18n::t(l, "member.sso_title")) }
+                p.nx-note { (i18n::t(l, "member.sso_hint")) }
+                @for group in groups {
+                    div.nx-row data-sso-group=(group.id) {
+                        span.nx-row-name { (group.group) }
+                        span.nx-note {
+                            (base_roles(l).iter().find(|(v, _)| *v == group.base_role).map_or("", |(_, label)| label.as_str()))
+                        }
+                        @for role in shown.roles.iter().filter(|r| group.roles.contains(&r.id)) {
+                            span.nx-tag { (role.name) }
+                        }
+                        form.nx-inline hx-delete={ "/w/" (ws) "/settings/sso-groups/" (group.id) } {
+                            button.nx-danger type="submit" { (i18n::t(l, "member.sso_remove")) }
+                        }
+                    }
+                }
+                form.nx-inline hx-post={ "/w/" (ws) "/settings/sso-groups" } {
+                    input type="text" name="group" required maxlength="200" aria-label=(i18n::t(l, "member.sso_group")) placeholder=(i18n::t(l, "member.sso_group"));
+                    select name="base_role" aria-label=(i18n::t(l, "member.base_role")) {
+                        @for (value, label) in base_roles(l) {
+                            option value=(value) selected[value == "viewer"] { (label) }
+                        }
+                    }
+                    (role_boxes(shown.roles, &[]))
+                    button type="submit" { (i18n::t(l, "member.sso_add")) }
+                }
             }
         }
         form.nx-form method="post" action=(base) hx-post=(base) hx-target="#nx-content" {
@@ -273,6 +307,13 @@ async fn render(
         ))
     }
     .await;
+    let groups = match state.auth.oidc() {
+        Some(provider) if provider.reads_groups() => match state.auth.sso_groups(who, ws).await {
+            Ok(groups) => Some(groups),
+            Err(e) => return respond(&e, &inside.visitor),
+        },
+        _ => None,
+    };
     let (members, roles, invitations, automation) = match lists {
         Ok(lists) => lists,
         Err(e) => return respond(&e, &inside.visitor),
@@ -291,6 +332,7 @@ async fn render(
             problems: &problems,
             typed: refused.map_or(&[], |(_, typed)| typed),
             automation: automation.as_ref(),
+            sso_groups: groups.as_deref(),
         },
     );
     let l = inside.visitor.locale;
@@ -379,6 +421,67 @@ pub async fn automation_role(
                 one(&pairs, "base_role"),
                 &role_ids(&pairs)?,
             )
+            .await
+    }
+    .await;
+    match done {
+        Ok(()) => page::go(
+            &inside.visitor,
+            &format!("/w/{}/settings/members", inside.ws()),
+        ),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// Says what a group of single sign-on gives in the workspace (plan 8.4).
+pub async fn sso_group(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path(ws): Path<String>,
+    axum::Form(pairs): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    let done = async {
+        state
+            .auth
+            .set_sso_group(
+                &inside.principal,
+                inside.ws(),
+                one(&pairs, "group"),
+                one(&pairs, "base_role"),
+                &role_ids(&pairs)?,
+            )
+            .await
+    }
+    .await;
+    match done {
+        Ok(()) => page::go(
+            &inside.visitor,
+            &format!("/w/{}/settings/members", inside.ws()),
+        ),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+pub async fn remove_sso_group(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, group)): Path<(String, String)>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    let done = async {
+        let id = group
+            .parse::<i64>()
+            .map_err(|_| Error::new(ErrorKind::NotFound, "member.group_not_found"))?;
+        state
+            .auth
+            .delete_sso_group(&inside.principal, inside.ws(), id)
             .await
     }
     .await;

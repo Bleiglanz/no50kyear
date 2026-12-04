@@ -51,6 +51,8 @@ pub struct Member {
     /// Ids of the custom roles held in this workspace.
     pub roles: Vec<i64>,
     pub disabled: bool,
+    /// Given by a group of single sign-on (plan 8.4), not by hand.
+    pub by_group: bool,
 }
 
 /// An invitation that has not been accepted.
@@ -225,7 +227,7 @@ fn checked_role_name(name: &str) -> Result<String, Error> {
 
 /// Base role and custom roles as given, checked: the base role is one of
 /// the four, the custom roles belong to the organization.
-async fn checked_roles(
+pub(crate) async fn checked_roles(
     conn: &mut PgConnection,
     organization: i64,
     base_role: &str,
@@ -257,8 +259,10 @@ async fn checked_roles(
     Ok(roles)
 }
 
-/// Writes membership and custom roles of a user in a workspace.
-async fn write_membership(
+/// Writes membership and custom roles of a user in a workspace. A
+/// membership written here is one by hand: a group of single sign-on
+/// leaves it alone from now on (`by_group`, plan 8.4).
+pub(crate) async fn write_membership(
     conn: &mut PgConnection,
     workspace: i64,
     user: Uuid,
@@ -267,7 +271,7 @@ async fn write_membership(
 ) -> Result<(), Error> {
     sqlx::query(
         "INSERT INTO meta.membership (workspace_id, user_id, base_role) VALUES ($1, $2, $3) \
-         ON CONFLICT (workspace_id, user_id) DO UPDATE SET base_role = EXCLUDED.base_role",
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET base_role = EXCLUDED.base_role, by_group = false",
     )
     .bind(workspace)
     .bind(user)
@@ -455,7 +459,7 @@ impl Auth {
         let mut conn = self.pool().acquire().await.map_err(internal)?;
         managed(&mut conn, who, workspace).await?;
         let rows = sqlx::query(
-            "SELECT u.id, u.display_name, u.email, (u.state = 'disabled') AS disabled, m.base_role, \
+            "SELECT u.id, u.display_name, u.email, (u.state = 'disabled') AS disabled, m.base_role, m.by_group, \
                     coalesce((SELECT array_agg(a.role_id ORDER BY a.role_id) FROM meta.role_assignment a \
                               WHERE a.workspace_id = m.workspace_id AND a.user_id = u.id), '{}') AS roles \
              FROM meta.membership m JOIN meta.usr u ON u.id = m.user_id \
@@ -474,6 +478,7 @@ impl Auth {
                 base_role: r.get("base_role"),
                 roles: r.get("roles"),
                 disabled: r.get("disabled"),
+                by_group: r.get("by_group"),
             })
             .collect())
     }
@@ -586,6 +591,7 @@ impl Auth {
         if !member {
             return Err(Error::new(ErrorKind::NotFound, "member.not_found"));
         }
+        // Changed by hand: groups leave it alone from now on (`write_membership`).
         write_membership(&mut tx, workspace, user, base_role, &roles).await?;
         keeps_an_admin(&mut tx, workspace).await?;
         audit(

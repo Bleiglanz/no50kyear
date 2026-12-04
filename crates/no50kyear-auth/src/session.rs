@@ -155,6 +155,8 @@ pub struct Auth {
     dummy_hash: String,
     /// None: no mail server; invitations are links to pass on.
     pub(crate) mailer: Option<crate::mail::Mailer>,
+    /// None: no single sign-on (plan 8.4).
+    pub(crate) oidc: Option<std::sync::Arc<crate::oidc::Provider>>,
 }
 
 fn quota(burst: u32, refill: Duration) -> Quota {
@@ -185,6 +187,7 @@ impl Auth {
             db,
             settings,
             mailer: None,
+            oidc: None,
         }
     }
 
@@ -205,6 +208,22 @@ impl Auth {
 
     pub(crate) fn pool(&self) -> &PgPool {
         self.db.auth()
+    }
+
+    /// The limit per client address alone: for what anyone may start
+    /// without naming an account (a sign-in through the provider).
+    pub(crate) fn limit_client(&self, client: Option<IpAddr>) -> Result<(), Error> {
+        let now = DefaultClock::default().now();
+        if self.by_client.len() > 10_000 {
+            self.by_client.retain_recent();
+        }
+        match client {
+            Some(client) => self
+                .by_client
+                .check_key(&client)
+                .map_err(|wait| too_many(wait.wait_time_from(now))),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn limit(&self, account: &str, client: Option<IpAddr>) -> Result<(), Error> {

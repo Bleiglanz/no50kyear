@@ -557,6 +557,17 @@ async fn serve(config: &Config) -> Result<(), Failure> {
                 .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
         );
     }
+    // Single sign-on (plan 8.4); the configuration has checked the public address.
+    if let (Some(oidc), Some(public_url)) = (&config.oidc, &config.server.public_url) {
+        auth = auth.with_oidc(
+            no50kyear_auth::Provider::new(
+                oidc.clone(),
+                public_url,
+                &config.instance.default_locale,
+            )
+            .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+        );
+    }
     // What `nx.http` of page scripts may call (`scripts.http_allow`).
     let outbound = no50kyear_script::http::Outbound::with_private(
         &config.scripts.http_allow,

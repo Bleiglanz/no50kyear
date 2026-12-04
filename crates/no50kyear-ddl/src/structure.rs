@@ -1156,7 +1156,7 @@ pub async fn join_workspace(db: &Db, who: &Principal, workspace: i64) -> Result<
     }
     let changed = sqlx::query(
         "INSERT INTO meta.membership (workspace_id, user_id, base_role) VALUES ($1, $2, 'admin') \
-         ON CONFLICT (workspace_id, user_id) DO UPDATE SET base_role = 'admin' \
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET base_role = 'admin', by_group = false \
          WHERE meta.membership.base_role <> 'admin'",
     )
     .bind(workspace)

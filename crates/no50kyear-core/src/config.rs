@@ -49,6 +49,42 @@ pub struct Config {
     pub map: Option<Map>,
     pub scripts: Scripts,
     pub automations: Automations,
+    /// None: no single sign-on; people log in with a password (plan 8.4).
+    pub oidc: Option<Oidc>,
+}
+
+/// The OpenID Connect provider people log in with (plan 8.4, PROGRESS Q157).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Oidc {
+    /// The issuer as the provider names itself (`iss`); its discovery
+    /// document is `<issuer>/.well-known/openid-configuration`.
+    pub issuer: String,
+    pub client_id: String,
+    /// None: a public client (PKCE only).
+    pub client_secret: Option<Secret>,
+    /// What the button on the login page names (`Company account`).
+    pub name: String,
+    /// Scopes asked for besides `openid email profile`.
+    pub scopes: Vec<String>,
+    /// The claim of the ID token that lists a person's groups; None: groups
+    /// are not read and no membership is given by them.
+    pub groups_claim: Option<String>,
+    /// Whether a person the provider vouches for gets an account here when
+    /// none has the address; off: only people with an account log in.
+    pub create_accounts: bool,
+    /// Whether the address counts only if the provider says it is
+    /// verified (`email_verified`); on unless switched off.
+    pub require_verified_email: bool,
+    /// Who may still log in with a password.
+    pub password_login: PasswordLogin,
+}
+
+/// Who logs in with a password while single sign-on is configured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordLogin {
+    Everyone,
+    /// Administrators of the instance only: the break-glass way in.
+    Admins,
 }
 
 /// How far the automations of one write go (plan 6.2, step6-goal.md Q6).
@@ -352,6 +388,23 @@ struct RawFile {
     http: RawHttp,
     #[serde(default)]
     automations: RawAutomations,
+    #[serde(default)]
+    oidc: RawOidc,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawOidc {
+    issuer: Option<String>,
+    client_id: Option<String>,
+    client_secret: Option<String>,
+    client_secret_file: Option<String>,
+    name: Option<String>,
+    scopes: Option<Vec<String>>,
+    groups_claim: Option<String>,
+    create_accounts: Option<bool>,
+    require_verified_email: Option<bool>,
+    password_login: Option<String>,
 }
 
 /// What leaves the server (plan 6.4b, step6-goal.md Q14): one list for
@@ -518,6 +571,24 @@ impl Loader<'_> {
                 ));
                 default
             }
+        }
+    }
+
+    /// Yes or no: `true` / `false` (also `1`, `yes`, `on` and their
+    /// opposites) in the environment, a boolean in the file.
+    fn flag(&mut self, env: &str, file: Option<bool>, key: &str, default: bool) -> bool {
+        match self.src.var(env) {
+            Some(text) => match text.trim().to_ascii_lowercase().as_str() {
+                "true" | "1" | "yes" | "on" => true,
+                "false" | "0" | "no" | "off" => false,
+                "" => file.unwrap_or(default),
+                other => {
+                    self.problems
+                        .push(format!("{key} ({env}): \"{other}\" is not true or false"));
+                    default
+                }
+            },
+            None => file.unwrap_or(default),
         }
     }
 
@@ -1007,6 +1078,122 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
         365,
     );
 
+    // Single sign-on (plan 8.4): all or nothing, like mail.
+    let o = raw.oidc;
+    let oidc_issuer = l
+        .plain("NO50KYEAR_OIDC_ISSUER", o.issuer)
+        .map(|i| i.trim().to_string());
+    let oidc_client = l.plain("NO50KYEAR_OIDC_CLIENT_ID", o.client_id);
+    let oidc_secret = l.secret(
+        "NO50KYEAR_OIDC_CLIENT_SECRET",
+        o.client_secret,
+        o.client_secret_file,
+        "oidc.client_secret",
+    );
+    let oidc_name = l.plain("NO50KYEAR_OIDC_NAME", o.name);
+    let oidc_scopes = match l.src.var("NO50KYEAR_OIDC_SCOPES") {
+        Some(list) => list
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect(),
+        None => o.scopes.unwrap_or_default(),
+    };
+    let groups_claim = l
+        .plain("NO50KYEAR_OIDC_GROUPS_CLAIM", o.groups_claim)
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty());
+    let create_accounts = l.flag(
+        "NO50KYEAR_OIDC_CREATE_ACCOUNTS",
+        o.create_accounts,
+        "oidc.create_accounts",
+        false,
+    );
+    let require_verified_email = l.flag(
+        "NO50KYEAR_OIDC_REQUIRE_VERIFIED_EMAIL",
+        o.require_verified_email,
+        "oidc.require_verified_email",
+        true,
+    );
+    let password_login = l.plain("NO50KYEAR_OIDC_PASSWORD_LOGIN", o.password_login);
+    let mut oidc = None;
+    if oidc_issuer.is_some() || oidc_client.is_some() || oidc_secret.is_some() {
+        let before = l.problems.len();
+        let issuer_ok = oidc_issuer.as_deref().is_some_and(|i| {
+            let rest = i
+                .strip_prefix("https://")
+                .or_else(|| i.strip_prefix("http://"));
+            rest.is_some_and(|r| {
+                !r.is_empty()
+                    && !r.contains(char::is_whitespace)
+                    && !r.contains(['?', '#', '@', '\\'])
+            })
+        });
+        if !issuer_ok {
+            l.problems.push(
+                "oidc.issuer (NO50KYEAR_OIDC_ISSUER) must be the provider's address, like https://login.example.org/realms/staff"
+                    .into(),
+            );
+        }
+        if oidc_client.as_deref().is_none_or(|c| c.trim().is_empty()) {
+            l.problems
+                .push("oidc.client_id (NO50KYEAR_OIDC_CLIENT_ID) is not set".into());
+        }
+        if public_url.is_none() {
+            l.problems.push(
+                "server.public_url (NO50KYEAR_PUBLIC_URL) must be set when oidc is: the provider sends people back to it"
+                    .into(),
+            );
+        }
+        let scope_ok = |s: &String| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_graphic() && c != '"' && c != '\\')
+        };
+        if !oidc_scopes.iter().all(scope_ok) {
+            l.problems.push(
+                "oidc.scopes (NO50KYEAR_OIDC_SCOPES): a scope is a word without spaces or quotes"
+                    .into(),
+            );
+        }
+        let password_login = match password_login.as_deref().map(str::trim) {
+            None | Some("everyone") => PasswordLogin::Everyone,
+            Some("admins") => PasswordLogin::Admins,
+            Some(other) => {
+                l.problems.push(format!(
+                    "oidc.password_login (NO50KYEAR_OIDC_PASSWORD_LOGIN): \"{other}\" is not one of everyone, admins"
+                ));
+                PasswordLogin::Everyone
+            }
+        };
+        if l.problems.len() == before
+            && let (Some(issuer), Some(client_id)) = (oidc_issuer, oidc_client)
+        {
+            let name = oidc_name
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| {
+                    issuer
+                        .split("://")
+                        .nth(1)
+                        .and_then(|r| r.split(['/', ':']).next())
+                        .unwrap_or_default()
+                        .to_string()
+                });
+            oidc = Some(Oidc {
+                issuer,
+                client_id: client_id.trim().to_string(),
+                client_secret: oidc_secret,
+                name,
+                scopes: oidc_scopes,
+                groups_claim,
+                create_accounts,
+                require_verified_email,
+                password_login,
+            });
+        }
+    }
+
     // Mail: all or nothing.
     let m = raw.mail;
     let mail_host = l.plain("NO50KYEAR_SMTP_HOST", m.host);
@@ -1332,6 +1519,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 stack_kb,
             },
             automations,
+            oidc,
         }),
         _ => Err(ConfigError {
             problems: l.problems,
@@ -1871,6 +2059,95 @@ mod tests {
             "{text}"
         );
         assert_eq!(text.lines().count(), 3);
+    }
+
+    #[test]
+    fn single_sign_on_is_all_or_nothing_and_needs_the_public_address() {
+        let none = load(None, &Fake::default()).unwrap();
+        assert_eq!(none.oidc, None);
+
+        let file = "[server]\npublic_url = \"https://data.example.org\"\n\
+                    [oidc]\nissuer = \"https://login.example.org/realms/staff\"\nclient_id = \"no50kyear\"\n\
+                    client_secret = \"s3cret\"\ngroups_claim = \"groups\"\nscopes = [\"groups\"]\n";
+        let c = load(Some(file), &Fake::default()).unwrap();
+        let oidc = c.oidc.unwrap();
+        assert_eq!(oidc.issuer, "https://login.example.org/realms/staff");
+        assert_eq!(oidc.client_id, "no50kyear");
+        assert_eq!(
+            oidc.client_secret.as_ref().map(Secret::expose),
+            Some("s3cret")
+        );
+        assert_eq!(oidc.name, "login.example.org");
+        assert_eq!(oidc.scopes, ["groups"]);
+        assert_eq!(oidc.groups_claim.as_deref(), Some("groups"));
+        assert!(!oidc.create_accounts);
+        assert!(oidc.require_verified_email);
+        assert_eq!(oidc.password_login, PasswordLogin::Everyone);
+
+        let fake = Fake {
+            vars: HashMap::from([
+                ("NO50KYEAR_PUBLIC_URL", "https://data.example.org"),
+                ("NO50KYEAR_OIDC_ISSUER", "https://accounts.example.com"),
+                ("NO50KYEAR_OIDC_CLIENT_ID", "abc"),
+                ("NO50KYEAR_OIDC_NAME", "Company account"),
+                ("NO50KYEAR_OIDC_CREATE_ACCOUNTS", "yes"),
+                ("NO50KYEAR_OIDC_PASSWORD_LOGIN", "admins"),
+                ("NO50KYEAR_OIDC_REQUIRE_VERIFIED_EMAIL", "false"),
+            ]),
+            ..Fake::default()
+        };
+        let oidc = load(None, &fake).unwrap().oidc.unwrap();
+        assert_eq!(oidc.name, "Company account");
+        assert_eq!(oidc.client_secret, None);
+        assert!(oidc.create_accounts);
+        assert!(!oidc.require_verified_email);
+        assert_eq!(oidc.password_login, PasswordLogin::Admins);
+
+        // Without the public address, without a client, a bad issuer.
+        for (vars, expected) in [
+            (
+                vec![
+                    ("NO50KYEAR_OIDC_ISSUER", "https://accounts.example.com"),
+                    ("NO50KYEAR_OIDC_CLIENT_ID", "abc"),
+                ],
+                "server.public_url",
+            ),
+            (
+                vec![
+                    ("NO50KYEAR_PUBLIC_URL", "https://data.example.org"),
+                    ("NO50KYEAR_OIDC_ISSUER", "https://accounts.example.com"),
+                ],
+                "oidc.client_id",
+            ),
+            (
+                vec![
+                    ("NO50KYEAR_PUBLIC_URL", "https://data.example.org"),
+                    ("NO50KYEAR_OIDC_ISSUER", "accounts.example.com"),
+                    ("NO50KYEAR_OIDC_CLIENT_ID", "abc"),
+                ],
+                "oidc.issuer",
+            ),
+            (
+                vec![
+                    ("NO50KYEAR_PUBLIC_URL", "https://data.example.org"),
+                    ("NO50KYEAR_OIDC_ISSUER", "https://accounts.example.com"),
+                    ("NO50KYEAR_OIDC_CLIENT_ID", "abc"),
+                    ("NO50KYEAR_OIDC_PASSWORD_LOGIN", "nobody"),
+                ],
+                "oidc.password_login",
+            ),
+        ] {
+            let fake = Fake {
+                vars: vars.into_iter().collect(),
+                ..Fake::default()
+            };
+            let e = load(None, &fake).unwrap_err();
+            assert!(
+                e.problems.iter().any(|p| p.starts_with(expected)),
+                "{expected}: {:?}",
+                e.problems
+            );
+        }
     }
 
     #[test]

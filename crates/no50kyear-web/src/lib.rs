@@ -71,6 +71,8 @@ pub fn router(state: AppState) -> Router {
             "/login/code",
             get(login::show_code).post(login::submit_code),
         )
+        .route("/login/sso", post(login::sso_start))
+        .route("/login/sso/back", get(login::sso_back))
         .route("/logout", post(login::logout))
         .route("/account", get(account::show).patch(account::change))
         .route("/notifications", get(collab::page))
@@ -224,6 +226,11 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/w/{ws}/settings/members/{user}",
             patch(members::change).delete(members::remove),
+        )
+        .route("/w/{ws}/settings/sso-groups", post(members::sso_group))
+        .route(
+            "/w/{ws}/settings/sso-groups/{group}",
+            delete(members::remove_sso_group),
         )
         .route(
             "/w/{ws}/settings/automation-role",

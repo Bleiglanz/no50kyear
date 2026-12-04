@@ -41,6 +41,9 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_DATA_DIR` | where No50kyear keeps files of its own |
 | `NO50KYEAR_KEY_FILE` | the instance key that seals connector credentials (64 hexadecimal digits); default `instance.key` in the data directory, made at the first start; keep a copy with the database backups |
 | `NO50KYEAR_PUBLIC_URL` | the address people reach the instance at (`https://data.example.org`); needed for links in mails |
+| `NO50KYEAR_OIDC_ISSUER`, `NO50KYEAR_OIDC_CLIENT_ID`, `NO50KYEAR_OIDC_CLIENT_SECRET` | single sign-on through an OpenID Connect provider (operator guide, "Single sign-on"); issuer and client together, the secret only for a confidential client; needs `NO50KYEAR_PUBLIC_URL` |
+| `NO50KYEAR_OIDC_NAME`, `NO50KYEAR_OIDC_SCOPES`, `NO50KYEAR_OIDC_GROUPS_CLAIM` | what the button names (default: the provider's host), scopes besides `openid email profile` (separated by commas), the claim of the ID token with the groups (without it groups give no memberships) |
+| `NO50KYEAR_OIDC_CREATE_ACCOUNTS`, `NO50KYEAR_OIDC_REQUIRE_VERIFIED_EMAIL`, `NO50KYEAR_OIDC_PASSWORD_LOGIN` | make accounts for people the provider vouches for (default `false`); link only verified addresses (default `true`); `everyone` (default) or `admins` may still sign in with a password |
 | `NO50KYEAR_SMTP_HOST`, `NO50KYEAR_SMTP_PORT`, `NO50KYEAR_SMTP_SECURITY` | mail server; security is `starttls` (port 587), `tls` (465) or `off` (25) |
 | `NO50KYEAR_SMTP_USER`, `NO50KYEAR_SMTP_PASSWORD` | login at the mail server, together or not at all |
 | `NO50KYEAR_SMTP_FROM` | the address mails come from; required with a mail server |

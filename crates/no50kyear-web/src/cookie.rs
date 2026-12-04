@@ -10,6 +10,9 @@ pub const SESSION: &str = "no50kyear_session";
 /// The step between password and code of an account with a second factor:
 /// a token of `meta.login_challenge`, for five minutes.
 pub const CHALLENGE: &str = "no50kyear_challenge";
+/// A login through the provider of single sign-on (plan 8.4), on its way
+/// there and back: a token of `meta.oidc_login`, for ten minutes.
+pub const SSO: &str = "no50kyear_sso";
 /// A random value for visitors who are not logged in; the CSRF token of the
 /// login form is derived from it.
 pub const VISITOR: &str = "no50kyear_visitor";

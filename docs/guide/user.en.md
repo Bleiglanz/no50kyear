@@ -60,6 +60,16 @@ On the same page ("Your account"):
 Lost phone and recovery codes? Whoever runs the installation can turn the
 second step off for you (operator guide, "Administrator accounts").
 
+**Single sign-on** (since 1.0): if the installation uses a sign-in
+service of your company, the sign-in page has a second button, "Sign in
+with …". It takes you to that service and back, signed in. The first
+time, your account here is found by your e-mail address (the service must
+say it is verified) and from then on by the service alone; if you have no
+account yet, the installation may make one for you or ask for an
+invitation. The second step of this page is not asked then: the service
+has its own. Some installations let only their administrators sign in
+with a password.
+
 ## Looking at records
 
 Open an app, then a table. You see its first view as a grid.
@@ -943,6 +953,14 @@ content of the pages keeps its colours.
 - **“Members”** (workspace settings): invite someone by e-mail address
   and role. If the installation has no mail server, the page shows the
   link to pass on.
+- **“Groups of single sign-on”** (on the same page, if the installation
+  reads groups from its sign-in service): a group of the service and the
+  role and custom roles it gives in the workspace. People in the group
+  become members when they sign in through the service; of several
+  groups the strongest role counts and all custom roles. Who is in none
+  of the groups any more loses such a membership at the next sign-in.
+  These members are marked “By group”; a change saved by hand makes the
+  membership one of its own, which the groups leave alone.
 - **“Mail”** (workspace settings): the sender name the workspace's mails
   carry and the address answers go to. The address they come from is
   the installation's.

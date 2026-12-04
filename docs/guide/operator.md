@@ -82,7 +82,8 @@ secrets.
 
 The ones to decide on a real installation:
 
-- `NO50KYEAR_PUBLIC_URL` — the address people use. Needed for links in mails.
+- `NO50KYEAR_PUBLIC_URL` — the address people use. Needed for links in
+  mails and for single sign-on.
 - `NO50KYEAR_LISTEN` — default `127.0.0.1:8080`. Put a reverse proxy with
   TLS in front and name it in `NO50KYEAR_TRUSTED_PROXIES`. Open pages keep
   a stream of events (`/w/…/events`, live updates): the proxy must not
@@ -584,6 +585,55 @@ none of that. To take the possibility away again, remove the logins in
 the pages first and then:
 
     ALTER ROLE no50kyear_owner NOCREATEROLE;
+
+## Single sign-on
+
+People can sign in through one OpenID Connect provider of the instance
+(Keycloak, Entra ID, Google, Authentik, …), besides or instead of
+passwords:
+
+    [oidc]
+    issuer = "https://login.example.org/realms/staff"
+    client_id = "no50kyear"
+    client_secret_file = "/etc/no50kyear/oidc-secret"   # none: a public client
+    name = "Staff login"            # the button says “Sign in with Staff login”
+    scopes = ["groups"]             # asked for besides openid, email, profile
+    groups_claim = "groups"         # the claim of the ID token with the groups
+    create_accounts = false         # make accounts for unknown people
+    require_verified_email = true   # the address counts only if verified
+    password_login = "everyone"     # or "admins"
+
+or `NO50KYEAR_OIDC_*` (`deploy/README.md`). `server.public_url` must be
+set: register `<public_url>/login/sso/back` as the redirect address at the
+provider. The provider's discovery document
+(`<issuer>/.well-known/openid-configuration`) is read at the first sign-in
+and every hour, its keys again at once when a token does not verify.
+Calls to the provider do not go through `http.allow`: its address is
+yours.
+
+- **Linking.** A sign-in is matched to an account by the provider's
+  subject (`sub`) once it was linked (`meta.usr_identity`); the first time,
+  by the e-mail address of the ID token (or of the user info endpoint)
+  if the provider says it is verified. An account linked to one subject
+  is not opened by another subject with the same address. With
+  `create_accounts`, someone without an account gets one without a
+  password, in the provider's language if it is German or English.
+  Disabled accounts stay closed.
+- **The second factor** of an account is not asked on this way in: the
+  provider is responsible for it.
+- **Groups.** With `groups_claim`, the administrators of each workspace
+  say on its members page what a group gives there (a base role and
+  custom roles, `meta.sso_group`). At every sign-in through the provider
+  the memberships these groups gave are set again: the strongest base
+  role of the person's groups and all their custom roles, and a
+  membership a group gave and none gives any more ends — except that of
+  the last administrator of a workspace. Memberships made by hand are
+  left alone. The groups of a workspace are not in backups.
+- **Break glass.** `password_login = "admins"` keeps passwords for the
+  administrators of the instance only; everyone else signs in through
+  the provider. Keep at least one such administrator with a password
+  (`no50kyear admin create-user --admin`), for when the provider is
+  down.
 
 ## Administrator accounts
 

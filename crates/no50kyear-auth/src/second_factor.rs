@@ -162,6 +162,9 @@ impl Auth {
         previous: Option<&str>,
     ) -> Result<SignIn, Error> {
         let user_id = self.check_password(email, given, client).await?;
+        if !self.may_use_password(user_id).await? {
+            return Err(Error::new(ErrorKind::Forbidden, "auth.password_login_off"));
+        }
         let second: Option<bool> = sqlx::query_scalar(
             "SELECT confirmed_at IS NOT NULL FROM meta.second_factor WHERE user_id = $1",
         )

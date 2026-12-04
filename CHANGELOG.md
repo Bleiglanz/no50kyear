@@ -44,6 +44,16 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   wins, as chosen. Runs count what they sent and the conflicts. A field
   a sync fills can no longer be renamed, retyped or deleted while the
   sync names it. Deletions are not carried over. Migration 40.
+- **Single sign-on** (step 8.4): people sign in through an OpenID Connect
+  provider of the instance (`[oidc]`, `NO50KYEAR_OIDC_*`) — a button on
+  the sign-in page, the code flow with PKCE, the ID token checked against
+  the provider's keys. An account is linked by a verified e-mail address
+  the first time and by the provider's subject after that; accounts can
+  be made for unknown people (`oidc.create_accounts`). Administrators of
+  a workspace say what a group of the provider gives there (members
+  page, “Groups of single sign-on”), set again at every sign-in.
+  `oidc.password_login = "admins"` keeps passwords for the
+  administrators of the instance. Migration 41.
 - **Private addresses are refused** for host names (step 8.2): a name in
   `http.allow` that leads to the loopback, a private network or a
   link-local address is no longer called — by `nx.http`, webhooks or

@@ -15,6 +15,7 @@ code_text = "Ihr Konto verlangt einen zweiten Schritt: Geben Sie den sechsstelli
 code = "Code"
 code_submit = "Weiter"
 start_again = "Neu anmelden"
+sso = "Anmelden mit {provider}"
 
 [logout]
 submit = "Abmelden"
@@ -367,6 +368,14 @@ current_password_wrong = "Das aktuelle Passwort stimmt nicht."
 no_such_user = "Es gibt keinen aktiven Benutzer mit dieser Adresse."
 code_wrong = "Dieser Code stimmt nicht oder wurde schon benutzt. Codes aus der App wechseln alle 30 Sekunden."
 challenge_gone = "Das hat zu lange gedauert, oder es gab zu viele Versuche. Bitte melden Sie sich neu an."
+sso_off = "Single Sign-on ist auf dieser Instanz nicht eingerichtet."
+sso_failed = "Der Anmeldedienst ist nicht erreichbar oder gab eine Antwort, die sich nicht prüfen ließ. Bitte später erneut versuchen."
+sso_gone = "Diese Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte neu beginnen."
+sso_refused = "Der Anmeldedienst hat Sie nicht angemeldet."
+sso_no_account = "Zu dieser Anmeldung gibt es hier kein aktives Konto. Bitte einen Administrator um eine Einladung bitten."
+sso_email_not_verified = "Der Anmeldedienst bestätigt Ihre E-Mail-Adresse nicht als geprüft, daher lässt sich ihr kein Konto hier zuordnen."
+sso_linked_elsewhere = "Das Konto mit dieser Adresse ist mit einer anderen Anmeldung dieses Dienstes verknüpft. Bitte einen Administrator fragen."
+password_login_off = "Bitte mit Single Sign-on anmelden: Passwörter sind nur für Administratoren der Instanz."
 second_factor_required = "Dieses Konto meldet sich mit einem zweiten Schritt an."
 second_factor_on = "Der zweite Schritt ist schon eingeschaltet."
 second_factor_not_started = "Richten Sie den zweiten Schritt zuerst ein."
@@ -1345,6 +1354,8 @@ role_not_valid = "Diese Rolle gibt es in der Organisation des Arbeitsbereichs ni
 not_found = "Diese Person ist kein Mitglied des Arbeitsbereichs."
 last_admin = "Der Arbeitsbereich braucht einen Administrator, der sich anmelden kann. Bitte zuerst jemand anderen dazu machen."
 already = "Diese Adresse gehört bereits einem Mitglied des Arbeitsbereichs."
+group_not_valid = "Eine Gruppe ist ein Name mit bis zu 200 Zeichen."
+group_not_found = "Diese Gruppe gibt im Arbeitsbereich nichts."
 
 [error.invitation]
 not_found = "Diese Einladung gibt es nicht mehr: Sie wurde verwendet, zurückgenommen oder ist zu alt."
@@ -1352,6 +1363,13 @@ other_account = "Diese Einladung gilt für eine andere Adresse als die, mit der 
 has_account = "Zu dieser Adresse gibt es bereits ein Konto. Bitte damit anmelden und den Link erneut öffnen."
 
 [member]
+by_group = "Durch Gruppe"
+by_group_hint = "Durch eine Gruppe des Single Sign-on vergeben und bei jeder Anmeldung neu gesetzt. Eine hier gespeicherte Änderung macht daraus eine Mitgliedschaft von Hand."
+sso_title = "Gruppen des Single Sign-on"
+sso_hint = "Wer in einer dieser Gruppen des Anmeldedienstes ist, wird bei der Anmeldung Mitglied mit dieser Rolle; es zählt die stärkste Rolle der Gruppen. Wer in keiner davon mehr ist, verliert eine durch eine Gruppe vergebene Mitgliedschaft bei der nächsten Anmeldung."
+sso_group = "Gruppe"
+sso_add = "Hinzufügen"
+sso_remove = "Entfernen"
 automation_title = "Automatisierungen"
 automation_hint = "Automatisierungen, die „als Automatisierung“ laufen, handeln mit dieser Rolle; der Verlauf nennt sie „Automation“."
 automation_unset = "Automatisierungen, die „als Automatisierung“ laufen, haben noch keine Rolle und können erst laufen, wenn sie hier eine bekommen."

@@ -47,3 +47,5 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "
 tower = { version = "0.5.3", features = ["util"] }
 tracing-subscriber = { version = "0.3.23", features = ["json"] }
 no50kyear-catalog = { path = "../no50kyear-catalog", features = ["testing"] }
+# The provider of single sign-on that the tests play (sso.rs).
+openidconnect = { version = "4.1.0", default-features = false }

@@ -125,6 +125,7 @@ fn form(
     email: &str,
     next: &str,
     error: Option<&Error>,
+    sso: Option<&str>,
 ) -> maud::Markup {
     let locale = visitor.locale;
     let body = html! {
@@ -146,6 +147,15 @@ fn form(
                 }
                 button type="submit" { (i18n::t(locale, "login.submit")) }
             }
+            // Single sign-on (plan 8.4): a form of its own, so that
+            // starting it needs the CSRF token too.
+            @if let Some(name) = sso {
+                form.nx-sso method="post" action="/login/sso" {
+                    input type="hidden" name=(CSRF_FIELD) value=(token::csrf(secret));
+                    input type="hidden" name="next" value=(next);
+                    button type="submit" { (i18n::t_with(locale, "login.sso", &[("provider", name.to_string())])) }
+                }
+            }
         }
     };
     page::bare(
@@ -158,6 +168,7 @@ fn form(
 
 /// The form with a visitor cookie, which the CSRF token of the form is derived from.
 fn form_response(
+    state: &AppState,
     status: StatusCode,
     visitor: &Visitor,
     email: &str,
@@ -168,7 +179,8 @@ fn form_response(
         Some(secret) => (secret.clone(), false),
         None => (token::new_token(), true),
     };
-    let mut response = (status, form(visitor, &secret, email, next, error)).into_response();
+    let sso = state.auth.oidc().map(|p| p.name());
+    let mut response = (status, form(visitor, &secret, email, next, error, sso)).into_response();
     if fresh {
         add_cookie(
             &mut response,
@@ -186,11 +198,22 @@ fn form_response(
     no_store(response)
 }
 
-pub async fn show(visitor: Visitor, Query(query): Query<Next>) -> Response {
+pub async fn show(
+    State(state): State<AppState>,
+    visitor: Visitor,
+    Query(query): Query<Next>,
+) -> Response {
     if visitor.principal.is_some() {
         return no_store(Redirect::to(safe(&query.next)).into_response());
     }
-    form_response(StatusCode::OK, &visitor, "", safe(&query.next), None)
+    form_response(
+        &state,
+        StatusCode::OK,
+        &visitor,
+        "",
+        safe(&query.next),
+        None,
+    )
 }
 
 /// Where a login comes from, as the session keeps it.
@@ -263,11 +286,11 @@ pub async fn submit(
             if matches!(
                 e.kind,
                 ErrorKind::Unauthenticated | ErrorKind::TooManyRequests
-            ) =>
+            ) || e.code == "auth.password_login_off" =>
         {
             let status = StatusCode::from_u16(e.status()).unwrap_or(StatusCode::UNAUTHORIZED);
             // The address is kept, the password never.
-            form_response(status, &visitor, given.email.trim(), next, Some(&e))
+            form_response(&state, status, &visitor, given.email.trim(), next, Some(&e))
         }
         Err(e) => respond(&e, &visitor),
     }
@@ -371,8 +394,14 @@ pub async fn submit_code(
         Ok(login) => signed_in(&state, &visitor, &login, next),
         // Too old or too many tries: the password again.
         Err(e) if e.code == "auth.challenge_gone" => {
-            let mut response =
-                form_response(StatusCode::UNAUTHORIZED, &visitor, "", next, Some(&e));
+            let mut response = form_response(
+                &state,
+                StatusCode::UNAUTHORIZED,
+                &visitor,
+                "",
+                next,
+                Some(&e),
+            );
             add_cookie(
                 &mut response,
                 &cookie::clear(cookie::CHALLENGE, visitor.secure),
@@ -386,6 +415,87 @@ pub async fn submit_code(
         }
         Err(e) => respond(&e, &visitor),
     }
+}
+
+#[derive(Deserialize)]
+pub struct SsoStart {
+    #[serde(default)]
+    next: String,
+}
+
+/// Starts a login through the provider (plan 8.4): the browser goes there
+/// with a cookie that only the way back takes.
+pub async fn sso_start(
+    State(state): State<AppState>,
+    visitor: Visitor,
+    Client(client): Client,
+    axum::Form(given): axum::Form<SsoStart>,
+) -> Response {
+    let next = safe(&given.next);
+    match state.auth.start_sso(next, client).await {
+        Ok((secret, address)) => {
+            let mut response = Redirect::to(&address).into_response();
+            add_cookie(
+                &mut response,
+                &cookie::set(cookie::SSO, &secret, Some(600), visitor.secure),
+            );
+            no_store(response)
+        }
+        Err(e) if e.code == "auth.sso_off" => respond(&e, &visitor),
+        Err(e) => {
+            let status = StatusCode::from_u16(e.status()).unwrap_or(StatusCode::BAD_GATEWAY);
+            form_response(&state, status, &visitor, "", next, Some(&e))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct SsoBack {
+    #[serde(default)]
+    state: String,
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    error: String,
+}
+
+/// The way back from the provider: the session, or the login form with
+/// what went wrong.
+pub async fn sso_back(
+    State(state): State<AppState>,
+    visitor: Visitor,
+    Client(client): Client,
+    headers: HeaderMap,
+    Query(given): Query<SsoBack>,
+) -> Response {
+    let secret = cookie::get(&headers, cookie::SSO).unwrap_or_default();
+    let done = if given.error.is_empty() {
+        state
+            .auth
+            .finish_sso(
+                &secret,
+                &given.state,
+                &given.code,
+                &device(client, &headers),
+                visitor.session_cookie.as_deref(),
+            )
+            .await
+    } else {
+        // The provider said no (the person cancelled, or may not use this
+        // instance); what it says is not shown.
+        tracing::info!(error = %given.error.chars().take(100).collect::<String>(), "oidc: the provider refused");
+        Err(Error::new(ErrorKind::Unauthenticated, "auth.sso_refused"))
+    };
+    let mut response = match done {
+        Ok((login, next)) => signed_in(&state, &visitor, &login, safe(&next)),
+        Err(e) if e.code == "auth.sso_off" => respond(&e, &visitor),
+        Err(e) => {
+            let status = StatusCode::from_u16(e.status()).unwrap_or(StatusCode::UNAUTHORIZED);
+            form_response(&state, status, &visitor, "", "/", Some(&e))
+        }
+    };
+    add_cookie(&mut response, &cookie::clear(cookie::SSO, visitor.secure));
+    response
 }
 
 pub async fn logout(State(state): State<AppState>, visitor: Visitor) -> Response {

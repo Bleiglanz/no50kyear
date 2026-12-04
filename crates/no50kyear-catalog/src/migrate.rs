@@ -215,6 +215,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "sync_both_ways",
         sql: include_str!("../../../migrations/0040_sync_both_ways.sql"),
     },
+    Migration {
+        version: 41,
+        name: "single_sign_on",
+        sql: include_str!("../../../migrations/0041_single_sign_on.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.
