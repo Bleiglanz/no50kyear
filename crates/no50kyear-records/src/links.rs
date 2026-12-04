@@ -34,6 +34,7 @@ impl<'a> Records<'a> {
             table,
             tokens: self.tokens.clone(),
             search: None,
+            search_cap: crate::SEARCH_IDS_MAX,
             link_table: self.link_table,
             automate: self.automate,
             syncing: self.syncing && table.id == self.table.id,

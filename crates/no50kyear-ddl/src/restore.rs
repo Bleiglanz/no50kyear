@@ -565,6 +565,8 @@ pub fn imported_app(prepared: &Prepared) -> &str {
 /// storage keys of its files, whose rows are gone with the rest.
 async fn empty(batch: &mut Batch, workspace: i64) -> Result<Vec<String>, Error> {
     let tx = batch.conn();
+    // Dropping the schema drops keys to options and people (PROGRESS Q158 a).
+    crate::engine::lock_shared(&mut *tx, true).await?;
     let schema: String = sqlx::query_scalar("SELECT schema_name FROM meta.workspace WHERE id = $1")
         .bind(workspace)
         .fetch_one(&mut *tx)
@@ -1144,6 +1146,9 @@ async fn build(
     // The people the backup names: the same person here, or the one of that
     // address, or a placeholder that cannot log in.
     let mut users = Vec::new();
+    // Placeholders are rows of meta.usr, which keys of user fields reference
+    // (PROGRESS Q158 a): the lock first, then the rows.
+    crate::engine::lock_shared(&mut *tx, true).await?;
     for user in list(&catalog, "users") {
         let Ok(old) = text(user, "id").parse::<Uuid>() else {
             continue;

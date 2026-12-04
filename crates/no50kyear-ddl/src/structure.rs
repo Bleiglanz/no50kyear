@@ -425,8 +425,11 @@ const WORKSPACE_COLUMNS: &str =
 /// decides what is in the list.
 pub async fn memberships(conn: &mut PgConnection) -> Result<Vec<Membership>, Error> {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT {WORKSPACE_COLUMNS}, o.name AS organization_name, o.branding, meta.ctx_roles(w.id) AS roles \
+        // The roles of all workspaces in one call (migration 43), not
+        // `ctx_roles` per row: that was 25 ms for 500 workspaces.
+        "SELECT {WORKSPACE_COLUMNS}, o.name AS organization_name, o.branding, r.roles \
          FROM meta.workspace w JOIN meta.organization o ON o.id = w.organization_id \
+         LEFT JOIN meta.ctx_memberships() r ON r.workspace_id = w.id \
          WHERE w.state = 'active' ORDER BY lower(o.name), o.id, lower(w.name), w.id"
     )))
     .fetch_all(conn)
@@ -499,9 +502,13 @@ async fn organization_for_admin(
     if !manages_organization(tx, actor, organization).await? {
         return Err(no_organization(organization));
     }
+    // NO KEY UPDATE: serialises the changes of an organization (and the
+    // workspaces made in it) without waiting for the foreign keys that point
+    // at it — a restore or sample install holds one of those until it
+    // commits, and FOR UPDATE waited for it (PROGRESS Q158 a).
     let sql = format!(
         "SELECT id, name FROM meta.organization WHERE id = $1{}",
-        if lock { " FOR UPDATE" } else { "" }
+        if lock { " FOR NO KEY UPDATE" } else { "" }
     );
     let row = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(organization)

@@ -120,6 +120,7 @@ impl<'a> Records<'a> {
             table,
             tokens: Vec::new(),
             search: None,
+            search_cap: crate::SEARCH_IDS_MAX,
             link_table: Some(table.id),
             automate: false,
             syncing: false,

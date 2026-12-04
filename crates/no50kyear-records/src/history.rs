@@ -350,6 +350,7 @@ pub async fn workspace_history(
             table,
             tokens: tokens.clone(),
             search: None,
+            search_cap: crate::SEARCH_IDS_MAX,
             link_table: None,
             automate: true,
             syncing: false,

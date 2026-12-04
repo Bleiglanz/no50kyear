@@ -361,6 +361,63 @@ running worker (`serve` has one). Limits: 500 000 rows or records, an
 import file of 100 MB and within `NO50KYEAR_FILES_MAX_MB`. An export file
 is kept for one day.
 
+## Size and measured numbers
+
+Measured for 0.9 with `scripts/load-test.sh` (the tool
+`crates/no50kyear-load`) on one machine with 8 cores and 32 GB, the
+database, the server and the tool together (PostgreSQL 18 in a
+container, `shared_buffers` 4 GB, the server's defaults otherwise). The
+data set: 500 workspaces from the Inventory sample, one of them with
+10 million items and 20 000 purchase orders, and a table of 120 fields
+with 1 million records; 8.4 GB of database.
+
+200 people at work at once, each with a pause of 2 seconds between
+steps and a live-update stream open (about 110 requests a second; ms):
+
+| step | median | 95 % | 99 % |
+|---|---|---|---|
+| open the grid of the 10 million items | 3 | 10 | 300 |
+| next page | 4 | 17 | 28 |
+| filter, sort by an indexed field | 4 | 10 | 66 |
+| search (words in 10 million records) | 20 | 44 | 79 |
+| record in the panel | 5 | 13 | 60 |
+| cell edit | 7 | 16 | 176 |
+| board of 20 000 orders, move a card | 32 / 42 | 51 / 67 | 179 / 154 |
+| table of 120 fields | 7 | 16 | 172 |
+| an edit reaching the other 199 pages | 8 | 17 | 176 |
+
+Without pauses the same machine served about 375 requests a second;
+then every step took about half a second, the machine being out of
+processor time (the database used about 4½ of its 8 cores). More
+connections in the pool (`NO50KYEAR_DB_POOL` 40 instead of 10) changed
+nothing there: raise it only when the database has cores to spare and
+pages wait for connections (`no50kyear_db_pool_connections` in the
+metrics). With read rules that have conditions the numbers stay the same.
+
+Jobs: an export of 400 000 records as CSV took 5 s, of 200 000 as XLSX
+5 s; an import of 100 000 rows 73 s (about 1 400 rows a second, with
+history and automations); 487 purchase orders as one PDF 1.5 s. Making
+next month's history partitions for 500 workspaces takes 2 seconds.
+The first page of a workspace after a start (its catalog loaded) takes
+20 ms, later ones 7 ms; with 500 catalogs loaded the server used
+120 MB of memory.
+
+What follows from it:
+
+- A search finds rare words through its indexes (up to 1 000 records)
+  and common ones by reading the table in its order. Words that just
+  over a thousand of ten million records have are the slowest case:
+  0.3 seconds for 1 600 of them, about half a second at the limit.
+- Sorting or grouping a large table by a field without an index is
+  refused; mark the field "indexed" in its settings (an index build in
+  the background, two minutes for 10 million rows).
+- A board is for hundreds or a few thousand cards. A column of 5 000
+  cards costs 13 ms of database time each time it is opened.
+- `NO50KYEAR_DB_STATEMENT_TIMEOUT` (off by default) ends a statement of
+  a request or job that runs longer: a guard against a request that
+  would hold a connection for minutes. Large exports and imports read
+  and write in steps and are not affected by 30 seconds.
+
 ## Maps
 
 A location field (since 0.2) is typed: an address and coordinates. A map

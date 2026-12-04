@@ -608,6 +608,60 @@ fn conversion(old: FieldType, new: FieldType, src: &str, to: i64) -> Option<Stri
 /// constraint, the statement that adds it without looking at the rows
 /// there are.) Only columns in use have it; a multiple choice is an array
 /// and cannot.
+/// The catalog tables that columns of every workspace reference: options
+/// (`f_<n>_ref` of a choice) and people (of a user field). A foreign key to
+/// one of them, made or dropped, locks it `SHARE ROW EXCLUSIVE`; two
+/// structure changes that had both written options before asking for that
+/// lock waited for each other (PROGRESS Q158 a). So a change takes the lock
+/// before it writes there or adds or drops such a key — always options
+/// before people — and changes of other workspaces that need it wait their
+/// turn instead. Taking it again in the same transaction costs nothing.
+pub(crate) async fn lock_shared(
+    tx: &mut sqlx::PgConnection,
+    people_too: bool,
+) -> Result<(), Error> {
+    let sql = if people_too {
+        "LOCK TABLE meta.choice_option, meta.usr IN SHARE ROW EXCLUSIVE MODE"
+    } else {
+        "LOCK TABLE meta.choice_option IN SHARE ROW EXCLUSIVE MODE"
+    };
+    // Waiting here holds back only other changes of structure (no reader,
+    // no record) and changes of people, so longer than the change's own
+    // lock timeout: a restore holds the lock for its whole transaction, on a
+    // busy server for half a minute and more. A real cycle is still found
+    // by PostgreSQL's deadlock check. The change's own timeout applies again after.
+    let own: String = sqlx::query_scalar("SELECT current_setting('lock_timeout')")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(internal)?;
+    sqlx::query("SELECT set_config('lock_timeout', '300s', true)")
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    sqlx::query(sql).execute(&mut *tx).await.map_err(internal)?;
+    sqlx::query("SELECT set_config('lock_timeout', $1, true)")
+        .bind(own)
+        .execute(&mut *tx)
+        .await
+        .map(|_| ())
+        .map_err(internal)
+}
+
+/// Whether a statement adds or drops a key to a table of [`lock_shared`],
+/// and whether to people.
+fn shares_keys(sql: &str) -> Option<bool> {
+    if sql.contains("REFERENCES meta.usr") {
+        Some(true)
+    } else if sql.contains("REFERENCES meta.choice_option") {
+        Some(false)
+    } else if sql.contains("DROP CONSTRAINT") && sql.contains("_ref") {
+        // A key of a choice or a user field: which, the text does not say.
+        Some(true)
+    } else {
+        None
+    }
+}
+
 fn column_constraint(
     schema: &str,
     table: &str,
@@ -832,6 +886,11 @@ struct Work {
     followups: Vec<(&'static str, String)>,
     /// Values a change of type cannot carry over.
     unconvertible: i64,
+    /// The tables this transaction made (`ws_<n>.t_<m>`): nobody else sees
+    /// them before the commit, so a batch settles their follow-ups in it.
+    created: std::collections::HashSet<String>,
+    /// The structure log entries this transaction wrote, in order.
+    migrations: Vec<i64>,
 }
 
 /// A table as the engine reads it for a change.
@@ -933,6 +992,8 @@ impl Work {
             statements: Vec::new(),
             followups: Vec::new(),
             unconvertible: 0,
+            created: Default::default(),
+            migrations: Vec::new(),
         })
     }
 
@@ -964,6 +1025,8 @@ impl Work {
             statements: Vec::new(),
             followups: Vec::new(),
             unconvertible: 0,
+            created: Default::default(),
+            migrations: Vec::new(),
         }))
     }
 
@@ -1082,10 +1145,18 @@ impl Work {
 
     /// Runs a statement in the transaction and records it.
     async fn run(&mut self, class: Class, sql: String) -> Result<(), Error> {
+        if let Some(people) = shares_keys(&sql) {
+            lock_shared(&mut self.tx, people).await?;
+        }
         sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
             .execute(&mut *self.tx)
             .await
             .map_err(internal)?;
+        if let Some(made) = sql.strip_prefix("CREATE TABLE ")
+            && let Some(name) = made.split_whitespace().next()
+        {
+            self.created.insert(name.to_string());
+        }
         self.statements.push(Statement {
             sql,
             class,
@@ -1972,6 +2043,7 @@ async fn write_options(
     ty: FieldType,
     options: &[OptionInput],
 ) -> Result<(), Error> {
+    lock_shared(&mut work.tx, false).await?;
     let existing: Vec<i32> =
         sqlx::query_scalar("SELECT id FROM meta.choice_option WHERE field_id = $1")
             .bind(field_id)
@@ -2093,6 +2165,7 @@ async fn write_options(
 
 /// Deletes the options of fields with what was translated of them.
 async fn delete_options(work: &mut Work, fields: &[i64]) -> Result<(), Error> {
+    lock_shared(&mut work.tx, false).await?;
     sqlx::query(
         "DELETE FROM meta.translation WHERE workspace_id = $1 AND object_kind = 'choice_option' \
          AND object_id IN (SELECT id FROM meta.choice_option WHERE field_id = ANY ($2))",
@@ -3908,6 +3981,7 @@ async fn options_from_values(
     field: i64,
     column: &str,
 ) -> Result<(), Error> {
+    lock_shared(&mut work.tx, false).await?;
     // Values that differ only in their capitals are one option, written the
     // way most records write it.
     let source = format!(
@@ -4094,6 +4168,7 @@ pub(crate) async fn contract(db: &Db, workspace: i64, statement: &str) -> Result
     // Options go with the values that name them. Between a choice and a
     // multiple choice the values are the same options; they stay with the field.
     if !(old_ty.has_options() && new_ty.has_options()) {
+        lock_shared(&mut work.tx, false).await?;
         sqlx::query(
             "UPDATE meta.choice_option SET field_id = CASE field_id WHEN $1 THEN $2 ELSE $1 END \
              WHERE field_id IN ($1, $2)",
@@ -4449,9 +4524,97 @@ impl Batch {
         self.work.workspace
     }
 
-    pub async fn commit(self) -> Result<(), Error> {
+    /// Settles in the transaction the follow-ups of the tables it made,
+    /// then commits.
+    pub async fn commit(mut self) -> Result<(), Error> {
+        settle_new_tables(&mut self.work).await?;
         self.work.tx.commit().await.map_err(internal)
     }
+}
+
+/// The table a follow-up statement works on: `CREATE … INDEX … ON t`,
+/// `ALTER TABLE t …`, `UPDATE t SET …`.
+fn followup_table(sql: &str) -> Option<&str> {
+    let words: Vec<&str> = sql.split_whitespace().collect();
+    match words.first().copied()? {
+        "CREATE" => words
+            .iter()
+            .position(|w| *w == "ON")
+            .and_then(|at| words.get(at + 1).copied()),
+        "ALTER" if words.get(1) == Some(&"TABLE") => words.get(2).copied(),
+        "UPDATE" => words.get(1).copied(),
+        _ => None,
+    }
+}
+
+/// The follow-ups of tables a batch made (a restore, a bundle, a template)
+/// run in its transaction before the commit, as they would after it, in
+/// order — but without waiting: nobody else sees those tables yet, so an
+/// index is built at once instead of concurrently, and nothing waits behind
+/// other transactions of the instance (PROGRESS Q158 b). One that fails is
+/// undone and left to the job, like a follow-up of any change, with the
+/// rest of its change after it.
+async fn settle_new_tables(work: &mut Work) -> Result<(), Error> {
+    if work.created.is_empty() || work.migrations.is_empty() {
+        return Ok(());
+    }
+    let rows = sqlx::query(
+        "SELECT id, migration_id, kind, statement FROM meta.structure_followup \
+         WHERE migration_id = ANY ($1) AND state = 'pending' ORDER BY migration_id, position",
+    )
+    .bind(&work.migrations)
+    .fetch_all(&mut *work.tx)
+    .await
+    .map_err(internal)?;
+    let mut held_back: Option<i64> = None;
+    for row in rows {
+        let (id, migration): (i64, i64) = (row.get("id"), row.get("migration_id"));
+        let (kind, statement): (String, String) = (row.get("kind"), row.get("statement"));
+        if held_back == Some(migration) {
+            continue;
+        }
+        let ours = followup_table(&statement).is_some_and(|t| work.created.contains(t));
+        if !ours || kind == "contract" {
+            held_back = Some(migration);
+            continue;
+        }
+        let now = statement.replacen(" CONCURRENTLY ", " ", 1);
+        sqlx::query("SAVEPOINT nx_settle")
+            .execute(&mut *work.tx)
+            .await
+            .map_err(internal)?;
+        let done = if kind == "backfill" {
+            // `UPDATE … WHERE id >= $1 AND id < $2`, over all rows at once.
+            sqlx::query(sqlx::AssertSqlSafe(now))
+                .bind(i64::MIN)
+                .bind(i64::MAX)
+                .execute(&mut *work.tx)
+                .await
+        } else {
+            sqlx::query(sqlx::AssertSqlSafe(now))
+                .execute(&mut *work.tx)
+                .await
+        };
+        let end = if done.is_ok() {
+            sqlx::query(
+                "UPDATE meta.structure_followup SET state = 'ready', attempts = attempts + 1, \
+                        finished_at = now() WHERE id = $1",
+            )
+            .bind(id)
+            .execute(&mut *work.tx)
+            .await
+            .map_err(internal)?;
+            "RELEASE SAVEPOINT nx_settle"
+        } else {
+            held_back = Some(migration);
+            "ROLLBACK TO SAVEPOINT nx_settle"
+        };
+        sqlx::query(end)
+            .execute(&mut *work.tx)
+            .await
+            .map_err(internal)?;
+    }
+    Ok(())
 }
 
 /// Performs a change on the transaction of `work` and writes what belongs
@@ -4489,6 +4652,7 @@ async fn record(work: &mut Work, change: &Change, confirmed: bool) -> Result<App
     .fetch_one(&mut *work.tx)
     .await
     .map_err(internal)?;
+    work.migrations.push(migration_id);
     for (position, (kind, sql)) in work.followups.iter().enumerate() {
         sqlx::query(
             "INSERT INTO meta.structure_followup (workspace_id, migration_id, position, kind, statement) \

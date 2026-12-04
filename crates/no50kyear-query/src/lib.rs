@@ -665,14 +665,7 @@ pub fn search_condition(
     text: &str,
     fields: Option<&[&Field]>,
 ) -> Option<expr::Compiled> {
-    let text: String = text
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(SEARCH_MAX)
-        .collect();
-    if !text.chars().any(char::is_alphanumeric) {
-        return None;
-    }
+    let terms = search_terms(text)?;
     let t = &table.physical_name;
     let (words, whole) = match fields {
         None => (format!("{t}.search"), format!("{t}.search_text")),
@@ -690,32 +683,74 @@ pub fn search_condition(
             (format!("to_tsvector('simple', {whole})"), whole)
         }
     };
-    // A text of signs only reads as no word at all: that finds nothing.
+    // A text of signs only reads as no word at all (an empty query, whose
+    // text is empty): NULL, which finds nothing. The condition is only
+    // ever a part of WHERE, where NULL is no match. `meta.search_ids`
+    // (migration 42) writes the same condition.
     let mut sql = format!(
-        "coalesce({words} @@ (SELECT CASE WHEN numnode(p) = 0 THEN NULL \
-         ELSE (p::text || ':*')::tsquery END \
-         FROM plainto_tsquery('simple', CAST($1 AS text)) p), false)"
+        "{words} @@ (NULLIF(plainto_tsquery('simple', CAST($1 AS text))::text, '') || ':*')::tsquery"
     );
-    let mut values = vec![text.clone()];
-    let parts: Vec<&str> = text.split_whitespace().collect();
-    if parts.iter().all(|p| p.chars().count() >= SEARCH_INSIDE_MIN) {
-        let inside: Vec<String> = parts
-            .iter()
-            .enumerate()
-            .map(|(at, _)| format!("{whole} ILIKE CAST(${} AS text)", at + 2))
+    if !terms.inside.is_empty() {
+        let inside: Vec<String> = (0..terms.inside.len())
+            .map(|at| format!("{whole} ILIKE CAST(${} AS text)", at + 2))
             .collect();
-        sql = format!("({sql} OR coalesce({}, false))", inside.join(" AND "));
-        // The part as it stands: its signs are text, not patterns.
-        values.extend(parts.iter().map(|p| {
-            format!(
-                "%{}%",
-                p.replace('\\', "\\\\")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_")
-            )
-        }));
+        sql = format!("({sql} OR ({}))", inside.join(" AND "));
     }
+    let mut values = vec![terms.text];
+    values.extend(terms.inside);
     Some(expr::Compiled { sql, values })
+}
+
+/// What a search looks for, as [`search_condition`] and
+/// `meta.search_ids` take it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchTerms {
+    /// The text, without control characters, at most [`SEARCH_MAX`]
+    /// characters: its words are looked for as words and beginnings.
+    pub text: String,
+    /// A pattern for `ILIKE` per part of the text, its signs escaped, if
+    /// every part is long enough to be looked for inside words; else none.
+    pub inside: Vec<String>,
+}
+
+/// The terms of a search; None for a text without a letter or digit.
+pub fn search_terms(text: &str) -> Option<SearchTerms> {
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(SEARCH_MAX)
+        .collect();
+    if !text.chars().any(char::is_alphanumeric) {
+        return None;
+    }
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    let inside = if parts.iter().all(|p| p.chars().count() >= SEARCH_INSIDE_MIN) {
+        // The part as it stands: its signs are text, not patterns.
+        parts
+            .iter()
+            .map(|p| {
+                format!(
+                    "%{}%",
+                    p.replace('\\', "\\\\")
+                        .replace('%', "\\%")
+                        .replace('_', "\\_")
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some(SearchTerms { text, inside })
+}
+
+/// The records among these ids: what `meta.search_ids` found, as one
+/// condition on the key (PROGRESS Q158 d).
+pub fn among(table: &Table, ids: &[i64]) -> expr::Compiled {
+    let list: Vec<String> = ids.iter().map(i64::to_string).collect();
+    expr::Compiled {
+        sql: format!("{}.id = ANY (CAST($1 AS bigint[]))", table.physical_name),
+        values: vec![format!("{{{}}}", list.join(","))],
+    }
 }
 
 /// Whether some record of the table the caller sees holds this document in

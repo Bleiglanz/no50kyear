@@ -37,6 +37,8 @@ run `no50kyear init`, or let a database administrator run what
 | `NO50KYEAR_DB_OWNER_PASSWORD`, `NO50KYEAR_DB_APP_PASSWORD`, `NO50KYEAR_DB_AUTH_PASSWORD` | passwords of the three roles; with a superuser and `NO50KYEAR_DATA_DIR` they are generated and kept there if not given |
 | `NO50KYEAR_DB_TLS` | `off`, `prefer` or `verify`; default `prefer` for a server on this machine, `verify` otherwise or when `NO50KYEAR_DB_CA_FILE` is set |
 | `NO50KYEAR_DB_CA_FILE` | the CA that signed the server's certificate; without it the certificate store of the operating system |
+| `NO50KYEAR_DB_POOL` | connections of the pool for requests and jobs (default 10; 2–1000); see "Size and measured numbers" in the operator guide before raising it |
+| `NO50KYEAR_DB_STATEMENT_TIMEOUT` | seconds one statement of a request or a job may run (default 0: no limit); structure changes and maintenance have none |
 | `NO50KYEAR_ADMIN_EMAIL`, `NO50KYEAR_ADMIN_PASSWORD` | the first administrator, created while there is no user |
 | `NO50KYEAR_DATA_DIR` | where No50kyear keeps files of its own |
 | `NO50KYEAR_KEY_FILE` | the instance key that seals connector credentials (64 hexadecimal digits); default `instance.key` in the data directory, made at the first start; keep a copy with the database backups |

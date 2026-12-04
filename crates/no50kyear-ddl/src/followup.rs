@@ -133,7 +133,7 @@ async fn run_locked(db: &Db, conn: &mut PgConnection, workspace: i64) -> Result<
     let Some(schema) = schema else {
         return Ok(Summary::default());
     };
-    // Index builds wait for running transactions; other statements should not wait long for a lock.
+    // Other statements should not wait long for a lock (index builds see below).
     execute(conn, "SET lock_timeout = '10s'")
         .await
         .map_err(internal)?;
@@ -160,9 +160,18 @@ async fn run_locked(db: &Db, conn: &mut PgConnection, workspace: i64) -> Result<
                 other => other.to_string(),
             };
             match kind.as_str() {
+                // A build waits for every transaction older than it, however
+                // slow (a long search); it holds back only other changes of
+                // the table's structure meanwhile, so it waits as long as it
+                // takes instead of failing for good (PROGRESS Q158 c).
                 "index" => {
                     drop_invalid_indexes(conn, &schema).await.map_err(said)?;
-                    execute(conn, &statement).await.map_err(said)
+                    execute(conn, "SET lock_timeout = 0").await.map_err(said)?;
+                    let built = execute(conn, &statement).await.map_err(said);
+                    execute(conn, "SET lock_timeout = '10s'")
+                        .await
+                        .map_err(said)?;
+                    built
                 }
                 "backfill" => backfill(conn, &statement).await.map_err(said),
                 // Not a statement: the last step of a change of type, with catalog and all.

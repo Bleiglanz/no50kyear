@@ -43,10 +43,19 @@ impl Db {
     /// Connects as `no50kyear_app` at once, so that a wrong host or password shows
     /// at start. The owner pool connects on first use.
     pub async fn connect(cfg: &Database) -> Result<Db, sqlx::Error> {
+        // No JIT for requests (PROGRESS Q158 e): compiling a statement takes
+        // longer than most requests and cannot be interrupted, not even by a
+        // statement timeout.
+        let mut settings = vec![("jit", "off".to_string())];
+        if cfg.statement_timeout > 0 {
+            settings.push(("statement_timeout", format!("{}s", cfg.statement_timeout)));
+        }
+        let app_options =
+            options(cfg, "no50kyear_app", cfg.app_password.expose()).options(settings);
         let app = PgPoolOptions::new()
-            .max_connections(10)
+            .max_connections(cfg.pool)
             .acquire_timeout(Duration::from_secs(10))
-            .connect_with(options(cfg, "no50kyear_app", cfg.app_password.expose()))
+            .connect_with(app_options)
             .await?;
         let owner = PgPoolOptions::new()
             .max_connections(3)

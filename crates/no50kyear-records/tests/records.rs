@@ -17,7 +17,7 @@ use no50kyear_ddl::engine::{
     self, Change, FieldInput, LinkInput, OptionInput, RuleInput, TableInput,
 };
 use no50kyear_ddl::structure::{self, AppInput, WorkspaceInput};
-use no50kyear_records::{PageRequest, Record, Records};
+use no50kyear_records::{PageRequest, Record, Records, SEARCH_IDS_MAX};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use std::sync::Arc;
@@ -4462,4 +4462,110 @@ async fn an_automation_mails_in_the_recipients_language_only_if_its_write_is_sav
             .unwrap_err();
         assert!(e.fields.iter().any(|f| f.code == code), "{code}: {e:?}");
     }
+}
+
+// ---------------------------------------------------------------- search by the indexes
+
+/// A search is read by its indexes (`meta.search_ids`) or the plain way,
+/// and both find the same records — those the caller's rules let through,
+/// never more (PROGRESS Q158 d).
+#[tokio::test]
+async fn a_search_by_the_indexes_finds_what_the_plain_way_finds_within_the_rules() {
+    use no50kyear_core::catalog::Action;
+    let lab = lab().await;
+    lab.with_more_fields().await;
+    let mine = json!({"op": "eq", "left": {"op": "field", "name": "owner"}, "right": {"op": "current_user"}});
+    apply(
+        &lab.t,
+        &lab.root,
+        lab.ws,
+        Change::SetRules {
+            table: "items".into(),
+            rules: vec![RuleInput {
+                action: Action::Read,
+                roles: vec!["editor".into(), "viewer".into()],
+                condition: Some(mine),
+                after_condition: None,
+            }],
+        },
+    )
+    .await;
+    apply(
+        &lab.t,
+        &lab.root,
+        lab.ws,
+        Change::UpdateField {
+            table: "items".into(),
+            field: "name".into(),
+            input: FieldInput {
+                required: true,
+                searchable: true,
+                ..FieldInput::new("Name", FieldType::Text)
+            },
+        },
+    )
+    .await;
+    no50kyear_ddl::followup::run_pending(&lab.t.db, lab.ws)
+        .await
+        .unwrap();
+    let (mut tx, catalog) = lab.session(&lab.root, lab.ws).await;
+    let as_root = Records::open(&mut tx, &catalog, "items").await.unwrap();
+    let table = as_root.table().id;
+    for (name, owner) in [
+        ("Hex bolt M8", lab.alice.user_id),
+        ("Hex nut", lab.alice.user_id),
+        ("Bolton washer", lab.alice.user_id),
+        ("Hex bolt M10", lab.bob.user_id),
+        ("100% wool_felt", lab.alice.user_id),
+    ] {
+        as_root
+            .create(
+                &mut tx,
+                &named(&[("name", text(name)), ("owner", Value::User(owner))]),
+            )
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    async fn found(lab: &Lab, who: &Principal, text: &str, cap: usize) -> Vec<String> {
+        let (mut tx, catalog) = lab.session(who, lab.ws).await;
+        let mut records = Records::open(&mut tx, &catalog, "items").await.unwrap();
+        records.search(text);
+        records.search_cap(cap);
+        let page = records
+            .page(&mut tx, &PageRequest::default())
+            .await
+            .unwrap();
+        page.records
+            .iter()
+            .map(|r| match value(&records, r, "name") {
+                Value::Text(t) => t.clone(),
+                other => format!("{other:?}"),
+            })
+            .collect()
+    }
+    for (who, text, expected) in [
+        (&lab.alice, "bolt", "Hex bolt M8,Bolton washer"),
+        (&lab.alice, "olt", "Hex bolt M8,Bolton washer"),
+        (&lab.alice, "hex m8", "Hex bolt M8"),
+        (&lab.alice, "100% wool_f", "100% wool_felt"),
+        (&lab.alice, "wool%x", ""),
+        (&lab.bob, "bolt", "Hex bolt M10"),
+        (&lab.root, "hex bolt", "Hex bolt M8,Hex bolt M10"),
+    ] {
+        let plain = found(&lab, who, text, 0).await.join(",");
+        let indexed = found(&lab, who, text, SEARCH_IDS_MAX).await.join(",");
+        assert_eq!(plain, expected, "plain: {text}");
+        assert_eq!(indexed, expected, "by the indexes: {text}");
+    }
+
+    // The function itself answers nobody outside the workspace.
+    let mut tx = lab.carol.begin(&lab.t.db).await.unwrap();
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT meta.search_ids($1, 'bolt', NULL, 100)")
+        .bind(table)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert!(ids.is_empty(), "{ids:?}");
 }

@@ -1492,3 +1492,63 @@ async fn the_samples_automations_keep_the_stock_mail_low_stock_and_send_orders()
         0
     );
 }
+
+/// Two installs at the same moment (PROGRESS Q158 a, b): each makes choice
+/// fields with keys to the options of the instance, which two changes once
+/// locked in opposite order; now the second waits for the first. And a
+/// batch settles the follow-ups of the tables it made in its transaction:
+/// nothing is left for the job, every index is there and valid.
+#[tokio::test]
+async fn two_samples_installed_at_once_both_arrive_settled() {
+    let site = site().await;
+    with_administrators(&site).await;
+    let mut olga = Browser::of(&site, "olga").await.htmx(&site, None).await;
+    let mut again = olga.clone();
+    let (first, second) = tokio::join!(
+        olga.post(&site, "/o/1/samples/inventory", ""),
+        again.post(&site, "/o/1/samples/inventory", ""),
+    );
+    for installed in [&first, &second] {
+        assert_eq!(
+            installed.status,
+            StatusCode::NO_CONTENT,
+            "{}",
+            installed.body
+        );
+    }
+    let mut made = [first.header("hx-redirect"), second.header("hx-redirect")];
+    made.sort_unstable();
+    assert_eq!(made, ["/w/4", "/w/5"]);
+    for ws in [4, 5] {
+        assert_eq!(
+            site.t
+                .count(&format!(
+                    "SELECT count(*) FROM meta.structure_followup WHERE workspace_id = {ws} AND state <> 'ready'"
+                ))
+                .await,
+            0,
+            "workspace {ws}"
+        );
+        // The indexes the fields ask for, built in the transaction.
+        assert!(
+            site.t
+                .count(&format!(
+                    "SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid \
+                     JOIN pg_namespace n ON n.oid = c.relnamespace \
+                     WHERE n.nspname = 'ws_{ws}' AND c.relname ~ '^f_[0-9]+_(uq|ix)$' AND i.indisvalid"
+                ))
+                .await
+                > 0
+        );
+        assert_eq!(
+            site.t
+                .count(&format!(
+                    "SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid \
+                     JOIN pg_namespace n ON n.oid = c.relnamespace \
+                     WHERE n.nspname = 'ws_{ws}' AND NOT i.indisvalid"
+                ))
+                .await,
+            0
+        );
+    }
+}

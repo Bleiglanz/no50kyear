@@ -120,6 +120,8 @@ pub struct Records<'a> {
     /// What the caller searches for: every list of records is of those
     /// that have these words.
     search: Option<String>,
+    /// Most ids a search reads by its indexes ([`SEARCH_IDS_MAX`]).
+    search_cap: usize,
     /// For a public link (plan 5.7): the id of its table, the one table
     /// it reads; nothing else may it do. None for everyone else.
     link_table: Option<i64>,
@@ -235,6 +237,7 @@ impl<'a> Records<'a> {
             table,
             tokens,
             search: None,
+            search_cap: crate::SEARCH_IDS_MAX,
             link_table: None,
             automate: true,
             syncing: false,
@@ -720,6 +723,44 @@ impl<'a> Records<'a> {
         }
     }
 
+    /// The ids of the records the search finds, read by the indexes of the
+    /// search (`meta.search_ids`, PROGRESS Q158 d). None without a search,
+    /// for a caller who may not read every searchable field (the indexes
+    /// hold them all), and for a search that finds more than the cap: its
+    /// matches are common, so the table read in its order has them soon.
+    async fn found_by_index(&self, conn: &mut PgConnection) -> Result<Option<Vec<i64>>, Error> {
+        let Some(text) = self.search.as_deref() else {
+            return Ok(None);
+        };
+        let readable = self.readable();
+        let searchable = |f: &&Field| f.state == FieldState::Active && f.searchable;
+        let all = self.table.fields.iter().filter(searchable).count();
+        let mine = readable.iter().filter(|f| searchable(f)).count();
+        let Some(terms) = no50kyear_query::search_terms(text) else {
+            return Ok(None);
+        };
+        if mine != all {
+            return Ok(None);
+        }
+        let cap = i32::try_from(self.search_cap).unwrap_or(i32::MAX - 1);
+        let found: Vec<i64> = sqlx::query_scalar("SELECT meta.search_ids($1, $2, $3, $4)")
+            .bind(self.table.id)
+            .bind(&terms.text)
+            .bind(&terms.inside)
+            .bind(cap + 1)
+            .fetch_one(conn)
+            .await
+            .map_err(internal)?;
+        Ok((found.len() <= self.search_cap).then_some(found))
+    }
+
+    /// Most records [`Self::found_by_index`] reads in tests; the default
+    /// is [`SEARCH_IDS_MAX`]. With 0 every search is read the plain way.
+    #[doc(hidden)]
+    pub fn search_cap(&mut self, cap: usize) {
+        self.search_cap = cap;
+    }
+
     /// A filter of the caller together with the read condition of the
     /// table and with what the caller searches for.
     pub(crate) fn within_rule(&self, filter: Option<Compiled>) -> Result<Option<Compiled>, Error> {
@@ -728,6 +769,20 @@ impl<'a> Records<'a> {
             (a, b) => a.or(b),
         };
         Ok(both(both(self.read_condition()?, filter), self.searched()))
+    }
+
+    /// The same, with the search as the records it found by its indexes.
+    fn within_rule_among(
+        &self,
+        filter: Option<Compiled>,
+        ids: &[i64],
+    ) -> Result<Option<Compiled>, Error> {
+        let among = no50kyear_query::among(self.table, ids);
+        Ok(Some(match (self.read_condition()?, filter) {
+            (Some(a), Some(b)) => a.and(&b).and(&among),
+            (Some(a), None) | (None, Some(a)) => a.and(&among),
+            (None, None) => among,
+        }))
     }
 
     /// The condition of one test of one field.
@@ -853,7 +908,10 @@ impl<'a> Records<'a> {
             Some(expr) => Some(self.condition(expr)?),
             None => None,
         };
-        let filter = self.within_rule(filter)?;
+        let filter = match self.found_by_index(conn).await? {
+            Some(ids) => self.within_rule_among(filter, &ids)?,
+            None => self.within_rule(filter)?,
+        };
         let filter = filter.as_ref();
         if let (Some(field), None) = (field, &request.after) {
             self.check_sort(conn, field).await?;
@@ -1509,3 +1567,8 @@ impl<'a> Records<'a> {
         })
     }
 }
+
+/// Most records a search reads by its indexes before it is read the
+/// plain way (PROGRESS Q158 d): enough for every search that is rare in
+/// a large table, few enough to read in milliseconds.
+pub const SEARCH_IDS_MAX: usize = 1_000;

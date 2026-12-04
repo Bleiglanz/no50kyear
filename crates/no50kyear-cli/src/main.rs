@@ -995,6 +995,14 @@ async fn doctor(config: &Config, origin: &str) -> bool {
             .as_ref()
             .map_or(String::new(), |f| format!(", CA from {f}"))
     );
+    println!(
+        "  database.pool            {} connections, statement timeout {}",
+        d.pool,
+        match d.statement_timeout {
+            0 => "none".to_string(),
+            n => format!("{n} s"),
+        }
+    );
     let db = match connect(d).await {
         Ok(db) => db,
         Err(Failure(_, message)) => {

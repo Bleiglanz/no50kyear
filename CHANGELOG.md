@@ -60,6 +60,20 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   connections — unless the operator sets `http.allow_private`
   (`NO50KYEAR_HTTP_ALLOW_PRIVATE`). Addresses given by number are reached
   as before.
+- **Load tests and tuning** (step 8.5): measured with 500 workspaces, a
+  table of 10 million records and 200 people at once; the numbers are in
+  the operator guide ("Size and measured numbers"), the tool in
+  `scripts/load-test.sh`. A search in a large table finds rare words
+  through its indexes (row-level security kept PostgreSQL from them, so
+  such a search read the whole table — 20 seconds for 10 million records
+  — and under load the pool ran dry). Pages of someone in many workspaces
+  are quicker. Two sample installs at once no longer deadlock, and what a
+  restore or an installed sample makes is settled before it is shown
+  (its index builds no longer wait for each other). Index builds wait as
+  long as they need for older transactions instead of failing after
+  10 seconds. Requests run without JIT compilation. New settings
+  `NO50KYEAR_DB_POOL` (connections, default 10) and
+  `NO50KYEAR_DB_STATEMENT_TIMEOUT` (default none). Migrations 42 and 43.
 
 ## 0.9.0 — 2026-12-02
 

@@ -114,7 +114,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
     }
     site.t
         .owner_sql(
-            "DROP TABLE meta.usr_identity, meta.oidc_login, meta.sso_group; ALTER TABLE meta.membership DROP COLUMN by_group; \
+            "DROP FUNCTION meta.ctx_memberships(); DROP FUNCTION meta.search_ids(bigint, text, text[], integer); DROP TABLE meta.usr_identity, meta.oidc_login, meta.sso_group; ALTER TABLE meta.membership DROP COLUMN by_group; \
              DROP TABLE meta.sync_record, meta.sync_run, meta.sync; DROP FUNCTION meta.sync_schedule(); \
              DROP FUNCTION meta.connection_used(bigint, boolean, text), meta.connection_secret(bigint), meta.connection_may_call(bigint); \
              DROP TABLE meta.connection_call, meta.connection; \
@@ -161,7 +161,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         before.pending,
         [
             7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41
+            29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43
         ]
     );
 
@@ -178,7 +178,7 @@ async fn a_database_at_migration_6_is_migrated_and_works_like_a_new_one() {
         applied,
         [
             7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41
+            29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43
         ]
     );
 

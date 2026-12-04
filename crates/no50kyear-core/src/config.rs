@@ -272,7 +272,18 @@ pub struct Database {
     pub tls: Tls,
     /// The CA certificate to trust; None: the certificate store of the operating system.
     pub ca_file: Option<String>,
+    /// Connections of the pool that serves requests and jobs (`no50kyear_app`).
+    pub pool: u32,
+    /// Longest a statement of a request or a job may run, in seconds; 0: no
+    /// limit. Structure changes and maintenance (the owner) have none.
+    pub statement_timeout: u32,
 }
+
+/// Connections of the request pool unless the configuration says otherwise
+/// (PROGRESS Q158).
+pub const POOL_DEFAULT: u32 = 10;
+/// Seconds a statement of a request or a job may run (PROGRESS Q158).
+pub const STATEMENT_TIMEOUT_DEFAULT: u32 = 0;
 
 /// TLS to the database server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -504,6 +515,8 @@ struct RawDatabase {
     app_password_file: Option<String>,
     auth_password: Option<String>,
     auth_password_file: Option<String>,
+    pool: Option<i64>,
+    statement_timeout: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -1353,6 +1366,22 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
     let name = l.plain("NO50KYEAR_DB_NAME", d.name);
     let tls_text = l.plain("NO50KYEAR_DB_TLS", d.tls);
     let ca_file = l.plain("NO50KYEAR_DB_CA_FILE", d.ca_file);
+    let pool = l.number(
+        "NO50KYEAR_DB_POOL",
+        d.pool,
+        "database.pool",
+        POOL_DEFAULT,
+        2,
+        1000,
+    );
+    let statement_timeout = l.number(
+        "NO50KYEAR_DB_STATEMENT_TIMEOUT",
+        d.statement_timeout,
+        "database.statement_timeout",
+        STATEMENT_TIMEOUT_DEFAULT,
+        0,
+        86_400,
+    );
     let superuser = l.plain("NO50KYEAR_DB_SUPERUSER", d.superuser);
     let superuser_pw = l.secret(
         "NO50KYEAR_DB_SUPERUSER_PASSWORD",
@@ -1467,6 +1496,8 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                 app_password: app,
                 auth_password: auth,
                 superuser,
+                pool,
+                statement_timeout,
             });
         }
     }
