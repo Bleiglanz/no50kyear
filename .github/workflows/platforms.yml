@@ -142,3 +142,36 @@ jobs:
           for _ in $(seq 1 120); do target/release/no50kyear.exe --config "$D/no50kyear.toml" doctor --alive && break; sleep 1; done
           deploy/smoke.sh http://127.0.0.1:8080 admin@example.org "$D/admin-password" || { tail -40 "$D/server.log"; exit 1; }
           target/release/no50kyear.exe --config "$D/no50kyear.toml" backup 1 && ls "$D/data/backups"
+          # The console server ends here; the service takes the address next.
+          kill %1 2>/dev/null || true
+      - name: As a Windows service
+        shell: pwsh
+        run: |
+          $D = Join-Path $env:RUNNER_TEMP 'no50kyear'
+          $config = Join-Path $D 'no50kyear.toml'
+          Get-Process no50kyear -ErrorAction SilentlyContinue | Stop-Process -Force
+          New-Item -ItemType Directory -Force (Join-Path $D 'bin') | Out-Null
+          Copy-Item target\release\no50kyear.exe (Join-Path $D 'bin')
+          $exe = Join-Path $D 'bin\no50kyear.exe'
+          & $exe --config $config service install
+          if ($LASTEXITCODE) { exit 1 }
+          icacls $D /grant "NT SERVICE\no50kyear:(OI)(CI)M" /T | Out-Null
+          sc.exe start no50kyear
+          $log = Join-Path $D 'data\no50kyear.log'
+          $up = $false
+          foreach ($i in 1..120) {
+            & $exe --config $config doctor --alive
+            if ($LASTEXITCODE -eq 0) { $up = $true; break }
+            Start-Sleep 1
+          }
+          if (-not $up) { sc.exe query no50kyear; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
+          bash deploy/smoke.sh http://127.0.0.1:8080 admin@example.org "$D/admin-password"
+          if ($LASTEXITCODE) { Get-Content $log -Tail 40; exit 1 }
+          sc.exe stop no50kyear
+          foreach ($i in 1..60) { if ((Get-Service no50kyear).Status -eq 'Stopped') { break }; Start-Sleep 1 }
+          if ((Get-Service no50kyear).Status -ne 'Stopped') { Write-Output 'the service did not stop'; exit 1 }
+          if (-not (Select-String -Path $log -Pattern 'listening' -Quiet)) { Write-Output 'no log of the service'; exit 1 }
+          & $exe --config $config service uninstall
+          if ($LASTEXITCODE) { exit 1 }
+          if (Get-Service no50kyear -ErrorAction SilentlyContinue) { Write-Output 'the service is still there'; exit 1 }
+          Write-Output 'service installed, started, answered, stopped and removed'

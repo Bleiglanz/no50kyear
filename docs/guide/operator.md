@@ -98,10 +98,27 @@ repository does exactly this on a Mac of GitHub's.
 #### Windows
 
 PostgreSQL 18 from its Windows installer, then the program from a
-configuration file like the one above: `no50kyear --config … init`
-once, then `no50kyear --config … serve`. It does not run as a Windows
-service yet (PROGRESS Q160): start it with the task scheduler at boot, or
-keep it in a console. The workflow “Platforms” tests this on Windows.
+configuration file like the one above (paths in single quotes, so that
+backslashes stay as they are): `no50kyear --config … init` once. Then,
+in a console run as administrator, make it a service:
+
+    no50kyear --config C:\ProgramData\no50kyear\no50kyear.toml service install
+    icacls C:\ProgramData\no50kyear /grant "NT SERVICE\no50kyear:(OI)(CI)M"
+    sc.exe start no50kyear
+
+`install` registers the program where it is, with that configuration:
+started at boot, restarted after a failure, running as the virtual
+account `NT SERVICE\no50kyear` (`--account` names another). That account
+must read the configuration and the password files and write the data
+directory — the `icacls` line gives it that when they are all below one
+directory, as here. The service migrates the database, then serves, like
+the systemd unit; its log is appended to `no50kyear.log` in the data
+directory. `sc.exe stop no50kyear` stops it; `no50kyear --config …
+service uninstall` stops and removes it and leaves the data and the
+database. To upgrade, stop it, replace the program at the same path and
+start it. In a console, `no50kyear --config … serve` runs it as before.
+The workflow “Platforms” installs, starts, uses, stops and removes the
+service on Windows.
 
 ### Against a PostgreSQL of your own
 
@@ -854,8 +871,9 @@ What has been checked, and what is left, is in `docs/security-review.md`;
 What a release keeps stable for programs, scripts and backups, and how
 something is deprecated, is in [`docs/versioning.md`](../versioning.md).
 
-An interactive installer (the Debian package has `setup-local.sh`), a
-Windows service, signed releases, files in an S3 bucket in the released
+An interactive installer (the Debian package has `setup-local.sh`), an
+MSI package and the Windows Event Log (the service logs to a file),
+signed releases, files in an S3 bucket in the released
 binaries (build with `--features s3` for that), released binaries for
 Windows, macOS and Linux on aarch64 (built and, except aarch64, tested by
 the workflows; build them yourself).

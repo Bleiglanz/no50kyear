@@ -4,6 +4,14 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Windows service**: `no50kyear service install` registers the program
+  as a service (started at boot, restarted after a failure, running as
+  `NT SERVICE\no50kyear`); it migrates the database and serves, like the
+  systemd unit, and logs to `no50kyear.log` in the data directory.
+  `service uninstall` removes it (operator guide, Windows).
+
 ## 1.0.0 — 2026-12-05
 
 - **References and a compatibility promise** (step 8.8): the REST API

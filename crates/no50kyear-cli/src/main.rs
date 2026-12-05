@@ -4,6 +4,8 @@
 
 mod bootstrap;
 mod settings;
+#[cfg(windows)]
+mod winservice;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
@@ -38,6 +40,23 @@ struct Cli {
 
     #[command(subcommand)]
     command: Command,
+}
+
+#[cfg(windows)]
+#[derive(Subcommand)]
+enum ServiceCommand {
+    /// Register the service with the configuration given by --config:
+    /// started at boot, restarted after a failure
+    Install {
+        /// The account it runs as; by default the virtual account NT SERVICE\no50kyear
+        #[arg(long)]
+        account: Option<String>,
+    },
+    /// Stop the service and remove it (data and database stay)
+    Uninstall,
+    /// What the service manager starts: migrate, then serve
+    #[command(hide = true)]
+    Run,
 }
 
 #[derive(Subcommand)]
@@ -148,6 +167,10 @@ enum Command {
         #[arg(long, conflicts_with = "replace")]
         adopt: bool,
     },
+    /// Run as a Windows service: install, uninstall, or run (what the service manager starts)
+    #[cfg(windows)]
+    #[command(subcommand)]
+    Service(ServiceCommand),
     /// Administrative tasks: users, passwords
     Admin {
         #[command(subcommand)]
@@ -209,6 +232,12 @@ enum AdminTask {
 }
 
 fn init_logging(config: &Config) {
+    init_logging_to(config, None);
+}
+
+/// The log to stdout, or (a Windows service has no console) appended to
+/// a file.
+fn init_logging_to(config: &Config, file: Option<std::fs::File>) {
     let level = match config.log.level {
         LogLevel::Error => tracing::Level::ERROR,
         LogLevel::Warn => tracing::Level::WARN,
@@ -218,9 +247,19 @@ fn init_logging(config: &Config) {
     };
     // Logs go to stdout; under systemd the journal collects them from there.
     let builder = tracing_subscriber::fmt().with_max_level(level);
-    match config.log.format {
-        LogFormat::Json => builder.json().flatten_event(true).init(),
-        LogFormat::Text => builder.init(),
+    match (config.log.format, file) {
+        (LogFormat::Json, None) => builder.json().flatten_event(true).init(),
+        (LogFormat::Text, None) => builder.init(),
+        (LogFormat::Json, Some(file)) => builder
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+            .json()
+            .flatten_event(true)
+            .init(),
+        (LogFormat::Text, Some(file)) => builder
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+            .init(),
     }
 }
 
@@ -922,7 +961,12 @@ fn shutdown() -> impl std::future::Future<Output = ()> {
     async move {
         #[cfg(unix)]
         tokio::select! { _ = term.recv() => {}, _ = interrupt.recv() => {} }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {},
+            _ = winservice::stop_requested() => {},
+        }
+        #[cfg(not(any(unix, windows)))]
         let _ = tokio::signal::ctrl_c().await;
     }
 }
@@ -1568,6 +1612,68 @@ async fn bundle(config: &Config, command: BundleCommand) -> Result<(), Failure> 
     Ok(())
 }
 
+/// `no50kyear service …` (Windows, PROGRESS Q163).
+#[cfg(windows)]
+fn service(
+    config: &Config,
+    file: Option<&std::path::Path>,
+    command: ServiceCommand,
+) -> Result<(), Failure> {
+    match command {
+        ServiceCommand::Install { account } => {
+            let Some(file) = file else {
+                return Err(Failure(
+                    EXIT_CONFIG,
+                    "give the configuration file with --config: the service reads its settings from it".into(),
+                ));
+            };
+            let said = winservice::install(file, account.as_deref()).map_err(|e| Failure(1, e))?;
+            println!("{said}");
+            Ok(())
+        }
+        ServiceCommand::Uninstall => {
+            let said = winservice::uninstall().map_err(|e| Failure(1, e))?;
+            println!("{said}");
+            Ok(())
+        }
+        ServiceCommand::Run => {
+            // No console: the log goes to no50kyear.log in the data directory.
+            let log = config.server.data_dir.as_ref().and_then(|dir| {
+                std::fs::create_dir_all(dir).ok()?;
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(std::path::Path::new(dir).join("no50kyear.log"))
+                    .ok()
+            });
+            init_logging_to(config, log);
+            let config = config.clone();
+            let work = Box::pin(async move {
+                // As the systemd unit: migrate, then serve.
+                let done = match run_migrations(&config, false, false).await {
+                    Ok(()) => serve(&config).await,
+                    Err(e) => Err(e),
+                };
+                match done {
+                    Ok(()) => 0,
+                    Err(Failure(code, message)) => {
+                        tracing::error!(%message, "the service stops");
+                        code.max(1)
+                    }
+                }
+            });
+            match winservice::run(work).map_err(|e| Failure(1, e))? {
+                0 => Ok(()),
+                code => Err(Failure(
+                    code,
+                    "the service stopped with an error; see no50kyear.log in the data directory"
+                        .into(),
+                )),
+            }
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -1634,6 +1740,8 @@ async fn main() -> ExitCode {
             worker(&config).await
         }
         Command::Admin { task } => admin(&config, task).await,
+        #[cfg(windows)]
+        Command::Service(command) => service(&config, cli.config.as_deref(), command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

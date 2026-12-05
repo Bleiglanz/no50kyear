@@ -1,6 +1,6 @@
 # ADR 5 — Installer flows and PostgreSQL 18 provisioning
 
-Status: **container part accepted by the maintainer on 2026-11-21**; the rest is not written. Only the container / environment bootstrap is covered, from spike S6a (`spikes/s6/RESULT.md`). Interactive `no50kyear init`, PGDG setup, `.deb` / systemd, Windows service and macOS launchd are open until the rest of S6 runs (last iteration).
+Status: **container part accepted by the maintainer on 2026-11-21**; the platform parts (§6–§8) **proposed on 2026-12-05**, written from what plan 8.7 and the Windows service (PROGRESS Q160, Q163) tested. The container / environment bootstrap comes from spike S6a (`spikes/s6/RESULT.md`).
 
 ## Decisions (container and environment bootstrap)
 
@@ -60,7 +60,25 @@ Exit codes: 2 configuration, 3 PostgreSQL too old, 4 a database administrator mu
 
 rustls with `ring`. A setting `database.ca_file` names the CA to trust; without it the operating system's certificate store is used. Default: TLS if the server offers it for a local database; verified TLS as soon as a CA file is configured or the host is not local. `no50kyear doctor` reports the mode in effect. Built and tested in 1.11 (`deploy/test-tls.sh`): the setting `database.tls` (`NO50KYEAR_DB_TLS`) says `off`, `prefer` or `verify` outright, which the compose file needs for its private network; without it the default above applies. The static musl build needs a C compiler for the target (CI installs `musl-tools`).
 
+## Decisions (platforms, 2026-12-05)
+
+### 6. Debian and Ubuntu: a package and one script
+
+The `.deb` carries the static binary, the systemd unit, a commented configuration and `/usr/share/no50kyear/setup-local.sh`. The package itself configures nothing beyond its user. The script is the documented local install: PostgreSQL 18 from the PGDG repository if it is missing, the role passwords as files in `/etc/no50kyear`, the database through the local socket (`init --print-sql` run by `postgres`, so No50kyear never holds a superuser password), `init` once, the service enabled. It runs again without harm. Air-gapped: PostgreSQL 18 must be installed before; the script then needs no network. The unit runs `migrate` before `serve`. No interactive installer: the script asks nothing, its settings are variables.
+
+### 7. macOS: launchd
+
+A `LaunchDaemon` (`deploy/launchd/org.no50kyear.server.plist`) running as `_no50kyear`, with the data in `/usr/local/var/no50kyear` and the log in a directory of its own that the user owns (launchd opens it as that user). PostgreSQL from Homebrew. `init` may get the superuser once; the role passwords it generates are kept in the data directory and found later without it (Q160).
+
+### 8. Windows: a service of the program itself
+
+`no50kyear service install` registers the program with the service control manager (crate `windows-service`, allowed by the owner, Q161): started at boot, restarted after a failure (10 s, 30 s, 60 s), running as the virtual account `NT SERVICE\no50kyear` unless another is given, with `--config FILE service run` as its command line. `run` does what the systemd unit does — `migrate`, then `serve` — and a stop request ends the server through the same path as a signal elsewhere. A service has no console: its log is appended to `no50kyear.log` in the data directory. The account needs modify rights on the data directory and read rights on the configuration and password files (`icacls`, printed by `install`). `uninstall` stops and removes it and leaves data and database. No Windows Event Log (it would need another crate) and no installer package (MSI).
+
+### 9. What every installation must pass
+
+`deploy/smoke.sh` signs in, installs the sample, opens pages and a PDF and checks that no page loads anything from elsewhere. Debian 12/13 and Ubuntu 22.04/24.04 (`deploy/test-platforms.sh`, systemd containers without a network), macOS with launchd and Windows as a service (workflow `platforms.yml`), and the container image (`deploy/test.sh`) run it.
+
 ## Open
 
 - Send role passwords as SCRAM verifiers instead of clear text in SQL.
-- Everything outside containers (see status).
+- An interactive installer, an MSI package, signed releases.

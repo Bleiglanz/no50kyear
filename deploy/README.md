@@ -1,8 +1,9 @@
 # Running No50kyear
 
-Containers, a Debian package with a systemd unit, and a script for a VM
-(`vm/README.md`). What is not here yet (an interactive installer, a
-Windows service) is listed in `docs/PROGRESS.md`; the operator guide
+Containers, a Debian package with a systemd unit, a launchd unit for
+macOS, a Windows service (`no50kyear service install`), and a script for
+a VM (`vm/README.md`). What is not here yet (an interactive installer,
+an MSI package) is listed in `docs/PROGRESS.md`; the operator guide
 (`docs/guide/operator.md`) says how to run and upgrade an installation.
 
 ## In containers

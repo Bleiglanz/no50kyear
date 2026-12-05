@@ -1067,7 +1067,7 @@ hold it). Where it does something differently or not at all:
   upload and running a script; offset paging.
 - Scripts that give or take roles, XML validation, device functions
   (location, phone call); `nx.http` and `nx.connection` in server scripts.
-- An interactive installer and a Windows service.
+- An interactive installer and an MSI package for Windows.
 
 **Beyond the product:** single sign-on, a second sign-in step, comments
 and mentions, scheduled automations, inbound and outbound webhooks,

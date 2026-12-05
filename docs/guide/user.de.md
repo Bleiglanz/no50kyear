@@ -1215,7 +1215,7 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
   Datei-Uploads und das Ausführen eines Skripts; Blättern mit Offset.
 - Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
   (Standort, Anruf); `nx.http` und `nx.connection` in Server-Skripten.
-- Ein interaktives Installationsprogramm und ein Windows-Dienst.
+- Ein interaktives Installationsprogramm und ein MSI-Paket für Windows.
 
 **Über das Produkt hinaus:** Single Sign-on, ein zweiter Anmeldeschritt,
 Kommentare und Erwähnungen, geplante Automationen, eingehende und
