@@ -22,7 +22,7 @@
 # ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY — or
 # that of 0.4.0 (the static binary of its release archive, which carries
 # its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0 (or
-# -0.2.0, -0.5.0, -0.6.0, -0.7.0, -0.8.0, -0.8.1, -0.9.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
+# -0.2.0, -0.5.0, -0.6.0, -0.7.0, -0.8.0, -0.8.1, -0.9.0, -1.0.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
 # was built in, target/upgrade/src (assets/ and an empty
 # crates/no50kyear-web/), which `cargo clean` removes — put the assets of
 # the tag v0.1.0 back there, or every page of the old server panics. The database
@@ -71,6 +71,7 @@ case "$("$OLD" --version | awk '{print $2}')" in
   0.7.0) OLD_AT=34 ;;
   0.8.0|0.8.1) OLD_AT=35 ;;
   0.9.0) OLD_AT=36 ;;
+  1.0.0) OLD_AT=43 ;;
   *) echo "FAIL $OLD is not a release this test knows"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
