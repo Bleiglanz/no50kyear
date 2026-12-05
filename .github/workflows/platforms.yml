@@ -1,0 +1,140 @@
+name: Platforms
+
+# The install and service test of plan 8.7 on the platforms this machine
+# cannot run: macOS (launchd) and Windows. Debian and Ubuntu are
+# deploy/test-platforms.sh, run locally in containers. Each job installs
+# PostgreSQL 18, builds the program, prepares it as the operator guide says,
+# runs it as a service, and runs deploy/smoke.sh against it.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      ETC: /usr/local/etc/no50kyear
+      VAR: /usr/local/var/no50kyear
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL 18
+        run: |
+          brew install postgresql@18
+          brew services start postgresql@18
+          PG=$(brew --prefix postgresql@18)/bin
+          echo "$PG" >> "$GITHUB_PATH"
+          for _ in $(seq 1 60); do "$PG/pg_isready" -q -h 127.0.0.1 && break; sleep 1; done
+          "$PG/psql" -h 127.0.0.1 -d postgres -c "ALTER USER \"$USER\" PASSWORD 'ci-superuser'"
+          "$PG/psql" --version
+      - run: cargo build --release --locked -p no50kyear-cli
+      - name: Install as the operator guide says
+        run: |
+          sudo install -d /usr/local/bin "$ETC" /usr/local/var/log
+          sudo install -m 755 target/release/no50kyear /usr/local/bin/no50kyear
+          # A system user and group for the service.
+          sudo dscl . -create /Groups/_no50kyear PrimaryGroupID 450
+          sudo dscl . -create /Users/_no50kyear
+          sudo dscl . -create /Users/_no50kyear UniqueID 450
+          sudo dscl . -create /Users/_no50kyear PrimaryGroupID 450
+          sudo dscl . -create /Users/_no50kyear UserShell /usr/bin/false
+          sudo dscl . -create /Users/_no50kyear NFSHomeDirectory "$VAR"
+          sudo install -d -o _no50kyear -g _no50kyear -m 700 "$VAR"
+          for role in owner app auth; do
+            head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' | sudo tee "$ETC/$role.pw" >/dev/null
+          done
+          head -c 18 /dev/urandom | base64 | tr -d '\n/+=' | sudo tee "$ETC/admin-password" >/dev/null
+          sudo tee "$ETC/no50kyear.toml" >/dev/null <<EOF
+          [server]
+          listen = "127.0.0.1:8080"
+          data_dir = "$VAR"
+
+          [database]
+          host = "127.0.0.1"
+          port = 5432
+          name = "no50kyear"
+          tls = "off"
+          owner_password_file = "$ETC/owner.pw"
+          app_password_file = "$ETC/app.pw"
+          auth_password_file = "$ETC/auth.pw"
+          EOF
+          sudo chown -R root:_no50kyear "$ETC"
+          sudo chmod 640 "$ETC"/*
+          cd /
+          sudo -u _no50kyear env NO50KYEAR_DB_SUPERUSER="$USER" NO50KYEAR_DB_SUPERUSER_PASSWORD=ci-superuser \
+            NO50KYEAR_ADMIN_EMAIL=admin@example.org NO50KYEAR_ADMIN_PASSWORD="$(sudo cat "$ETC/admin-password")" \
+            /usr/local/bin/no50kyear --config "$ETC/no50kyear.toml" init
+          sudo -u _no50kyear /usr/local/bin/no50kyear --config "$ETC/no50kyear.toml" doctor
+      - name: launchd
+        run: |
+          sudo install -m 644 deploy/launchd/org.no50kyear.server.plist /Library/LaunchDaemons/
+          sudo launchctl bootstrap system /Library/LaunchDaemons/org.no50kyear.server.plist
+          alive() { sudo -u _no50kyear /usr/local/bin/no50kyear --config "$ETC/no50kyear.toml" doctor --alive; }
+          for _ in $(seq 1 120); do alive && break; sleep 1; done
+          alive || { sudo tail -30 /usr/local/var/log/no50kyear.log; exit 1; }
+      - name: Smoke test
+        run: |
+          sudo cat "$ETC/admin-password" > "$RUNNER_TEMP/admin-password"
+          deploy/smoke.sh http://127.0.0.1:8080 admin@example.org "$RUNNER_TEMP/admin-password"
+      - name: Restart by launchd
+        run: |
+          sudo launchctl kickstart -k system/org.no50kyear.server
+          alive() { sudo -u _no50kyear /usr/local/bin/no50kyear --config "$ETC/no50kyear.toml" doctor --alive; }
+          sleep 2
+          for _ in $(seq 1 120); do alive && break; sleep 1; done
+          alive
+          sudo launchctl bootout system/org.no50kyear.server
+      - name: The log of the service
+        if: always()
+        run: sudo tail -40 /usr/local/var/log/no50kyear.log || true
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL 18
+        shell: pwsh
+        run: |
+          # The runner's own PostgreSQL is older and stopped; 18 beside it.
+          choco install postgresql18 --no-progress -y --params "/Password:ci-superuser /Port:5433"
+          "C:\Program Files\PostgreSQL\18\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          & 'C:\Program Files\PostgreSQL\18\bin\pg_isready.exe' -h 127.0.0.1 -p 5433
+      - run: cargo build --release --locked -p no50kyear-cli
+      - name: Prepare
+        run: |
+          D="$RUNNER_TEMP/no50kyear"; mkdir -p "$D"
+          head -c 18 /dev/urandom | base64 | tr -d '\n/+=' > "$D/admin-password"
+          cat > "$D/no50kyear.toml" <<EOF
+          [server]
+          listen = "127.0.0.1:8080"
+          data_dir = '$D/data'
+
+          [database]
+          host = "127.0.0.1"
+          port = 5433
+          name = "no50kyear"
+          tls = "off"
+          EOF
+          NO50KYEAR_DB_SUPERUSER=postgres NO50KYEAR_DB_SUPERUSER_PASSWORD=ci-superuser \
+            NO50KYEAR_ADMIN_EMAIL=admin@example.org NO50KYEAR_ADMIN_PASSWORD="$(cat "$D/admin-password")" \
+            target/release/no50kyear.exe --config "$D/no50kyear.toml" init
+          target/release/no50kyear.exe --config "$D/no50kyear.toml" doctor
+      - name: Serve and smoke test
+        run: |
+          D="$RUNNER_TEMP/no50kyear"
+          target/release/no50kyear.exe --config "$D/no50kyear.toml" serve > "$D/server.log" 2>&1 &
+          for _ in $(seq 1 120); do target/release/no50kyear.exe --config "$D/no50kyear.toml" doctor --alive && break; sleep 1; done
+          deploy/smoke.sh http://127.0.0.1:8080 admin@example.org "$D/admin-password" || { tail -40 "$D/server.log"; exit 1; }
+          target/release/no50kyear.exe --config "$D/no50kyear.toml" backup 1 && ls "$D/data/backups"
