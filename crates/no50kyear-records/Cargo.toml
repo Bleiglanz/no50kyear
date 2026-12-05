@@ -17,11 +17,11 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 chrono-tz = "0.10.4"
 csv = "1.4.0"
 hmac = "0.13.0"
-no50kyear-auth = { version = "0.9.0", path = "../no50kyear-auth" }
-no50kyear-core = { version = "0.9.0", path = "../no50kyear-core" }
-no50kyear-jobs = { version = "0.9.0", path = "../no50kyear-jobs" }
-no50kyear-query = { version = "0.9.0", path = "../no50kyear-query" }
-no50kyear-script = { version = "0.9.0", path = "../no50kyear-script" }
+no50kyear-auth = { version = "1.0.0", path = "../no50kyear-auth" }
+no50kyear-core = { version = "1.0.0", path = "../no50kyear-core" }
+no50kyear-jobs = { version = "1.0.0", path = "../no50kyear-jobs" }
+no50kyear-query = { version = "1.0.0", path = "../no50kyear-query" }
+no50kyear-script = { version = "1.0.0", path = "../no50kyear-script" }
 rust_xlsxwriter = { version = "0.104.0", default-features = false, features = ["chrono"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["raw_value"] }

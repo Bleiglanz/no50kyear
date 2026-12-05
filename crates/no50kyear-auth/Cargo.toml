@@ -17,8 +17,8 @@ chrono = "0.4.45"
 governor = "0.10.4"
 hmac = "0.13.0"
 lettre = { version = "0.11.24", default-features = false, features = ["smtp-transport", "tokio1-rustls", "ring", "rustls-native-certs"] }
-no50kyear-catalog = { version = "0.9.0", path = "../no50kyear-catalog" }
-no50kyear-core = { version = "0.9.0", path = "../no50kyear-core" }
+no50kyear-catalog = { version = "1.0.0", path = "../no50kyear-catalog" }
+no50kyear-core = { version = "1.0.0", path = "../no50kyear-core" }
 # Single sign-on (plan 8.4, FINAL-project §4.2). Its HTTP calls go through
 # the client of `oidc` (reqwest, rustls with ring as everywhere else).
 openidconnect = { version = "4.1.0", default-features = false, features = ["accept-string-booleans"] }
