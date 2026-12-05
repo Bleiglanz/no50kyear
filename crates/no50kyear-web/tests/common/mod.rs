@@ -61,6 +61,7 @@ pub async fn site_storing(settings: Settings, secure: SecureCookies, file_max: u
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
         key: Some(test_key()),
+        ai: None,
     };
     Site {
         app: router(state),
@@ -107,6 +108,7 @@ pub async fn site_mailing(port: u16) -> Site {
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
         key: Some(test_key()),
+        ai: None,
     };
     Site {
         app: router(state),
@@ -141,6 +143,7 @@ pub async fn site_changed(change: impl FnOnce(&mut AppState)) -> Site {
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
         key: Some(test_key()),
+        ai: None,
     };
     change(&mut state);
     Site {
@@ -175,6 +178,7 @@ pub async fn site_with_map(map: no50kyear_core::config::Map) -> Site {
         outbound: Arc::new(no50kyear_script::http::Outbound::none()),
         backups: None,
         key: Some(test_key()),
+        ai: None,
     };
     Site {
         app: router(state),
@@ -209,6 +213,7 @@ pub async fn site_with_outbound(allow: &[String]) -> Site {
         outbound: Arc::new(no50kyear_script::http::Outbound::new(allow).unwrap()),
         backups: None,
         key: Some(test_key()),
+        ai: None,
     };
     Site {
         app: router(state),
@@ -554,4 +559,120 @@ pub fn test_key() -> Arc<no50kyear_core::seal::Key> {
     static KEY: std::sync::OnceLock<Arc<no50kyear_core::seal::Key>> = std::sync::OnceLock::new();
     KEY.get_or_init(|| Arc::new(no50kyear_core::seal::Key::generate()))
         .clone()
+}
+
+/// A language model for tests (plan 5.9): an OpenAI-compatible endpoint
+/// on a free port that answers the contents of `answers` one after the
+/// other (an answer `"!500"` is a server error) and keeps every request.
+#[allow(dead_code)]
+pub struct Model {
+    pub url: String,
+    pub answers: Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
+    pub asked: Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+}
+
+#[allow(dead_code)]
+impl Model {
+    pub fn answer(&self, text: &str) {
+        self.answers.lock().unwrap().push_back(text.to_string());
+    }
+
+    /// The requests the model got, as JSON.
+    pub fn asked(&self) -> Vec<serde_json::Value> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+#[allow(dead_code)]
+pub async fn fake_model() -> Model {
+    use axum::routing::post;
+    let answers = Arc::new(std::sync::Mutex::new(
+        std::collections::VecDeque::<String>::new(),
+    ));
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (a, k) = (answers.clone(), asked.clone());
+    let app = axum::Router::new().route(
+        "/v1/chat/completions",
+        post(move |body: String| {
+            let (a, k) = (a.clone(), k.clone());
+            async move {
+                k.lock()
+                    .unwrap()
+                    .push(serde_json::from_str::<serde_json::Value>(&body).unwrap());
+                let next = a.lock().unwrap().pop_front().unwrap_or_else(|| "OK".into());
+                if next == "!500" {
+                    return (
+                        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                        "broken".to_string(),
+                    );
+                }
+                let answer = serde_json::json!({
+                    "choices": [{"message": {"role": "assistant", "content": next}}],
+                    "usage": {"prompt_tokens": 12, "completion_tokens": 3},
+                });
+                (axum::http::StatusCode::OK, answer.to_string())
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    Model {
+        url,
+        answers,
+        asked,
+    }
+}
+
+/// The sample site with a language model at `url` (plan 5.9).
+#[allow(dead_code)]
+pub async fn site_with_ai(url: &str, per_hour: u32) -> Site {
+    site_with_model(url, "test-model", 10, per_hour).await
+}
+
+/// The sample site with the language model `model` at `url`.
+#[allow(dead_code)]
+pub async fn site_with_model(url: &str, model: &str, timeout_s: u32, per_hour: u32) -> Site {
+    let site = site().await;
+    let provider = no50kyear_script::ai::Provider::new(&no50kyear_core::config::Ai {
+        base_url: url.to_string(),
+        model: model.into(),
+        api_key: None,
+        timeout_s,
+        max_output_tokens: 8000,
+        reasoning_effort: std::env::var("NO50KYEAR_TEST_AI_REASONING_EFFORT").ok(),
+        per_hour,
+    })
+    .unwrap();
+    let state = AppState {
+        db: site.t.db.clone(),
+        auth: Arc::new(Auth::new(
+            site.t.db.clone(),
+            Settings {
+                account_burst: 1000,
+                client_burst: 1000,
+                ..Settings::default()
+            },
+        )),
+        catalog: no50kyear_catalog::CatalogCache::new(),
+        default_locale: Locale::En,
+        secure_cookies: SecureCookies::Auto,
+        trusted_proxies: Arc::new(Vec::new()),
+        files: site.files.clone(),
+        live: site.live.clone(),
+        map: None,
+        imprint: None,
+        outbound: Arc::new(no50kyear_script::http::Outbound::none()),
+        backups: None,
+        key: Some(test_key()),
+        ai: Some(Arc::new(provider)),
+    };
+    Site {
+        app: router(state),
+        t: site.t,
+        files: site.files,
+        live: site.live,
+    }
 }

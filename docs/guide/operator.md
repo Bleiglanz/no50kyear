@@ -807,6 +807,46 @@ yours.
   (`no50kyear admin create-user --admin`), for when the provider is
   down.
 
+## AI
+
+The AI functions (since 1.1) ask a language model: any endpoint that
+speaks the OpenAI chat completions API — a hosted service, or a model on
+your own machine (Ollama, llama.cpp, vLLM), which works without internet.
+Without an `[ai]` section there is none, and nothing is ever sent.
+
+```toml
+[ai]
+base_url = "http://127.0.0.1:11434/v1"   # up to and with /v1
+model = "qwen3:8b"
+# api_key_file = "/etc/no50kyear/ai.key" # if the endpoint wants a key
+# timeout_s = 120                        # a request may take this long
+# max_output_tokens = 4000
+# per_hour = 100                         # requests of one workspace in an hour
+# reasoning_effort = "none"              # none | minimal | low | medium | high
+```
+
+or `NO50KYEAR_AI_BASE_URL`, `NO50KYEAR_AI_MODEL`, `NO50KYEAR_AI_API_KEY`
+(`_FILE`), `NO50KYEAR_AI_TIMEOUT_S`, `NO50KYEAR_AI_MAX_OUTPUT_TOKENS`,
+`NO50KYEAR_AI_PER_HOUR`, `NO50KYEAR_AI_REASONING_EFFORT`. A model that
+thinks before it answers (Qwen 3, DeepSeek R1, gpt-oss) may think for
+minutes on a machine without a graphics card; `reasoning_effort = "none"`
+(or `"low"`) asks it not to — with Qwen 3 4B on such a machine a proposal
+took 8 minutes with thinking and 10 seconds without, and was the same.
+Left out, nothing is sent and the endpoint decides. The address is yours, so it may be a private one;
+the server goes there directly, never through a proxy of the environment.
+
+Even then the functions are **off** in every workspace until one of its
+administrators switches them on (settings, “AI”), and may set fewer
+requests an hour there. That page also lists the workspace's requests:
+who asked, for what, the beginning of the prompt and of the answer, how
+long it took — the newest 1 000 are kept. What goes to the model: what the
+person typed, and the names and types of the tables and fields the
+function needs (never records, unless a script sends them through
+`nx.ai`). What comes back is checked like anything a person enters — a
+proposed table goes through the same engine and confirmation, a filter
+through the same compiler — the model never writes SQL and never reaches
+the database.
+
 ## Administrator accounts
 
     no50kyear admin create-user --email <address> --name <name> [--admin]

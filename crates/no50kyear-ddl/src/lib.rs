@@ -16,6 +16,7 @@ pub mod documents;
 pub mod engine;
 pub mod followup;
 pub mod history;
+pub mod proposal;
 pub mod restore;
 pub mod structure;
 pub mod templates;

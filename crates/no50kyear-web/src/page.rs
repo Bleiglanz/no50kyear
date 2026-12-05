@@ -258,6 +258,9 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
                                 a.nx-apps-settings href={ "/w/" (ws.id) "/settings/connections" } {
                                     (i18n::t(l, "connection.list"))
                                 }
+                                a.nx-apps-settings href={ "/w/" (ws.id) "/settings/ai" } {
+                                    (i18n::t(l, "ai.title"))
+                                }
                                 a.nx-apps-settings href={ "/w/" (ws.id) "/settings/backups" } {
                                     (i18n::t(l, "backups.title"))
                                 }

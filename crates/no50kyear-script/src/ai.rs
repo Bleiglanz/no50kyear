@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The language model of the AI module (plan 5.9, PROGRESS Q164): one
+//! client for the endpoint the operator configured (`[ai]`), speaking the
+//! OpenAI chat completions API — which hosted services and local servers
+//! (Ollama, llama.cpp, vLLM) all offer. Its address is the operator's, so
+//! the client is its own and may reach a private address; it is used for
+//! nothing else. No redirects, no proxy from the environment, a time
+//! limit, an answer of at most 2 MB.
+//!
+//! The model never touches the database: what it answers is text, which
+//! the callers check (a change plan through the DDL engine, a filter
+//! through the expression compiler, a script as a draft) before anything
+//! of it is used.
+
+use std::time::{Duration, Instant};
+
+use no50kyear_core::config::Ai;
+use serde_json::{Value as Json, json};
+
+/// The most an answer of the endpoint may be.
+const ANSWER_MAX: usize = 2 * 1024 * 1024;
+
+/// One message of a conversation.
+#[derive(Debug, Clone)]
+pub struct Message {
+    /// `system`, `user` or `assistant`.
+    pub role: &'static str,
+    pub content: String,
+}
+
+impl Message {
+    pub fn system(text: impl Into<String>) -> Self {
+        Message {
+            role: "system",
+            content: text.into(),
+        }
+    }
+
+    pub fn user(text: impl Into<String>) -> Self {
+        Message {
+            role: "user",
+            content: text.into(),
+        }
+    }
+}
+
+/// What the model answered.
+#[derive(Debug, Clone)]
+pub struct Answer {
+    pub text: String,
+    pub tokens_in: Option<i64>,
+    pub tokens_out: Option<i64>,
+    pub duration: Duration,
+}
+
+/// Why there is no answer; the text is for the log and the administrator,
+/// never shown with anything secret in it.
+#[derive(Debug, Clone)]
+pub struct Failed {
+    pub reason: String,
+    pub duration: Duration,
+}
+
+/// The configured endpoint.
+pub struct Provider {
+    client: reqwest::Client,
+    url: String,
+    model: String,
+    key: Option<String>,
+    max_tokens: u32,
+    effort: Option<String>,
+    /// Requests of one workspace in an hour.
+    pub per_hour: u32,
+}
+
+impl std::fmt::Debug for Provider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provider")
+            .field("url", &self.url)
+            .field("model", &self.model)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Provider {
+    pub fn new(config: &Ai) -> Result<Provider, String> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .timeout(Duration::from_secs(u64::from(config.timeout_s)))
+            .connect_timeout(Duration::from_secs(10))
+            .user_agent(concat!("no50kyear/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|e| format!("the HTTP client for the language model: {e}"))?;
+        Ok(Provider {
+            client,
+            url: format!("{}/chat/completions", config.base_url),
+            model: config.model.clone(),
+            key: config.api_key.as_ref().map(|k| k.expose().to_string()),
+            max_tokens: config.max_output_tokens,
+            effort: config.reasoning_effort.clone(),
+            per_hour: config.per_hour,
+        })
+    }
+
+    /// The model's name, for the log.
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// Asks the model. With `json`, it is asked to answer one JSON object
+    /// (`response_format`), and the answer is cut to that object.
+    pub async fn chat(&self, messages: &[Message], json: bool) -> Result<Answer, Failed> {
+        let started = Instant::now();
+        let failed = |reason: String| Failed {
+            reason,
+            duration: started.elapsed(),
+        };
+        let mut body = json!({
+            "model": self.model,
+            "messages": messages
+                .iter()
+                .map(|m| json!({"role": m.role, "content": m.content}))
+                .collect::<Vec<_>>(),
+            "max_tokens": self.max_tokens,
+            "temperature": 0.2,
+            "stream": false,
+        });
+        if let Some(effort) = &self.effort {
+            body["reasoning_effort"] = json!(effort);
+        }
+        if json {
+            body["response_format"] = json!({"type": "json_object"});
+        }
+        let mut request = self
+            .client
+            .post(&self.url)
+            .header("content-type", "application/json")
+            .body(body.to_string());
+        if let Some(key) = &self.key {
+            request = request.bearer_auth(key);
+        }
+        let mut response = request.send().await.map_err(|e| {
+            failed(if e.is_timeout() {
+                "the language model did not answer in time".into()
+            } else {
+                format!("the language model cannot be reached: {}", without_url(&e))
+            })
+        })?;
+        let status = response.status();
+        let mut bytes = Vec::new();
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    if bytes.len() + chunk.len() > ANSWER_MAX {
+                        return Err(failed(
+                            "the answer of the language model is too long".into(),
+                        ));
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(e) => return Err(failed(format!("the answer broke off: {}", without_url(&e)))),
+            }
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        if !status.is_success() {
+            let said: String = text.chars().take(300).collect();
+            return Err(failed(format!(
+                "the language model answered {status}: {said}"
+            )));
+        }
+        let read: Json = serde_json::from_str(&text)
+            .map_err(|_| failed("the language model answered something that is not JSON".into()))?;
+        let content = read
+            .pointer("/choices/0/message/content")
+            .and_then(Json::as_str)
+            .ok_or_else(|| failed("the answer of the language model has no message".into()))?;
+        let mut content = without_thinking(content);
+        if json {
+            content = json_object(&content).ok_or_else(|| {
+                failed("the language model did not answer with a JSON object".into())
+            })?;
+        }
+        Ok(Answer {
+            text: content,
+            tokens_in: read.pointer("/usage/prompt_tokens").and_then(Json::as_i64),
+            tokens_out: read
+                .pointer("/usage/completion_tokens")
+                .and_then(Json::as_i64),
+            duration: started.elapsed(),
+        })
+    }
+}
+
+/// An error of the client without the address (it may carry a key in a
+/// query, and is the operator's business anyway).
+fn without_url(e: &reqwest::Error) -> String {
+    let mut text = e.to_string();
+    if let Some(url) = e.url() {
+        text = text.replace(url.as_str(), "the endpoint");
+    }
+    text
+}
+
+/// Models that think aloud (`<think>…</think>`) put it before the answer.
+pub fn without_thinking(text: &str) -> String {
+    let mut text = text.trim();
+    if let Some(rest) = text.strip_prefix("<think>")
+        && let Some(end) = rest.find("</think>")
+    {
+        text = rest[end + "</think>".len()..].trim();
+    }
+    text.to_string()
+}
+
+/// The JSON object in an answer: the whole of it, or the first `{` to the
+/// last `}` (a model may wrap it in a code fence or a sentence).
+pub fn json_object(text: &str) -> Option<String> {
+    let text = text.trim();
+    if serde_json::from_str::<serde_json::Map<String, Json>>(text).is_ok() {
+        return Some(text.to_string());
+    }
+    let (from, to) = (text.find('{')?, text.rfind('}')?);
+    let inner = text.get(from..=to)?;
+    serde_json::from_str::<serde_json::Map<String, Json>>(inner)
+        .ok()
+        .map(|_| inner.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_object_is_found_in_what_a_model_says_around_it() {
+        assert_eq!(json_object("{\"a\":1}").as_deref(), Some("{\"a\":1}"));
+        assert_eq!(
+            json_object("Here:\n```json\n{\"a\": {\"b\": 2}}\n```").as_deref(),
+            Some("{\"a\": {\"b\": 2}}")
+        );
+        assert_eq!(json_object("no object"), None);
+        assert_eq!(json_object("[1, 2]"), None);
+        assert_eq!(
+            without_thinking("<think>hm, tables</think>\n{\"x\":1}"),
+            "{\"x\":1}"
+        );
+        assert_eq!(without_thinking("  plain "), "plain");
+    }
+}

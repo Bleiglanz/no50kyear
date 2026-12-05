@@ -46,6 +46,8 @@ pub struct AppState {
     /// The instance key that seals connector credentials (plan 8.1); None:
     /// none can be kept.
     pub key: Option<Arc<no50kyear_core::seal::Key>>,
+    /// The language model of the AI module (plan 5.9), if the instance has one.
+    pub ai: Option<Arc<no50kyear_script::ai::Provider>>,
 }
 
 /// Name of the form field and of the header that carry the CSRF token.

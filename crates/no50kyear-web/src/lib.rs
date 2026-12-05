@@ -4,6 +4,7 @@
 
 mod account;
 mod admin;
+mod ai;
 pub mod assets;
 mod backups;
 mod branding;
@@ -131,6 +132,8 @@ pub fn router(state: AppState) -> Router {
             get(workspace::settings).patch(workspace::change_settings),
         )
         .route("/w/{ws}/settings/mail", patch(workspace::change_mail))
+        .route("/w/{ws}/settings/ai", get(ai::show).patch(ai::change))
+        .route("/w/{ws}/settings/ai/test", post(ai::test))
         .route("/w/{ws}/search", get(search::show))
         .route("/w/{ws}/history", get(history::show))
         .route("/w/{ws}/documents", get(documents::show))
@@ -259,6 +262,14 @@ pub fn router(state: AppState) -> Router {
                 .delete(workspace::delete_app),
         )
         .route("/w/{ws}/a/{app}/settings", get(workspace::app_settings))
+        .route(
+            "/w/{ws}/a/{app}/ai/structure",
+            get(ai::proposals::show).post(ai::proposals::propose),
+        )
+        .route(
+            "/w/{ws}/a/{app}/ai/structure/apply",
+            post(ai::proposals::apply),
+        )
         .route(
             "/w/{ws}/a/{app}/scripts",
             get(scripts::list).post(scripts::create),

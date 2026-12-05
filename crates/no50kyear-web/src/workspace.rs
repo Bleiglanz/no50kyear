@@ -748,6 +748,10 @@ fn app_content(inside: &Inside, app: &App) -> Markup {
                 a href={ "/w/" (ws) "/a/" (app.internal_name) "/scripts" } { (i18n::t(l, "script.list")) }
                 " · "
                 (crate::model::link(l, ws, &app.internal_name))
+                @if inside.membership.workspace.settings.ai.on {
+                    " · "
+                    a #nx-ai-propose href={ "/w/" (ws) "/a/" (app.internal_name) "/ai/structure" } { (i18n::t(l, "ai.structure_title")) }
+                }
             }
             (crate::bundles::export_form(l, ws, &app.internal_name))
             (crate::templates::publish_form(l, &inside.principal.csrf(), ws, &app.internal_name, &inside.label(app), &crate::page::Problems::none()))

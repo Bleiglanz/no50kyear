@@ -11,6 +11,7 @@
 //! Each write runs in a savepoint: a refused write leaves the request
 //! transaction usable, so a batch can report record by record.
 
+pub mod ai;
 pub mod automations;
 pub mod board;
 pub mod bookmarks;

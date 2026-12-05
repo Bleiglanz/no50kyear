@@ -1003,6 +1003,30 @@ the view's settings.
   expires, files })` — for administrators only — gives `{ url }`.
 - Public links are not in backups: a restored workspace has none.
 
+## AI (since 1.1)
+
+If the installation has a language model (operator guide, “AI”), the
+administrators of a workspace can switch the AI functions on: workspace
+settings, **“AI”**. There they may also allow fewer requests an hour than
+the installation does, try the model with a question of their own, and
+read the log of the workspace's requests — who asked, for what, the
+beginning of the question and of the answer.
+
+The model never changes anything by itself and never sees records unless
+a script sends them: what it proposes is checked like anything you enter
+and goes through the same permissions.
+
+- **Propose tables** (the page of an app, for administrators): describe
+  what the app should hold — “suppliers with name, address and a rating
+  from A to C; each item has a supplier”. The model sees the names and
+  types of the tables there are and proposes new tables with fields, and
+  new fields of tables there are (a proposal only adds; it never renames
+  or removes). Every item is checked as if you made it yourself; what
+  cannot be made is not picked and says why. Pick what you want and
+  “Make what is picked”: all of it is made, or — if one item fails —
+  nothing. With “Apply proposed tables and fields without review” in the
+  AI settings, a proposal that can be made as a whole is made at once.
+
 ## For other programs
 
 The REST API is described in full in the [API reference](api.md), the

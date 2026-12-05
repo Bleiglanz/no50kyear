@@ -1039,6 +1039,54 @@ pub async fn set_mail_sender(
     Ok(())
 }
 
+/// Switches the AI module of a workspace on or off, with its own hourly
+/// limit and whether structure proposals are applied unreviewed (plan
+/// 5.9, PROGRESS Q164). For its administrators and those of its
+/// organization; in the security event log.
+pub async fn set_ai(
+    db: &Db,
+    who: &Principal,
+    workspace: i64,
+    ai: no50kyear_core::catalog::AiSettings,
+) -> Result<(), Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    let (before, role, manages) = locked_workspace(&mut tx, &actor, workspace).await?;
+    if before.archived {
+        return Err(no_workspace(workspace));
+    }
+    if !manages && !role.is_some_and(BaseRole::can_change_structure) {
+        return Err(forbidden());
+    }
+    if ai.per_hour.is_some_and(|n| !(1..=100_000).contains(&n)) {
+        return Err(Error::not_valid(vec![FieldError::new(
+            "per_hour",
+            "ai.per_hour_not_valid",
+        )]));
+    }
+    let mut settings = before.settings.clone();
+    settings.ai = ai;
+    sqlx::query("UPDATE meta.workspace SET settings = $2 WHERE id = $1")
+        .bind(workspace)
+        .bind(document::encode(&settings))
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    announce_change(&mut tx, workspace)
+        .await
+        .map_err(internal)?;
+    audit(
+        &mut tx,
+        &actor,
+        Some(before.organization_id),
+        Some(workspace),
+        "workspace.ai",
+        json!({ "on": settings.ai.on, "per_hour": settings.ai.per_hour, "auto_apply": settings.ai.auto_apply }),
+    )
+    .await?;
+    tx.commit().await.map_err(internal)?;
+    Ok(())
+}
+
 /// Changes name, internal name, main language, icon and colour of a
 /// workspace. For its administrators and those of its organization.
 pub async fn update_workspace(

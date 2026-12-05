@@ -1144,6 +1144,33 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
 - Öffentliche Links sind nicht in Sicherungen: ein wiederhergestellter
   Arbeitsbereich hat keine.
 
+## KI (ab 1.1)
+
+Hat die Installation ein Sprachmodell (Betriebshandbuch, „AI“), können die
+Administratoren eines Arbeitsbereichs die KI-Funktionen einschalten:
+Einstellungen des Arbeitsbereichs, **„KI“**. Dort können sie auch weniger
+Anfragen je Stunde erlauben als die Installation, das Modell mit einer
+eigenen Frage ausprobieren und das Protokoll der Anfragen des
+Arbeitsbereichs lesen – wer wofür gefragt hat, der Anfang der Frage und
+der Antwort.
+
+Das Modell ändert nie selbst etwas und sieht keine Datensätze, außer ein
+Skript schickt sie ihm: Was es vorschlägt, wird geprüft wie alles, was Sie
+eingeben, und geht durch dieselben Berechtigungen.
+
+- **Tabellen vorschlagen** (die Seite einer App, für Administratoren):
+  Beschreiben Sie, was die App enthalten soll – „Lieferanten mit Name,
+  Adresse und einer Bewertung von A bis C; jeder Artikel hat einen
+  Lieferanten“. Das Modell sieht Namen und Typen der vorhandenen Tabellen
+  und schlägt neue Tabellen mit Feldern und neue Felder vorhandener
+  Tabellen vor (ein Vorschlag fügt nur hinzu; er benennt nie um und
+  entfernt nichts). Jeder Punkt wird geprüft, als legten Sie ihn selbst
+  an; was nicht angelegt werden kann, ist nicht gewählt und sagt, warum.
+  Wählen Sie, was Sie möchten, und „Gewähltes anlegen“: Alles wird
+  angelegt oder – scheitert ein Punkt – nichts. Mit „Vorgeschlagene
+  Tabellen und Felder ohne Prüfung anlegen“ in den KI-Einstellungen wird
+  ein Vorschlag, der als Ganzes angelegt werden kann, sofort angelegt.
+
 ## Für andere Programme
 
 Die REST-API beschreibt die [API-Referenz](api.md) vollständig, das `nx`

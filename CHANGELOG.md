@@ -11,6 +11,15 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   `NT SERVICE\no50kyear`); it migrates the database and serves, like the
   systemd unit, and logs to `no50kyear.log` in the data directory.
   `service uninstall` removes it (operator guide, Windows).
+- **AI, part 1** (plan 5.9): a language model in `[ai]` (any endpoint of
+  the OpenAI chat completions API, also a local one); off in every
+  workspace until its administrators switch it on (settings, “AI”), with
+  a limit of requests an hour, a test and the log of requests
+  (`meta.ai_request`, migration 44); `ai.reasoning_effort` for models
+  that think before they answer.
+- **AI, part 2**: “Propose tables” on the page of an app — the model
+  proposes new tables and fields as data, the engine checks every item,
+  the administrator picks, and what is picked is made in one batch.
 
 ## 1.0.0 — 2026-12-05
 

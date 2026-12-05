@@ -244,6 +244,30 @@ pub struct WorkspaceSettings {
     /// Where answers to its mails go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail_reply_to: Option<String>,
+    /// The AI module in this workspace (plan 5.9); off unless an
+    /// administrator switches it on.
+    #[serde(default, skip_serializing_if = "AiSettings::is_off")]
+    pub ai: AiSettings,
+}
+
+/// What a workspace says about the AI module (PROGRESS Q164).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiSettings {
+    /// Whether its people may ask the language model of the instance.
+    #[serde(default)]
+    pub on: bool,
+    /// Requests in an hour, fewer than the instance allows; None: as many.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_hour: Option<u32>,
+    /// Whether a structure proposal is applied without being reviewed.
+    #[serde(default)]
+    pub auto_apply: bool,
+}
+
+impl AiSettings {
+    fn is_off(&self) -> bool {
+        *self == AiSettings::default()
+    }
 }
 
 fn default_locale() -> String {
@@ -258,6 +282,7 @@ impl Default for WorkspaceSettings {
             color: None,
             mail_sender_name: None,
             mail_reply_to: None,
+            ai: AiSettings::default(),
         }
     }
 }
@@ -265,7 +290,14 @@ impl Default for WorkspaceSettings {
 impl Document for WorkspaceSettings {
     const KIND: &'static str = "workspace settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &["main_locale", "icon", "color"];
+    const KEYS: &'static [&'static str] = &[
+        "main_locale",
+        "icon",
+        "color",
+        "mail_sender_name",
+        "mail_reply_to",
+        "ai",
+    ];
 }
 
 /// What a table says beyond its name; the packages that add table options

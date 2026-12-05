@@ -51,6 +51,32 @@ pub struct Config {
     pub automations: Automations,
     /// None: no single sign-on; people log in with a password (plan 8.4).
     pub oidc: Option<Oidc>,
+    /// None: no language model; the AI module is off (plan 5.9).
+    pub ai: Option<Ai>,
+}
+
+/// The language model of the AI module (plan 5.9, PROGRESS Q164): any
+/// endpoint that speaks the OpenAI chat completions API — a hosted one or
+/// a local one (Ollama, llama.cpp, vLLM) for installations without
+/// internet. The address is the operator's, so it may be private.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ai {
+    /// The base address, up to and with `/v1`: requests go to
+    /// `<base_url>/chat/completions`.
+    pub base_url: String,
+    pub model: String,
+    /// Sent as `Authorization: Bearer`; None for an endpoint without one.
+    pub api_key: Option<Secret>,
+    /// Seconds a request may take.
+    pub timeout_s: u32,
+    /// The longest answer asked for, in tokens.
+    pub max_output_tokens: u32,
+    /// Requests of one workspace in an hour; a workspace may set fewer.
+    pub per_hour: u32,
+    /// `reasoning_effort` of the request (`none`, `minimal`, `low`,
+    /// `medium`, `high`), for models that think before they answer; None:
+    /// not sent, the endpoint decides.
+    pub reasoning_effort: Option<String>,
 }
 
 /// The OpenID Connect provider people log in with (plan 8.4, PROGRESS Q157).
@@ -406,6 +432,21 @@ struct RawFile {
     automations: RawAutomations,
     #[serde(default)]
     oidc: RawOidc,
+    #[serde(default)]
+    ai: RawAi,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawAi {
+    base_url: Option<String>,
+    model: Option<String>,
+    api_key: Option<String>,
+    api_key_file: Option<String>,
+    timeout_s: Option<i64>,
+    max_output_tokens: Option<i64>,
+    per_hour: Option<i64>,
+    reasoning_effort: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -1101,6 +1142,90 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
         365,
     );
 
+    // The language model (plan 5.9): an address and a model, or nothing.
+    let a = raw.ai;
+    let ai_url = l
+        .plain("NO50KYEAR_AI_BASE_URL", a.base_url)
+        .map(|u| u.trim().trim_end_matches('/').to_string());
+    let ai_model = l
+        .plain("NO50KYEAR_AI_MODEL", a.model)
+        .map(|m| m.trim().to_string());
+    let ai_key = l.secret(
+        "NO50KYEAR_AI_API_KEY",
+        a.api_key,
+        a.api_key_file,
+        "ai.api_key",
+    );
+    let ai_timeout = l.number(
+        "NO50KYEAR_AI_TIMEOUT_S",
+        a.timeout_s,
+        "ai.timeout_s",
+        120,
+        5,
+        600,
+    );
+    let ai_tokens = l.number(
+        "NO50KYEAR_AI_MAX_OUTPUT_TOKENS",
+        a.max_output_tokens,
+        "ai.max_output_tokens",
+        4000,
+        100,
+        100_000,
+    );
+    let ai_per_hour = l.number(
+        "NO50KYEAR_AI_PER_HOUR",
+        a.per_hour,
+        "ai.per_hour",
+        100,
+        1,
+        100_000,
+    );
+    let ai_effort = l
+        .plain("NO50KYEAR_AI_REASONING_EFFORT", a.reasoning_effort)
+        .map(|e| e.trim().to_string())
+        .filter(|e| !e.is_empty());
+    if let Some(effort) = &ai_effort
+        && !["none", "minimal", "low", "medium", "high"].contains(&effort.as_str())
+    {
+        l.problems.push(format!(
+            "ai.reasoning_effort: \"{effort}\" is none of none, minimal, low, medium, high"
+        ));
+    }
+    let mut ai = None;
+    if ai_url.is_some() || ai_model.is_some() || ai_key.is_some() {
+        match (ai_url, ai_model) {
+            (Some(url), Some(model))
+                if (url.starts_with("http://") || url.starts_with("https://"))
+                    && !url.contains(char::is_whitespace)
+                    && !model.is_empty() =>
+            {
+                ai = Some(Ai {
+                    base_url: url,
+                    model,
+                    api_key: ai_key,
+                    timeout_s: ai_timeout,
+                    max_output_tokens: ai_tokens,
+                    per_hour: ai_per_hour,
+                    reasoning_effort: ai_effort,
+                });
+            }
+            (url, model) => {
+                if !url
+                    .as_deref()
+                    .is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"))
+                {
+                    l.problems.push(
+                        "ai.base_url (NO50KYEAR_AI_BASE_URL) must be the address of an OpenAI-compatible endpoint, like http://127.0.0.1:11434/v1".into(),
+                    );
+                }
+                if model.as_deref().is_none_or(str::is_empty) {
+                    l.problems
+                        .push("ai.model (NO50KYEAR_AI_MODEL) is not set".into());
+                }
+            }
+        }
+    }
+
     // Single sign-on (plan 8.4): all or nothing, like mail.
     let o = raw.oidc;
     let oidc_issuer = l
@@ -1562,6 +1687,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
             },
             automations,
             oidc,
+            ai,
         }),
         _ => Err(ConfigError {
             problems: l.problems,
@@ -2109,6 +2235,54 @@ mod tests {
             "{text}"
         );
         assert_eq!(text.lines().count(), 3);
+    }
+
+    #[test]
+    fn a_language_model_is_an_address_and_a_model_or_nothing() {
+        assert_eq!(load(None, &Fake::default()).unwrap().ai, None);
+        let file = "[ai]\nbase_url = \"http://127.0.0.1:11434/v1/\"\nmodel = \"qwen3:4b\"\n";
+        let ai = load(Some(file), &Fake::default()).unwrap().ai.unwrap();
+        assert_eq!(ai.base_url, "http://127.0.0.1:11434/v1");
+        assert_eq!(
+            (ai.model.as_str(), ai.per_hour, ai.timeout_s),
+            ("qwen3:4b", 100, 120)
+        );
+        assert_eq!(ai.api_key, None);
+        let keyed = load(
+            Some(file),
+            &env(&[
+                ("NO50KYEAR_AI_API_KEY", "k"),
+                ("NO50KYEAR_AI_PER_HOUR", "5"),
+            ]),
+        )
+        .unwrap()
+        .ai
+        .unwrap();
+        assert_eq!(keyed.api_key.as_ref().map(Secret::expose), Some("k"));
+        assert_eq!(keyed.per_hour, 5);
+        assert_eq!(keyed.reasoning_effort, None);
+        let quick = load(
+            Some(file),
+            &env(&[("NO50KYEAR_AI_REASONING_EFFORT", "none")]),
+        )
+        .unwrap()
+        .ai
+        .unwrap();
+        assert_eq!(quick.reasoning_effort.as_deref(), Some("none"));
+        let text = load(
+            Some(&format!("{file}reasoning_effort = \"lots\"\n")),
+            &Fake::default(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(text.contains("ai.reasoning_effort"), "{text}");
+        let text = load(Some("[ai]\nbase_url = \"ftp://x\"\n"), &Fake::default())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            text.contains("ai.base_url") && text.contains("ai.model"),
+            "{text}"
+        );
     }
 
     #[test]

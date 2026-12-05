@@ -631,6 +631,14 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         config.scripts.http_private,
     )
     .map_err(|problem| Failure(EXIT_CONFIG, problem))?;
+    // The language model of the AI module (`[ai]`), if there is one.
+    let ai = match &config.ai {
+        Some(ai) => Some(std::sync::Arc::new(
+            no50kyear_script::ai::Provider::new(ai)
+                .map_err(|problem| Failure(EXIT_CONFIG, problem))?,
+        )),
+        None => None,
+    };
     let app = no50kyear_web::router(no50kyear_web::AppState {
         db: db.clone(),
         catalog: cache.clone(),
@@ -653,6 +661,7 @@ async fn serve(config: &Config) -> Result<(), Failure> {
         imprint: config.server.imprint.as_deref().map(std::sync::Arc::from),
         outbound: std::sync::Arc::new(outbound),
         key,
+        ai,
         backups: config
             .backup
             .dir
