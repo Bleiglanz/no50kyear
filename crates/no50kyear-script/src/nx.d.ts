@@ -79,6 +79,7 @@ declare namespace nx {
 
   /** What a refused request throws: the server's message, in the user's language. */
   interface Failure extends Error {
+    /** The HTTP status in the browser; 0 on the server. */
     readonly status: number;
     readonly code: string;
     readonly fields: { field: string; code: string; message: string }[];
@@ -186,7 +187,37 @@ declare namespace nx {
       readonly roles: readonly string[];
       hasRole(role: string): boolean;
     };
+    /** Writes to the browser's console, or on the server to its log. */
     log(...values: unknown[]): void;
+    /** What a refused call throws; `instanceof nx.Failure` tells it apart. */
+    Failure: FailureClass;
+  }
+
+  /** A mail of a server script, sent after its write is saved. */
+  interface Mail {
+    to: string;
+    subject: string;
+    text: string;
+    /** Cleaned like rich text before it is sent. */
+    html?: string;
+  }
+
+  /**
+   * `nx` of server scripts: records as in the browser, mail and the log;
+   * no dialogs, no requests, no files (they run in the write).
+   */
+  interface ServerApi {
+    table<K extends Name>(name: K): Query<K>;
+    record<K extends Name>(table: K, id: number): Promise<Record<K>>;
+    mail: { send(mail: Mail): Promise<void> };
+    /** Writes to the server's log. */
+    log(...values: unknown[]): void;
+    Failure: FailureClass;
+  }
+
+  interface FailureClass {
+    new (...args: never[]): Failure;
+    readonly prototype: Failure;
   }
 }
 

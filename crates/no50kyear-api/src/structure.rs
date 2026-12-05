@@ -67,6 +67,11 @@ fn plan_json(plan: &Plan) -> Json {
 /// Plans a change; applies it unless it is destructive and not confirmed.
 async fn change(state: &ApiState, caller: Caller, change: Change, confirm: bool) -> Answer {
     allowed(&caller).map_err(|e| caller.fail(e))?;
+    // What is made answers 201, as a new module does (PROGRESS Q162 b).
+    let status = match change {
+        Change::CreateTable { .. } | Change::AddField { .. } => StatusCode::CREATED,
+        _ => StatusCode::OK,
+    };
     let Caller {
         principal,
         tx,
@@ -96,12 +101,39 @@ async fn change(state: &ApiState, caller: Caller, change: Change, confirm: bool)
     let applied = engine::apply(&state.db, &principal, workspace, &change, confirm)
         .await
         .map_err(&fail)?;
-    Ok(axum::Json(json!({
-        "plan": plan_json(&applied.plan),
-        "table": applied.table,
-        "field": applied.field,
-    }))
-    .into_response())
+    Ok((
+        status,
+        axum::Json(json!({
+            "plan": plan_json(&applied.plan),
+            "table": applied.table,
+            "field": applied.field,
+        })),
+    )
+        .into_response())
+}
+
+/// The table `table` of the module `app` of the address: the scope is
+/// asked first, so a key without it learns nothing of what is there, and a
+/// table of another module is not found (PROGRESS Q162 b).
+fn table_of<'c>(
+    caller: &'c Caller,
+    app: &str,
+    table: &str,
+) -> Result<&'c no50kyear_core::catalog::Table, crate::ApiError> {
+    allowed(caller).map_err(|e| caller.fail(e))?;
+    let app_id = caller
+        .catalog
+        .apps()
+        .iter()
+        .find(|a| a.internal_name == app)
+        .map(|a| a.id);
+    caller
+        .catalog
+        .table(table)
+        .filter(|t| Some(t.app_id) == app_id)
+        .ok_or_else(|| {
+            caller.fail(Error::new(ErrorKind::NotFound, "table.not_found").param("table", table))
+        })
 }
 
 fn text<'b>(body: &'b Json, name: &str) -> Result<Option<&'b str>, Error> {
@@ -329,12 +361,10 @@ pub async fn create_table(
 pub async fn update_table(
     State(state): State<ApiState>,
     caller: Caller,
-    Path((_, _, table)): Path<(String, String, String)>,
+    Path((_, app, table)): Path<(String, String, String)>,
     axum::Json(body): axum::Json<Json>,
 ) -> Answer {
-    let current = caller.catalog.table(&table).ok_or_else(|| {
-        caller.fail(Error::new(ErrorKind::NotFound, "table.not_found").param("table", &table))
-    })?;
+    let current = table_of(&caller, &app, &table)?;
     let input = TableInput {
         name: text(&body, "name")
             .map_err(|e| caller.fail(e))?
@@ -364,9 +394,10 @@ pub async fn update_table(
 pub async fn trash_table(
     State(state): State<ApiState>,
     caller: Caller,
-    Path((_, _, table)): Path<(String, String, String)>,
+    Path((_, app, table)): Path<(String, String, String)>,
     Query(confirm): Query<Confirm>,
 ) -> Answer {
+    table_of(&caller, &app, &table)?;
     change(
         &state,
         caller,
@@ -380,9 +411,10 @@ pub async fn trash_table(
 pub async fn create_field(
     State(state): State<ApiState>,
     caller: Caller,
-    Path((_, _, table)): Path<(String, String, String)>,
+    Path((_, app, table)): Path<(String, String, String)>,
     axum::Json(body): axum::Json<Json>,
 ) -> Answer {
+    table_of(&caller, &app, &table)?;
     let field =
         field_input(&body, FieldInput::new("", FieldType::Text)).map_err(|e| caller.fail(e))?;
     if text(&body, "type").map_err(|e| caller.fail(e))?.is_none() {
@@ -398,14 +430,12 @@ pub async fn create_field(
 pub async fn update_field(
     State(state): State<ApiState>,
     caller: Caller,
-    Path((_, _, table, field)): Path<(String, String, String, String)>,
+    Path((_, app, table, field)): Path<(String, String, String, String)>,
     axum::Json(body): axum::Json<Json>,
 ) -> Answer {
     let missing = || Error::new(ErrorKind::NotFound, "field.not_found");
-    let current = caller
-        .catalog
-        .table(&table)
-        .and_then(|t| t.field(&field))
+    let current = table_of(&caller, &app, &table)?
+        .field(&field)
         .ok_or_else(|| caller.fail(missing()))?;
     let base = FieldInput {
         name: current.name.clone(),
@@ -454,9 +484,10 @@ pub async fn update_field(
 pub async fn trash_field(
     State(state): State<ApiState>,
     caller: Caller,
-    Path((_, _, table, field)): Path<(String, String, String, String)>,
+    Path((_, app, table, field)): Path<(String, String, String, String)>,
     Query(confirm): Query<Confirm>,
 ) -> Answer {
+    table_of(&caller, &app, &table)?;
     change(
         &state,
         caller,

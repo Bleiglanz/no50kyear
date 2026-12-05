@@ -308,7 +308,7 @@ fn editor(
                   data-worker=(crate::assets::url("js/ts-worker.js"))
                   data-typescript=(crate::assets::url("vendor/typescript.js"))
                   data-lib=(crate::assets::url("vendor/typescript-lib.txt"))
-                  data-types={ (nx) "/nx.d.ts" }
+                  data-types={ (nx) "/nx.d.ts" @if module.kind == Kind::Server { "?kind=server" } }
                   data-globals=[globals]
                   data-problems=(i18n::t_with(l, "script.problems", &[("count", "{count}".to_string())]))
                   data-no-problems=(i18n::t(l, "script.no_problems")) { (edited.source) }
@@ -700,7 +700,9 @@ pub async fn declarations(
     State(state): State<AppState>,
     session: SessionTx,
     Path((ws, app)): Path<(String, String)>,
+    axum::extract::Query(asked): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> Response {
+    let server = asked.get("kind").is_some_and(|k| k == "server");
     let (inside, mut tx) = match Inside::open_with_tx(&state, session, &ws).await {
         Ok(opened) => opened,
         Err(answer) => return *answer,
@@ -736,7 +738,7 @@ pub async fn declarations(
             .collect();
         types.push(script::TableTypes { table, fields });
     }
-    let text = script::declarations(&catalog, &types);
+    let text = script::declarations_for(&catalog, &types, server);
     let mut response = (StatusCode::OK, text).into_response();
     let headers = response.headers_mut();
     headers.insert(

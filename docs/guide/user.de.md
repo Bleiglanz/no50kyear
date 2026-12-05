@@ -671,7 +671,8 @@ an („Neue Seite“).
 Administratoren schreiben **Skripte** in JavaScript für eine App:
 **Skripte** auf der Seite der App. Ein Skript läuft im Browser derer, die
 die App benutzen, mit deren Rechten — es kann nichts, was sie nicht auch
-über die Seiten könnten.
+über die Seiten könnten. Jede Funktion von `nx` mit Beispielen steht in
+der [Skript-Referenz](scripting.md) (Englisch).
 
 - **Arten:** Ein **Schaltflächen**-Skript läuft, wenn eine Schaltfläche
   gedrückt wird, die es nennt; das Skript **Beim Öffnen** läuft, wann
@@ -1145,6 +1146,11 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
 
 ## Für andere Programme
 
+Die REST-API beschreibt die [API-Referenz](api.md) vollständig, das `nx`
+der Skripte die [Skript-Referenz](scripting.md); was eine Version stabil
+hält, steht unter [Versionen und Kompatibilität](../versioning.md). Diese
+drei Dokumente gibt es nur auf Englisch.
+
 - **API-Schlüssel** (Einstellungen des Arbeitsbereichs): ein Schlüssel
   mit einer Rolle für die REST-API unter `/api/v1/workspace/<n>`. Die
   API-Beschreibung des Schlüssels (OpenAPI) listet, was er kann.
@@ -1163,8 +1169,55 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
   sehen dürfen. Die Betreiber der Installation müssen ihn zuerst
   erlauben.
 
-## Nicht in 0.9
+## Bekannte Unterschiede (1.0)
 
-Verbindungen zu anderen Diensten kommen mit 1.0; das KI-Modul wartet; der Import aus der generischen
-Low-Code-Datenbank kommt zuletzt. `parity.csv` sagt, was für welche
-Version geplant ist.
+No50kyear deckt den Funktionsumfang der generischen Low-Code-Datenbank
+ab, an der es gemessen wurde (`parity.csv` nennt jede Funktion und die
+Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
+
+**Anders entschieden**
+
+- Logik wird in JavaScript geschrieben, Bedingungen und berechnete
+  Felder werden durch Zeigen gebaut — es gibt keine Skript- oder
+  Formelsprache. Ein berechnetes Feld nimmt die Felder seines eigenen
+  Datensatzes, eine Zusammenfassung eine Liste von Verknüpfungen;
+  Bedingungen in Formularen prüfen je ein Feld.
+- Es gibt keinen E-Mail-Posteingang, keine Felder, die das Ergebnis
+  eines Skripts speichern, keine Kontingente oder Verbrauchsanzeige, kein
+  Scannen von Barcodes und keine Formate für fortlaufende Nummern.
+
+**Nicht gebaut**
+
+- Das KI-Modul (Apps im Chat bauen, vorgeschlagene Felder und
+  Beispieldaten, KI-Funktionen in Skripten).
+- Der Import aus der generischen Low-Code-Datenbank (kommt zuletzt).
+- Die Navigation einer App ausblenden; Tabellen in der Navigation ordnen
+  und ausblenden; eine Untertabelle dort unter ihrer übergeordneten
+  einrücken.
+- Schalter je Tabelle für Anhänge und Verlauf (der Verlauf wird immer
+  geführt; Dateien sind Felder).
+- Ein eingebettetes Formular für einen verknüpften Datensatz; Ziehen im
+  Formular-Designer; im Formular bearbeitbare Tabellen; Bedingungen für
+  Abschnitte; Formular-Layouts je Rolle.
+- Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
+  und umordnen.
+- Einen gelöschten Datensatz aus dem Verlauf wiederherstellen.
+- Symbole an Auswahloptionen, Optionen in Mengen oder als JSON eingeben.
+- Diagramme außer Balken, Linien und Torten; Meilensteine, Basislinien
+  und kritischer Pfad im Gantt-Diagramm.
+- Ein Ansichts-Link als Excel, CSV oder JSON (ein Link ist eine Seite).
+- Drucklayouts aus Office- oder ODF-Vorlagen, andere Ausgaben als PDF,
+  PDFs mit Kennwort.
+- Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer
+  Organisation oder einer Person; synchronisierte Tabellen übertragen
+  keine Löschungen.
+- REST-Endpunkte für Ansichten, Berichte, Seiten, globale Funktionen,
+  Datei-Uploads und das Ausführen eines Skripts; Blättern mit Offset.
+- Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
+  (Standort, Anruf); `nx.http` und `nx.connection` in Server-Skripten.
+- Ein interaktives Installationsprogramm und ein Windows-Dienst.
+
+**Über das Produkt hinaus:** Single Sign-on, ein zweiter Anmeldeschritt,
+Kommentare und Erwähnungen, geplante Automationen, eingehende und
+ausgehende Webhooks, direkter Nur-Lese-Zugang per SQL und das
+Strukturprotokoll.

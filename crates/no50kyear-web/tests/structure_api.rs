@@ -112,7 +112,7 @@ async fn a_key_with_the_structure_scope_builds_tables_and_fields_and_confirms_wh
         Some(json!({"name": "Orders"})),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["table"], "orders");
     assert_eq!(body["plan"]["class"], "instant");
     let fields = format!("{API}/modules/lab/tables/orders/fields");
@@ -123,7 +123,7 @@ async fn a_key_with_the_structure_scope_builds_tables_and_fields_and_confirms_wh
     ] {
         let (status, body) =
             call(&site, &builder, Method::POST, &fields, Some(field.clone())).await;
-        assert_eq!(status, StatusCode::OK, "{field}: {body}");
+        assert_eq!(status, StatusCode::CREATED, "{field}: {body}");
     }
     let (status, body) = call(
         &site,
@@ -158,8 +158,38 @@ async fn a_key_with_the_structure_scope_builds_tables_and_fields_and_confirms_wh
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 
-    // A change names only what changes.
+    // Without the scope a change of what is there is refused before
+    // anything is looked up; a table is found only under its own module.
     let total = format!("{fields}/total");
+    let (status, body) = call(
+        &site,
+        &plain,
+        Method::PATCH,
+        &total,
+        Some(json!({"name": "Sum"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = call(
+        &site,
+        &plain,
+        Method::PATCH,
+        &format!("{API}/modules/lab/tables/nothing"),
+        Some(json!({"name": "X"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = call(
+        &site,
+        &builder,
+        Method::PATCH,
+        &format!("{API}/modules/elsewhere/tables/orders/fields/total"),
+        Some(json!({"name": "Sum"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    // A change names only what changes.
     let (status, body) = call(
         &site,
         &builder,
@@ -235,7 +265,7 @@ async fn a_key_with_the_structure_scope_builds_tables_and_fields_and_confirms_wh
         Some(json!({"name": "Notes"})),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::CREATED);
     let notes = format!("{API}/modules/lab/tables/notes");
     let (status, body) = call(&site, &builder, Method::DELETE, &notes, None).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");

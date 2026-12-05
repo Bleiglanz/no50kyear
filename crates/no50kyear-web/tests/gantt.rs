@@ -437,3 +437,46 @@ async fn a_view_is_a_gantt_chart_whose_bars_and_dependencies_change_as_the_visit
         assert_eq!(arrows(&linked.body), [format!("3<-{after}")]);
     }
 }
+
+/// A Gantt chart on a page of the app is the view component with the
+/// saved view as its source: the fragment is the chart, read as the member
+/// (parity audit of 8.8, PROGRESS Q162 d).
+#[tokio::test]
+async fn a_gantt_chart_is_shown_on_a_page_through_the_view_component() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let saved = olga
+        .put(
+            &site,
+            GANTT,
+            &format!("{SETTINGS}&rev=1&gantt_start=start&gantt_end=end&gantt_depends=after"),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let page = "/w/4/a/lab/pages/plan";
+    let made = olga.post(&site, "/w/4/a/lab/pages", "name=Plan").await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    let canvas = olga
+        .post(&site, &format!("{page}/components"), "kind=view")
+        .await;
+    assert_eq!(canvas.status, StatusCode::OK, "{}", canvas.body);
+    let id = site
+        .t
+        .count("SELECT max(id) FROM meta.component WHERE kind = 'view'")
+        .await;
+    let set = olga
+        .put(
+            &site,
+            &format!("{page}/c/{id}"),
+            "rev=1&width=12&source=tasks/gantt&rows=10",
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+    let mut alice = Browser::of(&site, "alice").await;
+    let shown = alice
+        .get(&site, &format!("{page}/c/{id}?at=2026-11-10&span=day"))
+        .await;
+    assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
+    assert!(shown.body.contains("id=\"nx-gantt\""), "{}", shown.body);
+    assert!(shown.body.contains("Build"), "{}", shown.body);
+}

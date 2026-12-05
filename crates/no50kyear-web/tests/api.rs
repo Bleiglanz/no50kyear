@@ -765,3 +765,88 @@ async fn a_key_reads_and_writes_records_with_the_rights_of_its_role() {
         "Stock sync"
     );
 }
+
+/// What the reference of 8.8 found and 1.0 keeps (PROGRESS Q162 b): an
+/// upsert takes the ids of the JSON form as `POST …/records` does (and a
+/// label still), a refused record of a request is counted from 1, and a
+/// key that asks too often is told when to come back.
+#[tokio::test]
+async fn upsert_takes_ids_and_a_busy_key_is_told_when_to_come_back() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let made = olga
+        .post(&site, "/w/4/a/lab/t/items/fields", "name=Kind&type=choice")
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    let options = olga
+        .patch(
+            &site,
+            "/w/4/a/lab/t/items/fields/kind",
+            "name=Kind&internal_name=kind&type=choice&o.0.label=Part&o.1.label=Tool",
+        )
+        .await;
+    assert_eq!(options.status, StatusCode::NO_CONTENT, "{}", options.body);
+    let tool: i64 = no50kyear_catalog::testing::scalar_text(
+        &site.t,
+        "SELECT id::text FROM meta.choice_option WHERE label = 'Tool'",
+    )
+    .await
+    .parse()
+    .unwrap();
+    let writer = key(&site, &mut olga, "Writer", "editor").await;
+    let (status, body) = call(
+        &site,
+        &writer,
+        Method::POST,
+        &format!("{RECORDS}/upsert"),
+        Some(json!({ "key": "code", "records": [
+            { "fields": { "code": "H-1", "name": "Hammer", "kind": tool } },
+            { "fields": { "code": "P-1", "name": "Pin", "kind": "Part" } },
+        ] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        no50kyear_catalog::testing::scalar_text(
+            &site.t,
+            "SELECT string_agg(i.name || ' ' || o.label, ', ' ORDER BY i.name) \
+             FROM ws_4_v.items i JOIN meta.choice_option o ON o.id = i.kind"
+        )
+        .await,
+        "Hammer Tool, Pin Part"
+    );
+    let (status, body) = call(
+        &site,
+        &writer,
+        Method::POST,
+        &format!("{RECORDS}/upsert"),
+        Some(json!({ "key": "code", "records": [
+            { "fields": { "code": "N-1", "name": "Nail" } },
+            { "fields": { "code": "N-2", "stock": "many" } },
+        ] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["rejected"][0]["row"], 2, "{body}");
+
+    // Asked too often: 429 with the seconds to wait.
+    let mut busy = None;
+    for _ in 0..150 {
+        let answer = writer
+            .clone()
+            .send_raw(&site, Method::GET, RECORDS, None, false)
+            .await;
+        if answer.status == StatusCode::TOO_MANY_REQUESTS {
+            busy = Some(answer);
+            break;
+        }
+    }
+    let busy = busy.expect("the key is limited");
+    let wait: u64 = busy.headers["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=60).contains(&wait), "{wait}");
+    assert!(busy.body.contains("api.too_many_requests"), "{}", busy.body);
+}

@@ -36,7 +36,7 @@ fn value_schema(ty: FieldType) -> Json {
         }),
         FieldType::Signature => json!({
             "type": "integer",
-            "description": "The id of a PNG uploaded by the caller (POST …/files), as the signature pad of the record form sends it."
+            "description": "The id of a document (a PNG) the caller uploaded through the pages, as the signature pad of the record form sends it; the API itself has no upload."
         }),
         FieldType::Files => json!({ "type": "array", "items": { "type": "integer" } }),
         FieldType::RichText => json!({

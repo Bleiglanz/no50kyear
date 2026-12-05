@@ -278,3 +278,46 @@ fn base64_url(text: &str) -> String {
     use base64::Engine;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text)
 }
+
+/// A map on a page of the app is the view component with the saved view
+/// as its source; its points come from the view's own address (parity
+/// audit of 8.8, PROGRESS Q162 d).
+#[tokio::test]
+async fn a_map_is_shown_on_a_page_through_the_view_component() {
+    let site = site_with_map(no50kyear_core::config::Map {
+        tiles: "https://tiles.example.org/{z}/{x}/{y}.png".into(),
+        attribution: "Example maps".into(),
+    })
+    .await;
+    let mut olga = lab(&site).await;
+    map_view(&site, &mut olga).await;
+    let page = "/w/4/a/lab/pages/places";
+    let made = olga.post(&site, "/w/4/a/lab/pages", "name=Places").await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    let canvas = olga
+        .post(&site, &format!("{page}/components"), "kind=view")
+        .await;
+    assert_eq!(canvas.status, StatusCode::OK, "{}", canvas.body);
+    let id = site
+        .t
+        .count("SELECT max(id) FROM meta.component WHERE kind = 'view'")
+        .await;
+    let set = olga
+        .put(
+            &site,
+            &format!("{page}/c/{id}"),
+            "rev=1&width=12&source=sites/map&rows=10",
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+    let mut alice = Browser::of(&site, "alice").await;
+    let shown = alice.get(&site, &format!("{page}/c/{id}")).await;
+    assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
+    assert!(
+        shown
+            .body
+            .contains("data-geo=\"/w/4/a/lab/t/sites/v/map/geo?filter="),
+        "{}",
+        shown.body
+    );
+}

@@ -587,7 +587,8 @@ listed on the start page of the app; administrators make them there
 ### Scripts (since 0.4)
 
 Administrators write **scripts** in JavaScript for an app: **Scripts**
-on the page of the app. A script runs in the browser of whoever uses the
+on the page of the app (every function of `nx`, with examples, is in the
+[scripting reference](scripting.md)). A script runs in the browser of whoever uses the
 app, with that person's rights — it can do nothing they could not do
 through the pages.
 
@@ -1004,6 +1005,10 @@ the view's settings.
 
 ## For other programs
 
+The REST API is described in full in the [API reference](api.md), the
+`nx` of scripts in the [scripting reference](scripting.md); what a
+release keeps stable is in [versions and compatibility](../versioning.md).
+
 - **“API keys”** (workspace settings): a key with a role, for the REST
   API under `/api/v1/workspace/<n>`. The page of the key's API
   description (OpenAPI) lists what it can do.
@@ -1021,8 +1026,49 @@ the view's settings.
   people who may see everything. Whoever runs the installation has to
   allow it first.
 
-## Not in 0.9
+## Known differences (1.0)
 
-Connections to other services come with 1.0; the AI module waits; the importer from the generic Low Code Database comes
-last. `parity.csv` says
-what is planned for which release.
+No50kyear covers the feature set of the generic Low Code Database it was
+measured against (`parity.csv` names each feature and the tests that
+hold it). Where it does something differently or not at all:
+
+**Decided differently**
+
+- Logic is written in JavaScript, and conditions and calculated fields
+  are built by pointing — there is no script or formula language. A
+  calculated field takes the fields of its own record, a rollup a list of
+  links; conditions of forms test one field each.
+- There is no email inbox, no fields that store a script's result, no
+  quotas or usage screen, no barcode scanning and no auto-number formats.
+
+**Not built**
+
+- The AI module (app building in a chat, proposed fields and sample
+  data, AI functions in scripts).
+- The importer from the generic Low Code Database (comes last).
+- Hiding the navigation of an app; ordering and hiding tables in the
+  navigation; nesting a subtable under its parent there.
+- Switches per table for attachments and history (history is always
+  kept; files are fields).
+- An embedded form for a linked record; dragging in the form layout
+  designer; grids edited in place in a form; conditions on sections;
+  form layouts per role.
+- View-local logic columns; resizing and reordering columns by dragging.
+- Restoring a deleted record from the history.
+- Icons on choice options, entering options in bulk or as JSON.
+- Charts other than bar, line and pie; Gantt milestones, baselines and
+  critical path.
+- A view link delivered as Excel, CSV or JSON (a link is a page).
+- Print layouts from Office or ODF templates, other outputs than PDF,
+  PDFs with a password.
+- Ready-made connectors (accounting, ERP, spreadsheets), connections of
+  an organization or of a person; synced tables do not carry deletions.
+- REST endpoints for views, reports, pages, global functions, file
+  upload and running a script; offset paging.
+- Scripts that give or take roles, XML validation, device functions
+  (location, phone call); `nx.http` and `nx.connection` in server scripts.
+- An interactive installer and a Windows service.
+
+**Beyond the product:** single sign-on, a second sign-in step, comments
+and mentions, scheduled automations, inbound and outbound webhooks,
+direct read-only SQL access and the structure log.

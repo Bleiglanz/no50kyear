@@ -125,7 +125,7 @@ class Query {
   address(limit) {
     const q = new URLSearchParams();
     const p = this.parts;
-    if (p.where) q.set('where', JSON.stringify(p.where));
+    if (p.where && Object.keys(p.where).length) q.set('where', JSON.stringify(p.where));
     if (p.filter) q.set('filter', JSON.stringify(p.filter));
     if (p.q) q.set('q', p.q);
     if (p.sort) q.set('sort', p.sort);

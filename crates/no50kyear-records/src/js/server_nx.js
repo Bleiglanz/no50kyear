@@ -2,15 +2,37 @@
 // `nx` of server scripts (plan 6.3b): the shape of the browser's
 // (assets/js/nx.js) for records, served by the host in the transaction
 // of whatever set the script going. No `ui`, no `http`.
-const call = async (op, argument) =>
-  JSON.parse(await __host(op, JSON.stringify(argument ?? null)));
-
+// What a refused call throws, of the same shape as in the browser
+// (assets/js/nx.js); there is no HTTP status on the server (0).
 class Failure extends Error {
-  constructor(code, message) {
+  constructor(code, message, fields) {
     super(message);
-    this.code = code;
+    this.name = 'nx.Failure';
+    this.status = 0;
+    this.code = code || '';
+    this.fields = fields || [];
   }
 }
+
+const call = async (op, argument) => {
+  let answer;
+  try {
+    answer = await __host(op, JSON.stringify(argument ?? null));
+  } catch (refused) {
+    if (refused && typeof refused.code === 'string') throw new Failure(refused.code, refused.message);
+    throw refused;
+  }
+  return JSON.parse(answer);
+};
+
+const shown = (value) => {
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
 
 class NxRecord {
   constructor(table, json) {
@@ -89,5 +111,7 @@ globalThis.nx = Object.freeze({
   table: (name) => new Query(name),
   record: (table, id) => new Query(table).get(id),
   mail: Object.freeze({ send: (mail) => call('mail.send', mail) }),
+  // Into the server's log, as `console.info` is the browser's.
+  log: (...values) => call('log', values.map(shown).join(' ')),
   Failure,
 });

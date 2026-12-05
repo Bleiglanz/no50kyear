@@ -103,9 +103,22 @@ fn field_line(out: &mut String, catalog: &WorkspaceCatalog, field: &Field) {
     ));
 }
 
-/// The `nx.d.ts` of the tables given.
+/// The `nx.d.ts` of the tables given, for page scripts.
 pub fn declarations(catalog: &WorkspaceCatalog, tables: &[TableTypes]) -> String {
-    let mut out = String::from(API);
+    declarations_for(catalog, tables, false)
+}
+
+/// The `nx.d.ts` of the tables given; for a server script (`server`) `nx`
+/// is the reduced API the server offers (PROGRESS Q162 c).
+pub fn declarations_for(catalog: &WorkspaceCatalog, tables: &[TableTypes], server: bool) -> String {
+    let mut out = if server {
+        API.replace(
+            "declare const nx: nx.Api;",
+            "declare const nx: nx.ServerApi;",
+        )
+    } else {
+        String::from(API)
+    };
     out.push_str("\n// The tables of this app.\ndeclare namespace nx {\n  interface Tables {\n");
     for types in tables {
         out.push_str(&format!(

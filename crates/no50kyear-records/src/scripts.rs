@@ -231,6 +231,12 @@ fn equal_to(records: &Records, given: &Json) -> Result<Vec<Json>, Error> {
 
 impl ScriptHost<'_, '_> {
     async fn serve(&mut self, op: &str, a: &Json) -> Result<Json, Error> {
+        if op == "log" {
+            // At most 2 000 characters a line, cut where a character ends.
+            let text: String = a.as_str().unwrap_or_default().chars().take(2000).collect();
+            tracing::info!(workspace = self.catalog.workspace.id, script_log = %text, "nx.log");
+            return Ok(Json::Null);
+        }
         if op == "mail.send" {
             let text = |name: &str| a[name].as_str().map(str::to_string);
             let (Some(to), Some(subject), Some(body)) = (text("to"), text("subject"), text("text"))
@@ -293,7 +299,7 @@ impl ScriptHost<'_, '_> {
                     then: keys.collect(),
                     filter,
                     after: None,
-                    limit: a["limit"].as_u64().unwrap_or(100).clamp(1, 500) as u32,
+                    limit: a["limit"].as_u64().unwrap_or(50).clamp(1, 500) as u32,
                 };
                 let mut records = records;
                 if let Some(q) = a["q"].as_str() {

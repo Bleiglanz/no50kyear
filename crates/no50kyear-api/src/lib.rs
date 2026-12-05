@@ -35,6 +35,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
+use governor::clock::{Clock, DefaultClock};
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 use no50kyear_auth::{Auth, Principal};
 use no50kyear_catalog::{CatalogCache, Db};
@@ -246,6 +247,13 @@ impl IntoResponse for ApiError {
         let status =
             StatusCode::from_u16(error.kind.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         let mut response = (status, axum::Json(body)).into_response();
+        if let Some((_, seconds)) = error.params.iter().find(|(n, _)| *n == "retry_after")
+            && let Ok(value) = HeaderValue::from_str(seconds)
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
         if status == StatusCode::UNAUTHORIZED {
             response
                 .headers_mut()
@@ -253,6 +261,19 @@ impl IntoResponse for ApiError {
         }
         response
     }
+}
+
+/// The address of the client as the web layer worked it out behind its
+/// trusted proxies: a wrong key counts against the bucket of that address,
+/// not against one bucket of the whole instance (PROGRESS Q162 b).
+#[derive(Clone, Copy, Debug)]
+pub struct ClientAddr(pub std::net::IpAddr);
+
+/// The refusal of a key or session that asks too often, with the seconds
+/// until it may ask again (also the `Retry-After` header).
+fn too_many(wait: std::time::Duration) -> Error {
+    Error::new(ErrorKind::TooManyRequests, "api.too_many_requests")
+        .param("retry_after", wait.as_secs() + 1)
 }
 
 /// Who asks: the principal of the key, a transaction as that principal,
@@ -313,10 +334,9 @@ impl FromRequestParts<ApiState> for Caller {
         // of the address, and membership is what decides (below).
         if let Some(browser) = parts.extensions.get::<BrowserCaller>().cloned() {
             let fail = |error: Error| ApiError(error, browser.locale, request_id.clone());
-            if state.limiter.check_key(&browser.principal.user_id).is_err() {
-                return Err(fail(Error::new(
-                    ErrorKind::TooManyRequests,
-                    "api.too_many_requests",
+            if let Err(wait) = state.limiter.check_key(&browser.principal.user_id) {
+                return Err(fail(too_many(
+                    wait.wait_time_from(DefaultClock::default().now()),
                 )));
             }
             let asked = workspace_of(parts.uri.path(), "/_nx/w/");
@@ -333,16 +353,15 @@ impl FromRequestParts<ApiState> for Caller {
             .ok_or_else(unknown)?;
         let (principal, workspace, scopes) = state
             .auth
-            .authenticate_key_with_scopes(key, None)
+            .authenticate_key_with_scopes(key, parts.extensions.get::<ClientAddr>().map(|c| c.0))
             .await
             .map_err(&fail)?
             .ok_or_else(unknown)?;
         let locale = Locale::from_code(&principal.locale).unwrap_or(Locale::En);
         let fail = |error: Error| ApiError(error, locale, request_id.clone());
-        if state.limiter.check_key(&principal.user_id).is_err() {
-            return Err(fail(Error::new(
-                ErrorKind::TooManyRequests,
-                "api.too_many_requests",
+        if let Err(wait) = state.limiter.check_key(&principal.user_id) {
+            return Err(fail(too_many(
+                wait.wait_time_from(DefaultClock::default().now()),
             )));
         }
         // The workspace of the address is the one of the key, or it is not there.

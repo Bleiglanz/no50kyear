@@ -849,7 +849,10 @@ What has been checked, and what is left, is in `docs/security-review.md`;
   captured one. For hooks that create records, use the mode with a key,
   which makes a second call change nothing.
 
-## Not in 0.9
+## Not in 1.0
+
+What a release keeps stable for programs, scripts and backups, and how
+something is deprecated, is in [`docs/versioning.md`](../versioning.md).
 
 An interactive installer (the Debian package has `setup-local.sh`), a
 Windows service, signed releases, files in an S3 bucket in the released

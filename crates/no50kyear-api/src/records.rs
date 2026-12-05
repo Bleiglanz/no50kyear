@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, SecondsFormat};
+use no50kyear_core::catalog::FieldType;
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::i18n::Locale;
 use no50kyear_core::value::Value;
@@ -423,8 +424,10 @@ pub async fn delete(
 }
 
 /// What an import did, as an answer: 200 if it was applied, 422 with the
-/// rejected rows if it was not.
-fn imported(caller: &Caller, report: &Report) -> Response {
+/// rejected rows if it was not. In a file the header is row 1, so its
+/// records start at 2 (the import counts so); the records of a request
+/// (`from_file` false) count from 1 (PROGRESS Q162 b).
+fn imported(caller: &Caller, report: &Report, from_file: bool) -> Response {
     let rejected: Vec<Json> = report
         .rejected
         .iter()
@@ -435,8 +438,7 @@ fn imported(caller: &Caller, report: &Report) -> Response {
                 no50kyear_core::i18n::message(locale, &key, params)
             };
             json!({
-                // The header is row 1 of a file; records of a request count from 1.
-                "row": r.row,
+                "row": if from_file { r.row } else { r.row - 1 },
                 "code": error.code,
                 "message": text(error.message_key(), &error.params),
                 "fields": error.fields.iter().map(|f| json!({
@@ -493,6 +495,44 @@ pub async fn upsert(
                 }
             }
         }
+        // A value in the JSON form of `POST …/records` (an option's or a
+        // record's id as a number, a list of them, a user's id) is written
+        // as the text the import reads (`#3`); a string stays as it is, so a
+        // label still works (PROGRESS Q162 b).
+        let zone = caller.zone();
+        let types: std::collections::HashMap<&str, FieldType> = catalog
+            .table(&table)
+            .map(|t| {
+                t.active_fields()
+                    .map(|f| (f.internal_name.as_str(), f.ty))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let as_text = |name: &str, json: &Json| -> String {
+            let by_id = matches!(
+                types.get(name),
+                Some(
+                    FieldType::Choice
+                        | FieldType::MultiChoice
+                        | FieldType::LinkOne
+                        | FieldType::LinkMany
+                        | FieldType::DynamicChoice
+                        | FieldType::DynamicMultiChoice
+                        | FieldType::User
+                        | FieldType::File
+                        | FieldType::Files
+                        | FieldType::Signature
+                )
+            );
+            match json {
+                Json::String(s) => s.clone(),
+                other if by_id => types
+                    .get(name)
+                    .and_then(|ty| Value::from_json(*ty, other).ok())
+                    .map_or_else(|| other.to_string(), |v| v.to_text(Locale::En, zone)),
+                other => other.to_string(),
+            }
+        };
         let rows = inputs
             .iter()
             .map(|input| {
@@ -504,8 +544,7 @@ pub async fn upsert(
                             name.replace('~', "~0").replace('/', "~1")
                         )) {
                             None | Some(Json::Null) => String::new(),
-                            Some(Json::String(s)) => s.clone(),
-                            Some(other) => other.to_string(),
+                            Some(json) => as_text(name, json),
                         }
                     })
                     .collect()
@@ -521,7 +560,6 @@ pub async fn upsert(
             automations: true,
         };
         let parsed = Parsed { header, rows };
-        let zone = caller.zone();
         let report = records
             .import(&mut caller.tx, &parsed, &plan, true, false, zone)
             .await?;
@@ -540,7 +578,7 @@ pub async fn upsert(
                 }
                 return Ok(imported_after(&report));
             }
-            Ok(imported(&caller, &report))
+            Ok(imported(&caller, &report, false))
         }
         Err(e) => Err(ApiError(e, caller.locale, caller.request_id)),
     }
@@ -636,7 +674,7 @@ pub async fn import_csv(
     .await;
     match done {
         Ok(report) if report.applied => {
-            let answer = imported(&caller, &report);
+            let answer = imported(&caller, &report, true);
             match caller.tx.commit().await {
                 Ok(()) => Ok(answer),
                 Err(e) => Err(ApiError(
@@ -648,13 +686,13 @@ pub async fn import_csv(
         }
         // A dry run that found nothing wrong is an answer, not a refusal.
         Ok(report) if dry => {
-            let mut answer = imported(&caller, &report);
+            let mut answer = imported(&caller, &report, true);
             if report.rejected.is_empty() {
                 *answer.status_mut() = StatusCode::OK;
             }
             Ok(answer)
         }
-        Ok(report) => Ok(imported(&caller, &report)),
+        Ok(report) => Ok(imported(&caller, &report, true)),
         Err(e) => Err(ApiError(e, caller.locale, caller.request_id)),
     }
 }

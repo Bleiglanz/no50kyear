@@ -6,6 +6,18 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 ## Unreleased
 
+- **References and a compatibility promise** (step 8.8): the REST API
+  (`docs/guide/api.md`) and the `nx` of scripts (`docs/guide/scripting.md`)
+  are described in full; `docs/versioning.md` says what 1.x keeps stable
+  and how something is deprecated. The user guides list the known
+  differences to the generic Low Code Database, and `parity.csv` names
+  the tests behind every feature. Changed before 1.0 fixes them: creating
+  a table or a field through the structure API answers 201; refused
+  records of an upsert are counted from 1; an upsert also takes ids as
+  `POST …/records` does; a 429 carries `Retry-After`; wrong API keys are
+  counted per client; server scripts have `nx.log`, throw `nx.Failure`
+  and get 50 records if no limit is said; the editor checks server
+  scripts against what the server offers.
 - **Upgrades and platforms tested** (step 8.7): every release (0.1.0 to
   0.9.0) is upgraded to this one with a larger data set, and the way back
   is tested both ways — the dump taken before, and the workspace backups

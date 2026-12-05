@@ -282,3 +282,155 @@ async fn a_server_script_works_in_the_write_and_for_a_webhook() {
     );
     assert!(spun.body.contains("script.server_limit"), "{}", spun.body);
 }
+
+/// A scheduled automation hands each record its condition finds to a
+/// server script (plan 6.3, found untested by the parity audit of 8.8):
+/// the script runs as the automation of the workspace, in the job.
+#[tokio::test]
+async fn a_scheduled_automation_runs_a_server_script_on_each_record_it_finds() {
+    no50kyear_records::scripts::configure(Arc::new(Pool::new(2, Limits::default()).await.unwrap()));
+    let site = site().await;
+    with_administrators(&site).await;
+    let mut olga = Browser::of(&site, "olga").await;
+    let mut olga = olga.htmx(&site, None).await;
+    olga.post(&site, "/o/1/workspaces", "name=Lab&main_locale=en")
+        .await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+    olga.post(&site, &format!("{APP}/tables"), "name=Items")
+        .await;
+    for field in ["name=Name&type=text", "name=Stock&type=number"] {
+        let made = olga
+            .post(&site, &format!("{APP}/t/items/fields"), field)
+            .await;
+        assert!(made.status.is_success(), "{field}: {}", made.body);
+    }
+    no50kyear_ddl::followup::run_pending(&site.t.db, 4)
+        .await
+        .unwrap();
+    for (name, stock) in [("Bolt", "2"), ("Nut", "50"), ("Washer", "1")] {
+        let made = olga
+            .post(
+                &site,
+                &format!("{APP}/t/items/records?view=all"),
+                &format!("_form=1&f.name={name}&f.stock={stock}"),
+            )
+            .await;
+        assert!(made.status.is_success(), "{}", made.body);
+    }
+    script(
+        &site,
+        &mut olga,
+        "Refill",
+        "server",
+        "export default async function (input) {
+  const item = await nx.record('items', input.record.id);
+  await item.update({ stock: String(Number(item.fields.stock) + 100) });
+  nx.log('refilled', item.fields.name, { by: 100 });
+  try {
+    await nx.record('items', 999999);
+    throw new Error('a record that is not there was found');
+  } catch (e) {
+    if (!(e instanceof nx.Failure) || e.code !== 'record.not_found' || e.status !== 0) throw e;
+  }
+}",
+    )
+    .await;
+    // The editor of a server script checks it against the server's `nx`.
+    let server = olga.get(&site, "/_nx/w/4/a/lab/nx.d.ts?kind=server").await;
+    assert!(
+        server.body.contains("declare const nx: nx.ServerApi;"),
+        "{}",
+        server.body
+    );
+    let page = olga.get(&site, "/_nx/w/4/a/lab/nx.d.ts").await;
+    assert!(
+        page.body.contains("declare const nx: nx.Api;"),
+        "{}",
+        page.body
+    );
+    let editor = olga.get(&site, &format!("{APP}/scripts/refill")).await;
+    assert!(
+        editor.body.contains("/nx.d.ts?kind=server"),
+        "{}",
+        editor.body
+    );
+    let role = olga
+        .patch(&site, "/w/4/settings/automation-role", "base_role=editor")
+        .await;
+    assert!(role.status.is_success(), "{}", role.body);
+    let saved = olga
+        .post(
+            &site,
+            &format!("{APP}/t/items/automations"),
+            "name=Refill&on=schedule&cron=0+6+*+*+*&tz=Europe%2FBerlin\
+             &c.0.f=stock&c.0.op=lt&c.0.v.k=number&c.0.v.v=5\
+             &a.0.do=run_script&a.0.script=refill",
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+
+    // Its time comes, and a worker runs it.
+    site.t
+        .owner_sql("UPDATE meta.job_schedule SET next_run_at = now() - interval '1 minute' WHERE workspace_id = 4")
+        .await;
+    assert_eq!(
+        no50kyear_jobs::schedule::tick(site.t.db.owner())
+            .await
+            .unwrap(),
+        1
+    );
+    {
+        use no50kyear_jobs::{Options, Registry, Worker};
+        let worker = Worker::new(
+            site.t.db.clone(),
+            Registry::new().register(
+                no50kyear_records::hooks::SCHEDULED_JOB,
+                no50kyear_web::scheduled_job(no50kyear_catalog::CatalogCache::new()),
+            ),
+            Options {
+                poll: std::time::Duration::from_millis(20),
+                ..Options::default()
+            },
+        );
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        let running = tokio::spawn(worker.run(stopped));
+        for _ in 0..500 {
+            if site
+                .t
+                .count("SELECT count(*) FROM meta.job WHERE kind = 'automations.scheduled' AND state IN ('done', 'failed', 'dead')")
+                .await
+                > 0
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        stop.send(true).unwrap();
+        running.await.unwrap().unwrap();
+    }
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT state || ' ' || coalesce(last_error, '') FROM meta.job WHERE kind = 'automations.scheduled'"
+        )
+        .await,
+        "done "
+    );
+    // The two low on stock, and only they, written as the automation.
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT string_agg(name || ' ' || stock, ', ' ORDER BY id) FROM ws_4_v.items"
+        )
+        .await,
+        "Bolt 102, Nut 50, Washer 101"
+    );
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT u.display_name FROM ws_4_v.items i JOIN meta.usr u ON u.id = i.updated_by WHERE i.name = 'Bolt'"
+        )
+        .await,
+        "Automation"
+    );
+}

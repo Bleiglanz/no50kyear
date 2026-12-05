@@ -59,8 +59,8 @@ One program, one PostgreSQL database, nothing else to run.
 The interface is in German and English. A sample workspace ("Inventory":
 items, suppliers, purchase orders, stock movements) can be installed with
 one click to look around. `CHANGELOG.md` lists everything per release;
-`parity.csv` is the register of features: built, partly built, planned,
-dropped.
+`parity.csv` is the register of features: what is built, the tests that
+hold it, and where it differs.
 
 ## How it is built
 
@@ -114,8 +114,11 @@ operator guide.
 |---|---|
 | `docs/guide/user.en.md`, `user.de.md` | user guide: building and using a workspace |
 | `docs/guide/operator.md` | operator guide: installing, settings, upgrading, backups |
+| `docs/guide/api.md` | REST API reference |
+| `docs/guide/scripting.md` | scripting reference: `nx` in pages, components and server scripts |
+| `docs/versioning.md` | versions, compatibility and deprecation |
 | `CHANGELOG.md` | what changed per release |
-| `parity.csv` | what is built and what is planned, feature by feature |
+| `parity.csv` | what is built and tested, and the known differences, feature by feature |
 | `docs/PROGRESS.md` | the state of the work and every decision taken on the way |
 | `docs/adr/`, `docs/spec/` | decision records; the expression format with its test vectors |
 | `docs/plan/` | the concept and the plan, step by step up to 1.0 |

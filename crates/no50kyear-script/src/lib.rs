@@ -32,7 +32,7 @@ pub mod http;
 #[cfg(feature = "server-js")]
 pub mod server;
 
-pub use declarations::{TableTypes, declarations};
+pub use declarations::{TableTypes, declarations, declarations_for};
 
 use chrono::{DateTime, Utc};
 use no50kyear_core::catalog::{internal_name_from, is_internal_name};

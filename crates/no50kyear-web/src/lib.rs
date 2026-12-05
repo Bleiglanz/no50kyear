@@ -588,6 +588,10 @@ pub fn router(state: AppState) -> Router {
         state.db.clone(),
         state.auth.clone(),
         state.catalog.clone(),
+    ))
+    .layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        api_client,
     ));
     // The records for page scripts (`/_nx/w/{ws}/…/t/…`): the handlers of the
     // API with the browser session as the caller, so inside the session and
@@ -616,6 +620,21 @@ pub fn router(state: AppState) -> Router {
             ))
             .layer(axum::middleware::from_fn_with_state(state, csp::layer)),
     )
+}
+
+/// Tells the API who the client is, as the pages work it out (trusted
+/// proxies): its limit of wrong keys is per client.
+async fn api_client(
+    login::Client(client): login::Client,
+    mut request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if let Some(address) = client {
+        request
+            .extensions_mut()
+            .insert(no50kyear_api::ClientAddr(address));
+    }
+    next.run(request).await
 }
 
 /// Every request may write records, and so run automations: a run that is
