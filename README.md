@@ -117,6 +117,7 @@ operator guide.
 | `docs/guide/api.md` | REST API reference |
 | `docs/guide/scripting.md` | scripting reference: `nx` in pages, components and server scripts |
 | `docs/versioning.md` | versions, compatibility and deprecation |
+| `docs/candidates.md` | what could come after 1.0, not decided |
 | `CHANGELOG.md` | what changed per release |
 | `parity.csv` | what is built and tested, and the known differences, feature by feature |
 | `docs/PROGRESS.md` | the state of the work and every decision taken on the way |
