@@ -85,11 +85,22 @@ an archive, a Debian package (cargo-deb, `deploy/deb/`) and their
 checksums into `dist/`. The container image is built from the same
 binary by `deploy/test.sh`.
 
+Before a release (plan 8.7): `deploy/test-upgrade-all.sh` (from every
+earlier release, with the way back), `deploy/test-platforms.sh` (the
+package on Debian 12 and 13 and Ubuntu 22.04 and 24.04, in containers
+that boot systemd and have no network), and the workflow “Platforms”
+(macOS with launchd, Windows; `gh workflow run platforms.yml`, and on
+every tag). All three run `deploy/smoke.sh` against the installation.
+
 ## As a service
 
-`deploy/systemd/no50kyear.service` comes with the Debian package and runs
-the instance on the VM of `vm/`. `deploy/launchd/org.no50kyear.server.plist`
-is written and not yet tried on a clean machine.
+`deploy/systemd/no50kyear.service` comes with the Debian package, with
+`/usr/share/no50kyear/setup-local.sh`, which prepares a PostgreSQL 18 of
+the same machine and the service (operator guide, “From the archive or
+the Debian package”); it runs the instance on the VM of `vm/` too.
+`deploy/launchd/org.no50kyear.server.plist` runs it on macOS; the user
+`_no50kyear` must own its data and log directories (operator guide,
+“macOS”).
 
 ## Backup and restore
 

@@ -61,6 +61,7 @@ assets = [
     ["target/release/no50kyear", "usr/bin/", "755"],
     ["../../deploy/systemd/no50kyear.service", "usr/lib/systemd/system/", "644"],
     ["../../deploy/deb/no50kyear.toml", "etc/no50kyear/", "640"],
+    ["../../deploy/deb/setup-local.sh", "usr/share/no50kyear/", "755"],
     ["../../docs/guide/*.md", "usr/share/doc/no50kyear/", "644"],
     ["../../CHANGELOG.md", "usr/share/doc/no50kyear/", "644"],
     ["../../LICENSE-MIT", "usr/share/doc/no50kyear/", "644"],

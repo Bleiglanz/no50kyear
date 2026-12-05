@@ -40,9 +40,68 @@ SHA-256 checksums in `SHA256SUMS` (the files are not signed):
   (below), then `systemctl enable --now no50kyear`. Removing it leaves
   the data in `/var/lib/no50kyear` and the database alone.
 
+On Debian 12 or 13 and Ubuntu 22.04 or 24.04, with PostgreSQL 18 on the
+same machine, the package carries a script that does all of it:
+
+    sudo dpkg -i no50kyear_<version>-1_amd64.deb
+    sudo ADMIN_EMAIL=you@example.org /usr/share/no50kyear/setup-local.sh
+
+It installs PostgreSQL 18 from apt.postgresql.org if it is not there,
+makes the three role passwords (files in `/etc/no50kyear` that only the
+group `no50kyear` reads), writes the configuration, makes roles and
+database through the local socket as `postgres` (no superuser password
+anywhere), runs `init` as the service's user, and enables and starts the
+service. The first administrator's password is in
+`/etc/no50kyear/admin-password`, readable by root only: sign in with it
+and change it. `PUBLIC_URL` and `LISTEN` set those two settings. It can
+run again without harm. Then put a reverse proxy with TLS in front
+(“Settings” below).
+
+**Without a network** (air-gapped): install `postgresql-18` from your own
+mirror first, copy the package over, and run the same two commands. Nothing
+else is fetched, neither while installing nor while it runs: the pages
+load their scripts, styles, fonts and the editor from the program itself.
+A map needs a tile source you name (“Maps”).
+
 For Windows, macOS and Linux on aarch64, build it yourself for now:
 `cargo build --release --locked -p no50kyear-cli` with the Rust version
 `rust-toolchain.toml` names.
+
+#### macOS
+
+With PostgreSQL 18 (for example `brew install postgresql@18`), the program
+in `/usr/local/bin`, and the launchd unit of `deploy/launchd`:
+
+    sudo dscl . -create /Groups/_no50kyear PrimaryGroupID 450
+    sudo dscl . -create /Users/_no50kyear UniqueID 450
+    sudo dscl . -create /Users/_no50kyear PrimaryGroupID 450
+    sudo dscl . -create /Users/_no50kyear UserShell /usr/bin/false
+    sudo dscl . -create /Users/_no50kyear NFSHomeDirectory /usr/local/var/no50kyear
+    sudo install -d -o _no50kyear -g _no50kyear -m 700 /usr/local/var/no50kyear
+    sudo install -d -o _no50kyear -g _no50kyear -m 750 /usr/local/var/log/no50kyear
+
+Write `/usr/local/etc/no50kyear/no50kyear.toml` (owned by root, group
+`_no50kyear`, mode 640) with `server.data_dir = "/usr/local/var/no50kyear"`
+and the database, run `no50kyear --config … init` once as `_no50kyear`
+with a superuser for that one run (`NO50KYEAR_DB_SUPERUSER`,
+`…_PASSWORD`): it makes the role passwords and keeps them in the data
+directory, where the service finds them without the superuser. Then
+
+    sudo install -m 644 org.no50kyear.server.plist /Library/LaunchDaemons/
+    sudo launchctl bootstrap system /Library/LaunchDaemons/org.no50kyear.server.plist
+
+The log is `/usr/local/var/log/no50kyear/no50kyear.log` (launchd opens it
+as `_no50kyear`, hence the directory of its own); `launchctl kickstart -k
+system/org.no50kyear.server` restarts it. The workflow “Platforms” of the
+repository does exactly this on a Mac of GitHub's.
+
+#### Windows
+
+PostgreSQL 18 from its Windows installer, then the program from a
+configuration file like the one above: `no50kyear --config … init`
+once, then `no50kyear --config … serve`. It does not run as a Windows
+service yet (PROGRESS Q160): start it with the task scheduler at boot, or
+keep it in a console. The workflow “Platforms” tests this on Windows.
 
 ### Against a PostgreSQL of your own
 
@@ -67,9 +126,8 @@ Then:
     no50kyear serve      # the web server and the job workers
 
 `deploy/systemd/no50kyear.service` and
-`deploy/launchd/org.no50kyear.server.plist` run it as a service. The
-systemd unit runs an instance on a Debian VM (`deploy/vm/`); the launchd
-unit is written and not yet tried on a clean machine.
+`deploy/launchd/org.no50kyear.server.plist` run it as a service; both are
+tested on clean systems (“Tested upgrades and platforms”).
 
 ### Settings
 
@@ -136,6 +194,8 @@ own.
 
 ## Upgrade
 
+0. Take a dump of the database (`pg_dump -Fc`, see “Backup”): it is the
+   way back (below).
 1. Stop the server.
 2. Replace the program.
 3. `no50kyear migrate`. It writes a backup of every workspace first
@@ -152,6 +212,42 @@ migration 9 adds constraints to existing columns: on a large installation
 `migrate` takes as long as that takes. Where existing values do not fit
 the type of their column (written past the pages, with SQL), migration 9
 says so in a notice and leaves that one constraint unvalidated.
+
+### Going back
+
+A migration is not undone by a newer program, and an older program
+refuses a database a newer one has migrated (“the database is at
+migration …, this release knows only up to …”). Two ways back, both
+tested for every release by `deploy/test-upgrade-all.sh`:
+
+- **The whole instance:** stop the server, drop the database and restore
+  the dump taken before (`pg_restore --create -d postgres before.dump`,
+  as a superuser), put the old program back and start it. Everything is as
+  it was before the upgrade; what was done since is lost.
+- **One workspace:** `migrate` wrote a backup of every workspace before it
+  changed anything (`before-migration-<n>-<time>/` in the backup
+  directory). The old program reads them: `no50kyear restore FILE
+  --organization N --as ADMIN` on an instance of the old release.
+
+### Tested upgrades and platforms
+
+`deploy/test-upgrade-all.sh` takes a database made by the program of each
+release — 0.1.0, 0.2.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.9.0 —
+with the sample and 20 000 more items with history, migrates it with this
+program, checks that records, views, forms, translations, history and rules
+are unchanged and that what later releases bring works on it, and goes back
+both ways above.
+
+| Platform | How it is tested | Service |
+|---|---|---|
+| Debian 12, 13; Ubuntu 22.04, 24.04 (x86_64) | `deploy/test-platforms.sh`: the package and `setup-local.sh` in a container that boots systemd and has no network | systemd, restart and reboot |
+| Container (podman, Docker) | `deploy/test.sh`, `deploy/test-tls.sh` | the container's |
+| macOS (Apple silicon) | workflow “Platforms”, a GitHub Mac | launchd |
+| Windows | workflow “Platforms”, a GitHub Windows machine | none yet (Q160) |
+| Linux aarch64 | built by CI, not run | — |
+
+A Debian VM runs an instance with the package and the systemd unit since
+0.4.
 
 ### From 0.1 to 0.2
 
@@ -259,7 +355,7 @@ install it again or restore it once to have them right.
 The steps are the same. Migration 36 adds three columns to
 `meta.organization` (its branding and logo); nothing else changes in the
 database. `deploy/test-upgrade.sh` migrates databases made by the
-binaries of 0.1.0, 0.4.0 to 0.7.0 and 0.8.1 to this one.
+binaries of every release to this one (“Tested upgrades and platforms”).
 
 New for operators: the administrators of a workspace see its backups on
 the page “Backups” (see “Backup” below) and can restore one from there;
@@ -755,8 +851,8 @@ What has been checked, and what is left, is in `docs/security-review.md`;
 
 ## Not in 0.9
 
-An interactive installer, a Windows service, single sign-on, signed
-releases, files in an S3 bucket in the released binaries (build with
-`--features s3` for that). The Debian package and its systemd unit run
-on a VM; the binaries for Windows and macOS are built in CI, and they and
-the launchd unit are not yet tried on a clean machine.
+An interactive installer (the Debian package has `setup-local.sh`), a
+Windows service, signed releases, files in an S3 bucket in the released
+binaries (build with `--features s3` for that), released binaries for
+Windows, macOS and Linux on aarch64 (built and, except aarch64, tested by
+the workflows; build them yourself).

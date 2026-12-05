@@ -27,7 +27,12 @@ send() { curl -sS -o "$WORK/answer" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$1
 fine() { [ "$1" -ge 200 ] && [ "$1" -lt 400 ]; }
 has() { page "$1" | grep -q "$2"; }
 
-csrf=$(page /login | grep -o 'name="_csrf" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//')
+outside() { # PAGE-FILE: a page, and nothing in it from another address
+  grep -q '<html' "$1" && ! grep -Eo '(src|href|action)="(https?:)?//[^"]*' "$1" | grep -v 'github.com/Bleiglanz'
+}
+page /login > "$WORK/login"
+check "/login loads nothing from elsewhere" outside "$WORK/login"
+csrf=$(cat "$WORK/login" | grep -o 'name="_csrf" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//')
 curl -sS -o /dev/null -b "$JAR" -c "$JAR" --data-urlencode "_csrf=$csrf" --data-urlencode "email=$EMAIL" \
   --data-urlencode "password=$(cat "$PASSWORD_FILE")" --data "next=" "$URL/login"
 TOKEN=$(page / | grep -o 'x-csrf-token&quot;:&quot;[^&]*' | head -1 | sed 's/.*&quot;//')
@@ -41,8 +46,8 @@ check "the items are shown" has "$APP/t/items/v/all" 'Hex nut'
 check "a record opens" has "$APP/t/items/r/2" 'Hex nut'
 check "a print layout is made" fine "$(send POST "$APP/t/purchase_orders/prints" 'name=Order')"
 check "an order prints" sh -c "curl -sS -b '$JAR' '$URL$APP/t/purchase_orders/r/1/print/order' | head -c 5 | grep -q '%PDF-'"
-for p in /login / "/w/$WS" "$APP/t/items/v/all" "$APP/model"; do
+for p in / "/w/$WS" "$APP/t/items/v/all" "$APP/model"; do
   page "$p" > "$WORK/page"
-  check "$p loads nothing from elsewhere" sh -c "! grep -Eo '(src|href|action)=\"(https?:)?//[^\"]*' '$WORK/page' | grep -v 'github.com/Bleiglanz'"
+  check "$p loads nothing from elsewhere" outside "$WORK/page"
 done
 exit $FAIL

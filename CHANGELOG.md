@@ -6,6 +6,17 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 ## Unreleased
 
+- **Upgrades and platforms tested** (step 8.7): every release (0.1.0 to
+  0.9.0) is upgraded to this one with a larger data set, and the way back
+  is tested both ways — the dump taken before, and the workspace backups
+  `migrate` writes, which the old release reads (operator guide, “Going
+  back”). The Debian package carries `/usr/share/no50kyear/setup-local.sh`,
+  which prepares PostgreSQL 18, the configuration, the database and the
+  service in one go; tested on Debian 12 and 13 and Ubuntu 22.04 and 24.04
+  without a network. macOS with launchd and Windows are tested on GitHub's
+  machines. Fixed: role passwords that `init` generated were not found by
+  later runs without the superuser; the launchd unit could not start
+  (its log was in a directory the service's user could not write).
 - **Connections to other systems** (step 8.1): administrators of a
   workspace make connections to web services (settings, “Connections”) —
   a base address, an authentication (a key in a header, a bearer token,

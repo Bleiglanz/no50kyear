@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# The upgrade from release 0.1.0 (plan 3.8): the binary of release 0.1.0
-# makes a database and installs the sample workspace in it through its
-# pages; the binary of this tree migrates that database and serves it.
+# The upgrade from an earlier release (plans 3.8 and 8.7): the binary of the
+# old release makes a database and installs the sample workspace in it
+# through its pages, and gets a data set of 20 000 more items with history;
+# the binary of this tree migrates that database and serves it.
 # Afterwards the records, views, form layouts and translations are what
 # they were, and what later releases bring (boards, calendars, print layouts,
 # live updates, comments, pages, public links, the data-model graph,
 # bundles, templates, the backups page, branding) works on the old workspace.
+# Then the way back (8.7): the old program refuses the migrated database;
+# the dump taken before the upgrade is restored and the old program serves
+# it as it was; and the backup `migrate` wrote of the workspace is restored
+# by the old program. `deploy/test-upgrade-all.sh` runs this for every
+# release.
 #
 #   deploy/test-upgrade.sh     needs cargo, curl, psql and the development
 #                              PostgreSQL 18 of docs/PROGRESS.md Q1 (DATABASE_URL)
@@ -16,7 +22,7 @@
 # ~/.cache/no50kyear/no50kyear-0.1.0 or named by NO50KYEAR_OLD_BINARY — or
 # that of 0.4.0 (the static binary of its release archive, which carries
 # its assets): NO50KYEAR_OLD_BINARY=~/.cache/no50kyear/no50kyear-0.4.0 (or
-# -0.5.0, -0.6.0, -0.7.0, -0.8.1). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
+# -0.2.0, -0.5.0, -0.6.0, -0.7.0, -0.8.0, -0.8.1, -0.9.0). The 0.1.0 binary is a debug build: it reads its assets at run time from the tree it
 # was built in, target/upgrade/src (assets/ and an empty
 # crates/no50kyear-web/), which `cargo clean` removes — put the assets of
 # the tag v0.1.0 back there, or every page of the old server panics. The database
@@ -58,15 +64,18 @@ fi
 # Where the old release leaves the database.
 case "$("$OLD" --version | awk '{print $2}')" in
   0.1.0) OLD_AT=10 ;;
+  0.2.0) OLD_AT=14 ;;
   0.4.0) OLD_AT=21 ;;
   0.5.0) OLD_AT=30 ;;
   0.6.0) OLD_AT=32 ;;
   0.7.0) OLD_AT=34 ;;
-  0.8.1) OLD_AT=35 ;;
-  *) echo "FAIL $OLD is not 0.1.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0 or 0.8.1"; exit 1 ;;
+  0.8.0|0.8.1) OLD_AT=35 ;;
+  0.9.0) OLD_AT=36 ;;
+  *) echo "FAIL $OLD is not a release this test knows"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
 NEW=$ROOT/target/debug/no50kyear
+NEW_AT=$(ls "$ROOT"/migrations/*.sql | wc -l)
 echo "old: $("$OLD" --version)   new: $("$NEW" --version)"
 
 rest="${ADMIN_URL#*://}"; userinfo="${rest%%@*}"; hostpart="${rest#*@}"; hostport="${hostpart%%/*}"
@@ -123,10 +132,18 @@ WS=$(q "SELECT max(id) FROM meta.workspace")
 APP=/w/$WS/a/inventory
 "$OLD" worker --once >/dev/null 2>&1 || true
 # Something written through the pages of 0.1: a record changed.
-check "0.1.0 changes a record" fine "$(send PATCH "$APP/t/items/r/2" '_form=1&rev=1&f.name=Hex+nut+M8+zinc&f.number=F-1002&f.category=%231&f.location=%231&f.stock=80&f.minimum_stock=100&f.active=true')"
+check "the old release changes a record" fine "$(send PATCH "$APP/t/items/r/2" '_form=1&rev=1&f.name=Hex+nut+M8+zinc&f.number=F-1002&f.category=%231&f.location=%231&f.stock=80&f.minimum_stock=100&f.active=true')"
+# A data set beyond the sample, written past the pages as a load of an old
+# installation might have been: 20 000 items, a quarter of them changed
+# once (history entries).
+ADMIN_ID=$(q "SELECT id FROM meta.usr WHERE email = 'admin@example.org'")
+check "20 000 items are added" q "INSERT INTO ws_${WS}_v.items (name, number, stock, minimum_stock, active, created_by, updated_by)
+  SELECT 'Load item ' || g, 'L-' || g, g % 500, 10, g % 7 <> 0, '$ADMIN_ID', '$ADMIN_ID' FROM generate_series(1, 20000) g"
+check "5 000 of them are changed" q "UPDATE ws_${WS}_v.items SET stock = stock + 1, updated_by = '$ADMIN_ID' WHERE number LIKE 'L-%' AND (substr(number, 3))::int % 4 = 0"
 stop
 
-snapshot() {
+snapshot() { # [WORKSPACE]
+  local WS=${1:-$WS}
   q "SELECT 'rows ' || string_agg(x, ' ' ORDER BY x) FROM (
        SELECT c.relname || '=' || (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM ws_${WS}_v.' || quote_ident(c.relname), false, true, '')))[1]::text AS x
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'ws_${WS}_v' AND c.relkind = 'v') y"
@@ -139,11 +156,16 @@ snapshot() {
 }
 snapshot > "$STATE/before"
 check "the old database is at migration $OLD_AT" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = "$OLD_AT"
-check "0.1.0 wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/before"
+check "the old release wrote the change of the record" grep -q 'Hex nut M8 zinc' "$STATE/before"
+check "the data set is there" test "$(q "SELECT count(*) FROM ws_${WS}_v.items WHERE number LIKE 'L-%'")" = 20000
 
 echo; echo "## this binary migrates it"
+# What the operator guide asks for before an upgrade: a dump of the database.
+check "a dump of the old database is taken" pg_dump -Fc -f "$STATE/before.dump" "$DB_URL"
 check "migrate" "$NEW" migrate
-check "the database is at migration 43" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 43
+PRE=$(ls "$STATE"/data/backups/before-migration-*/ws_"$WS"-*.zip 2>/dev/null | head -1)
+check "migrate wrote a backup of the workspace first" test -s "$PRE"
+check "the database is at migration $NEW_AT" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 43
 check "doctor finds nothing wrong" "$NEW" doctor
 snapshot > "$STATE/after"
 if diff -u "$STATE/before" "$STATE/after"; then ok "records, views, forms, translations, history and rules are unchanged"; else bad "something changed in the upgrade"; fi
@@ -198,6 +220,30 @@ check "its workspace shows the colour" sh -c "curl -sS -b '$JAR' '$URL/w/$WS' | 
 check "a backup of the old workspace is written" "$NEW" backup "$WS" --out "$STATE/after.zip"
 stop
 check "no error in the log of the server" sh -c "! grep -q '\"level\":\"ERROR\"' '$STATE/server.log'"
+
+echo; echo "## and back: rollback by restore"
+# The old program must not run on what it does not know.
+"$OLD" serve >"$STATE/refused.log" 2>&1 &
+REFUSED=$!
+if wait_http "$URL/healthz" 5; then bad "the old program serves the migrated database"; else ok "the old program refuses the migrated database"; fi
+kill "$REFUSED" 2>/dev/null; wait "$REFUSED" 2>/dev/null
+check "and says why" grep -q "this release knows only up to" "$STATE/refused.log"
+psql "$ADMIN_URL" -q -c 'DROP DATABASE no50kyear_upgrade WITH (FORCE)' >/dev/null
+check "the dump is restored" pg_restore --create --exit-on-error -d "$ADMIN_URL" "$STATE/before.dump"
+check "the database is at migration $OLD_AT again" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = "$OLD_AT"
+snapshot > "$STATE/back"
+if diff -u "$STATE/before" "$STATE/back"; then ok "the restored database is what the old release left"; else bad "the restored database differs"; fi
+check "the old program serves it again" serve "$OLD"
+login
+check "the items are shown by the old program" sh -c "curl -sS -b '$JAR' '$URL$APP/t/items/v/all' | grep -q 'Hex nut M8 zinc'"
+stop
+# The backup `migrate` wrote before it changed anything: the old program
+# reads it, as a new workspace beside the original.
+check "the old program restores the backup migrate wrote" "$OLD" restore "$PRE" --organization "$ORG" --as admin@example.org --name Restored
+WS2=$(q "SELECT max(id) FROM meta.workspace")
+grep -E '^(rows|names|translations|rules) ' "$STATE/before" > "$STATE/before.some"
+snapshot "$WS2" | grep -E '^(rows|names|translations|rules) ' > "$STATE/restored.some"
+if [ -s "$STATE/restored.some" ] && diff -u "$STATE/before.some" "$STATE/restored.some"; then ok "its records, names, translations and rules are those of the original"; else bad "the restored workspace differs"; fi
 
 echo; echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

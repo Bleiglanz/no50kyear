@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# No50kyear under systemd. Not yet run on a clean machine (docs/PROGRESS.md,
-# plan amendment 2); the installer flow around it is still open in ADR 5.
+# No50kyear under systemd. Installed by the Debian package and prepared by
+# its setup-local.sh; tested on Debian 12 and 13 and Ubuntu 22.04 and 24.04
+# by deploy/test-platforms.sh (plan 8.7), and in use on a Debian VM.
 #
 # Expects: the binary at /usr/bin/no50kyear, the configuration in
 # /etc/no50kyear/no50kyear.toml (readable by the group no50kyear only: it names
