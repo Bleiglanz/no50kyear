@@ -48,6 +48,9 @@ jobs:
           sudo dscl . -create /Users/_no50kyear PrimaryGroupID 450
           sudo dscl . -create /Users/_no50kyear UserShell /usr/bin/false
           sudo dscl . -create /Users/_no50kyear NFSHomeDirectory "$VAR"
+          sudo dscl . -create /Users/_no50kyear Password '*'
+          sudo dscacheutil -flushcache
+          id _no50kyear
           sudo install -d -o _no50kyear -g _no50kyear -m 700 "$VAR"
           for role in owner app auth; do
             head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' | sudo tee "$ETC/$role.pw" >/dev/null
@@ -80,7 +83,7 @@ jobs:
           sudo launchctl bootstrap system /Library/LaunchDaemons/org.no50kyear.server.plist
           alive() { sudo -u _no50kyear /usr/local/bin/no50kyear --config "$ETC/no50kyear.toml" doctor --alive; }
           for _ in $(seq 1 120); do alive && break; sleep 1; done
-          alive || { sudo tail -30 /usr/local/var/log/no50kyear.log; exit 1; }
+          alive || { sudo launchctl print system/org.no50kyear.server | head -60; sudo log show --last 3m --predicate 'process == "launchd"' 2>/dev/null | grep -i no50kyear | tail -20; exit 1; }
       - name: Smoke test
         run: |
           sudo cat "$ETC/admin-password" > "$RUNNER_TEMP/admin-password"
@@ -116,6 +119,7 @@ jobs:
         run: |
           D="$RUNNER_TEMP/no50kyear"; mkdir -p "$D"
           head -c 18 /dev/urandom | base64 | tr -d '\n/+=' > "$D/admin-password"
+          for role in owner app auth; do head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$D/$role.pw"; done
           cat > "$D/no50kyear.toml" <<EOF
           [server]
           listen = "127.0.0.1:8080"
@@ -126,6 +130,9 @@ jobs:
           port = 5433
           name = "no50kyear"
           tls = "off"
+          owner_password_file = '$D/owner.pw'
+          app_password_file = '$D/app.pw'
+          auth_password_file = '$D/auth.pw'
           EOF
           NO50KYEAR_DB_SUPERUSER=postgres NO50KYEAR_DB_SUPERUSER_PASSWORD=ci-superuser \
             NO50KYEAR_ADMIN_EMAIL=admin@example.org NO50KYEAR_ADMIN_PASSWORD="$(cat "$D/admin-password")" \
