@@ -61,14 +61,37 @@ pub fn load(flag: Option<&Path>) -> Result<(Config, String)> {
         },
     };
     let mut process = Process::default();
-    if let Some((data_dir, roles)) = config::role_passwords_to_generate(text.as_deref(), &process) {
+    if let Some((data_dir, roles, make)) =
+        config::role_passwords_to_generate(text.as_deref(), &process)
+    {
         for role in roles {
-            let path = generated_password(&data_dir, role)?;
-            process.added.insert(format!("{role}_FILE"), path);
+            if make {
+                let path = generated_password(&data_dir, role)?;
+                process.added.insert(format!("{role}_FILE"), path);
+            } else if let Some(path) = made_earlier(&data_dir, role) {
+                // `init` made it with the superuser; later runs need none.
+                process.added.insert(format!("{role}_FILE"), path);
+            }
         }
     }
     let config = config::load(text.as_deref(), &process).map_err(|e| anyhow!("{e}"))?;
     Ok((config, origin))
+}
+
+/// Where the generated password of a role is kept: `db-<role>.password` in
+/// the data directory. `role` is the environment name of the password.
+fn password_file(data_dir: &str, role: &str) -> std::path::PathBuf {
+    let name = role
+        .trim_start_matches("NO50KYEAR_DB_")
+        .trim_end_matches("_PASSWORD")
+        .to_ascii_lowercase();
+    Path::new(data_dir).join(format!("db-{name}.password"))
+}
+
+/// The file of a role's password if an earlier run made it.
+fn made_earlier(data_dir: &str, role: &str) -> Option<String> {
+    let path = password_file(data_dir, role);
+    path.is_file().then(|| path.display().to_string())
 }
 
 /// The file with the generated password of a role, made on first use (ADR 5
@@ -76,12 +99,8 @@ pub fn load(flag: Option<&Path>) -> Result<(Config, String)> {
 /// owner of the file only; never printed.
 fn generated_password(data_dir: &str, role: &str) -> Result<String> {
     use std::io::Write;
-    let name = role
-        .trim_start_matches("NO50KYEAR_DB_")
-        .trim_end_matches("_PASSWORD")
-        .to_ascii_lowercase();
     let dir = Path::new(data_dir);
-    let path = dir.join(format!("db-{name}.password"));
+    let path = password_file(data_dir, role);
     let shown = path.display().to_string();
     std::fs::create_dir_all(dir)
         .map_err(|e| anyhow!("cannot create the data directory {data_dir}: {e}\n"))?;

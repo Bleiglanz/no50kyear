@@ -39,7 +39,7 @@ jobs:
       - run: cargo build --release --locked -p no50kyear-cli
       - name: Install as the operator guide says
         run: |
-          sudo install -d /usr/local/bin "$ETC" /usr/local/var/log
+          sudo install -d /usr/local/bin "$ETC"
           sudo install -m 755 target/release/no50kyear /usr/local/bin/no50kyear
           # A system user and group for the service.
           sudo dscl . -create /Groups/_no50kyear PrimaryGroupID 450
@@ -52,9 +52,9 @@ jobs:
           sudo dscacheutil -flushcache
           id _no50kyear
           sudo install -d -o _no50kyear -g _no50kyear -m 700 "$VAR"
-          for role in owner app auth; do
-            head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' | sudo tee "$ETC/$role.pw" >/dev/null
-          done
+          sudo install -d -o _no50kyear -g _no50kyear -m 750 /usr/local/var/log/no50kyear
+          # The role passwords are made by init (with the superuser, once)
+          # and kept in the data directory; the service runs without one.
           head -c 18 /dev/urandom | base64 | tr -d '\n/+=' | sudo tee "$ETC/admin-password" >/dev/null
           sudo tee "$ETC/no50kyear.toml" >/dev/null <<EOF
           [server]
@@ -66,9 +66,6 @@ jobs:
           port = 5432
           name = "no50kyear"
           tls = "off"
-          owner_password_file = "$ETC/owner.pw"
-          app_password_file = "$ETC/app.pw"
-          auth_password_file = "$ETC/auth.pw"
           EOF
           sudo chown -R root:_no50kyear "$ETC"
           sudo chmod 640 "$ETC"/*
@@ -98,7 +95,7 @@ jobs:
           sudo launchctl bootout system/org.no50kyear.server
       - name: The log of the service
         if: always()
-        run: sudo tail -40 /usr/local/var/log/no50kyear.log || true
+        run: sudo tail -40 /usr/local/var/log/no50kyear/no50kyear.log || true
 
   windows:
     runs-on: windows-latest

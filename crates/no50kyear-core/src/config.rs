@@ -670,16 +670,19 @@ impl Loader<'_> {
     }
 }
 
-/// The role passwords No50kyear has to make itself (ADR 5 §2, Q46): when a
-/// superuser and a data directory are configured, a role password that is
-/// given nowhere is generated once and kept in a file there. Returns the
-/// data directory and, for each such role, the environment name of its
-/// password (`NO50KYEAR_DB_OWNER_PASSWORD`, …); None if nothing is to be made.
-/// A file that cannot be read as TOML is left to [`load`] to complain about.
+/// The role passwords No50kyear keeps itself (ADR 5 §2, Q46): a role
+/// password that is given nowhere is kept in a file of the data directory.
+/// Returns the data directory, for each such role the environment name of
+/// its password (`NO50KYEAR_DB_OWNER_PASSWORD`, …), and whether a file that
+/// is not there may be made: only with a superuser, who sets the roles'
+/// passwords; without one, a file `init` made earlier is used if it is
+/// there (PROGRESS Q160 c). None if there is no data directory or nothing
+/// is missing. A file that cannot be read as TOML is left to [`load`] to
+/// complain about.
 pub fn role_passwords_to_generate(
     file: Option<&str>,
     src: &dyn Source,
-) -> Option<(String, Vec<&'static str>)> {
+) -> Option<(String, Vec<&'static str>, bool)> {
     let raw: RawFile = match file {
         None => RawFile::default(),
         Some(text) => toml::from_str(text).ok()?,
@@ -689,9 +692,7 @@ pub fn role_passwords_to_generate(
         .var("NO50KYEAR_DATA_DIR")
         .filter(|v| !v.is_empty())
         .or(raw.server.data_dir)?;
-    if !set("NO50KYEAR_DB_SUPERUSER") && raw.database.superuser.is_none() {
-        return None;
-    }
+    let superuser = set("NO50KYEAR_DB_SUPERUSER") || raw.database.superuser.is_some();
     let d = &raw.database;
     let roles = [
         (
@@ -712,7 +713,7 @@ pub fn role_passwords_to_generate(
         .filter(|(name, in_file)| !in_file && !set(name) && !set(&format!("{name}_FILE")))
         .map(|(name, _)| name)
         .collect();
-    (!missing.is_empty()).then_some((data_dir, missing))
+    (!missing.is_empty()).then_some((data_dir, missing, superuser))
 }
 
 /// Builds the configuration from the text of the TOML file, if there is one,
@@ -1690,7 +1691,7 @@ mod tests {
     }
 
     #[test]
-    fn role_passwords_are_generated_only_with_a_superuser_and_a_data_directory() {
+    fn role_passwords_are_made_only_with_a_superuser_and_kept_in_the_data_directory() {
         let all = vec![
             "NO50KYEAR_DB_OWNER_PASSWORD",
             "NO50KYEAR_DB_APP_PASSWORD",
@@ -1702,24 +1703,32 @@ mod tests {
             ("NO50KYEAR_DATA_DIR", "/data"),
             ("NO50KYEAR_DB_SUPERUSER", "postgres"),
         ];
-        assert_eq!(with(&base), Some(("/data".to_string(), all.clone())));
+        assert_eq!(with(&base), Some(("/data".to_string(), all.clone(), true)));
         // A password that is given, as a value or as a file, is not made.
         let mut given = base.to_vec();
         given.push(("NO50KYEAR_DB_APP_PASSWORD", "mine"));
         given.push(("NO50KYEAR_DB_AUTH_PASSWORD_FILE", "/run/secrets/auth"));
         assert_eq!(
             with(&given),
-            Some(("/data".to_string(), vec!["NO50KYEAR_DB_OWNER_PASSWORD"]))
+            Some((
+                "/data".to_string(),
+                vec!["NO50KYEAR_DB_OWNER_PASSWORD"],
+                true
+            ))
         );
-        // Without a superuser nobody could set them; without a directory there is no place to keep them.
-        assert_eq!(with(&[("NO50KYEAR_DATA_DIR", "/data")]), None);
+        // Without a superuser nobody could set them: files made earlier
+        // are used, none is made; without a directory there is no place.
+        assert_eq!(
+            with(&[("NO50KYEAR_DATA_DIR", "/data")]),
+            Some(("/data".to_string(), all.clone(), false))
+        );
         assert_eq!(with(&[("NO50KYEAR_DB_SUPERUSER", "postgres")]), None);
         assert_eq!(with(&[]), None);
         // The same from the file; all three given there: nothing to make.
         let file = "[server]\ndata_dir = \"/var/lib/no50kyear\"\n[database]\nsuperuser = \"postgres\"\nowner_password = \"x\"\n";
         assert_eq!(
             role_passwords_to_generate(Some(file), &env(&[])),
-            Some(("/var/lib/no50kyear".to_string(), all[1..].to_vec()))
+            Some(("/var/lib/no50kyear".to_string(), all[1..].to_vec(), true))
         );
         let full = format!("{file}app_password_file = \"/a\"\nauth_password = \"y\"\n");
         assert_eq!(role_passwords_to_generate(Some(&full), &env(&[])), None);
