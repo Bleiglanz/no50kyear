@@ -1307,7 +1307,7 @@ drei Dokumente gibt es nur auf Englisch.
   sehen dürfen. Die Betreiber der Installation müssen ihn zuerst
   erlauben.
 
-## Bekannte Unterschiede (1.0)
+## Bekannte Unterschiede (1.3)
 
 No50kyear deckt den Funktionsumfang der generischen Low-Code-Datenbank
 ab, an der es gemessen wurde (`parity.csv` nennt jede Funktion und die
@@ -1326,8 +1326,9 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 
 **Nicht gebaut**
 
-- Das KI-Modul (Apps im Chat bauen, vorgeschlagene Felder und
-  Beispieldaten, KI-Funktionen in Skripten).
+- Vom KI-Modul („KI“, ab 1.1): eine App im Gespräch bauen (ein Vorschlag
+  ist eine Anfrage, die vor dem Anlegen geprüft wird), Beispieldaten und
+  `nx.ai` in Server-Skripten.
 - Der Import aus der generischen Low-Code-Datenbank (kommt zuletzt).
 - Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
   vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für

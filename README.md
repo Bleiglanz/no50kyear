@@ -38,7 +38,8 @@ One program, one PostgreSQL database, nothing else to run.
   view. Roles and rules per table (read, create, edit, delete, with
   conditions on the record), limits on fields and apps — enforced by
   PostgreSQL itself, the same in pages, exports, files and the API.
-  Sign-in with an optional second step (an authenticator app).
+  Sign-in with an optional second step (an authenticator app), or single
+  sign-on through an OpenID Connect provider.
 - **Automate** — automations of a table (when a record is made, changed
   or deleted, or on a schedule: set fields, make, change or delete
   records, refuse a change, send mails, attach a PDF, call a webhook, run
@@ -49,12 +50,20 @@ One program, one PostgreSQL database, nothing else to run.
   over pages, totals and page numbers, as PDF, in German or English.
 - **Share** — an app as a bundle to take to another workspace or
   instance, templates of an organization and a template gallery.
-- **Connect** — a REST API with keys and an OpenAPI description (records
-  and structure), readable views in the database and an optional
-  read-only database login for reporting tools.
-- **Run** — `setup`, `init`, `doctor`, `migrate`, `backup`, `restore`, `bundle` in
-  the same program; nightly backups; a container image, a Debian package,
-  systemd and launchd units; metrics for Prometheus.
+- **Connect** — a REST API with keys and an OpenAPI description (records,
+  structure, scripts, pages, reports), an MCP server for AI assistants,
+  connections to other services with tables synced from and to them,
+  readable views in the database and an optional read-only database
+  login for reporting tools.
+- **Ask** (optional) — with a language model of your choice (one that
+  speaks the OpenAI API, or Claude): tables and fields proposed from a
+  description, a filter from a sentence, scripts written from a request,
+  and `nx.ai` in page scripts. Off until a workspace's administrators
+  switch it on; what it proposes is checked like your own input.
+- **Run** — `setup`, `init`, `doctor`, `migrate`, `backup`, `restore`,
+  `bundle` in the same program; nightly backups; on Linux, Windows and
+  macOS: a container image, a Debian package, a systemd unit, a Windows
+  service and a launchd unit; metrics for Prometheus.
 
 The interface is in German and English. A sample workspace ("Inventory":
 items, suppliers, purchase orders, stock movements) can be installed with
@@ -152,7 +161,7 @@ The crates under `crates/`: `core` (types, expressions, messages, no I/O),
 `jobs`, `files`, `ddl` (the only place that changes structure), `query`
 (SQL for user tables), `records` (the record service), `pdf`, `script` (the
 scripts of apps), `web` (pages),
-`api` (REST) and `cli` (the binary).
+`api` (REST and MCP) and `cli` (the binary).
 
 ## Licence
 

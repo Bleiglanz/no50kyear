@@ -1142,7 +1142,7 @@ release keeps stable is in [versions and compatibility](../versioning.md).
   people who may see everything. Whoever runs the installation has to
   allow it first.
 
-## Known differences (1.0)
+## Known differences (1.3)
 
 No50kyear covers the feature set of the generic Low Code Database it was
 measured against (`parity.csv` names each feature and the tests that
@@ -1159,8 +1159,9 @@ hold it). Where it does something differently or not at all:
 
 **Not built**
 
-- The AI module (app building in a chat, proposed fields and sample
-  data, AI functions in scripts).
+- Of the AI module (“AI”, since 1.1): building an app in a conversation
+  (a proposal is one request, reviewed before it is made), sample data,
+  and `nx.ai` in server scripts.
 - The importer from the generic Low Code Database (comes last).
 - Radar charts, tree maps and the other chart kinds beyond the nine
   there are; scheduling in the Gantt chart (dates are never moved for

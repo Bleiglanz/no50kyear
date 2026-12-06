@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## State of the repository
 
-No50kyear is a self-hostable relational low-code platform covering the generic Low Code Database 4 feature set, in construction. Step 0 (spikes, ADRs 1–11, frozen expression AST v1 and `meta` catalog v1) is finished; releases 0.1, 0.2 and 0.4 to 0.9 are out, step 8 is under way (the importer of step 4 comes last). `docs/PROGRESS.md` has the current state and the open questions; read it first.
+No50kyear is a self-hostable relational low-code platform covering the generic Low Code Database 4 feature set, in construction. Step 0 (spikes, ADRs 1–11, frozen expression AST v1 and `meta` catalog v1) is finished; releases 0.1, 0.2, 0.4 to 0.9 and 1.0 to 1.3 are out (1.0 ended step 8; 1.1 brought the AI module, 1.3 the small gaps of the user guides); the importer of step 4 comes last. `docs/PROGRESS.md` has the current state and the open questions; read it first.
 
 What exists in code:
 
