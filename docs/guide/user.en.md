@@ -562,6 +562,16 @@ Administrators always may.
   change to a field that may not be changed now is refused. These
   conditions belong to the form; a cell of the grid or the REST API is
   held to the permissions of the table, not to them.
+- **Since 1.2** a whole **section** can be shown only if one test holds;
+  its fields are then treated like fields that are not shown. Items and
+  sections are **dragged** by their handle (⠿) in the designer; the
+  arrows still work. A form can show the **record a link leads to**
+  (“the linked record, shown”): a few of its fields as you may read them
+  and a link that opens it. Besides the default layout a table can have
+  **layouts for roles**: “New layout” with a name, then the roles it is
+  for. A member with one of them sees that layout (the first by name if
+  several fit); a layout says where things stand, not who may read or
+  change them.
 
 ### Pages (since 0.4)
 
@@ -1115,9 +1125,8 @@ hold it). Where it does something differently or not at all:
   data, AI functions in scripts).
 - The importer from the generic Low Code Database (comes last).
 - Nesting a subtable under its parent in the list of tables.
-- An embedded form for a linked record; dragging in the form layout
-  designer; grids edited in place in a form; conditions on sections;
-  form layouts per role.
+- Editing a linked record inside the form of another (it is shown, and
+  opened to be changed); grids edited in place in a form.
 - View-local logic columns; resizing and reordering columns by dragging.
 - Entering choice options as JSON.
 - Charts other than bar, line and pie; Gantt milestones, baselines and

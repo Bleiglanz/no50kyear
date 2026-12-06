@@ -326,7 +326,7 @@ async fn a_form_is_laid_out_by_an_administrator_and_shown_to_each_as_they_may_re
     );
     assert_eq!(
         plain
-            .get(&site, "/w/4/a/lab/t/items/forms/other")
+            .get(&site, "/w/4/a/lab/t/items/forms/Not%20a%20name")
             .await
             .status,
         StatusCode::NOT_FOUND
@@ -434,4 +434,125 @@ async fn a_field_of_the_form_is_shown_or_changed_only_where_its_condition_holds(
     );
     let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
     assert!(form.body.contains("kept"), "{}", form.body);
+}
+
+/// Release 1.2 (PROGRESS Q166 (9), (10)): a section shown only where its
+/// condition holds (its fields then not taken), a linked record shown in
+/// the form as its reader sees it, items moved by dragging, and a layout
+/// for members of some roles.
+#[tokio::test]
+async fn sections_have_conditions_layouts_go_by_role_and_a_linked_record_is_shown_in_the_form() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let layout = "t.0.label=&t.0.s.0.label=&t.0.s.0.columns=1\
+        &t.0.s.0.i.0.kind=field&t.0.s.0.i.0.field=name&t.0.s.0.i.0.label=&t.0.s.0.i.0.width=1\
+        &t.0.s.0.i.1.kind=field&t.0.s.0.i.1.field=stock&t.0.s.0.i.1.label=&t.0.s.0.i.1.width=1\
+        &t.0.s.1.label=Stocked&t.0.s.1.columns=1&t.0.s.1.vf=stock&t.0.s.1.vt=gt&t.0.s.1.vv=0\
+        &t.0.s.1.i.0.kind=field&t.0.s.1.i.0.field=notes&t.0.s.1.i.0.label=&t.0.s.1.i.0.width=1";
+    let saved = olga.put(&site, EDITOR, layout).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let made = olga
+        .post(
+            &site,
+            &format!("{TABLE}/records?view=all"),
+            "_form=1&back=&f.name=Empty&f.stock=0&f.notes=not+taken",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT coalesce(notes, '-') FROM ws_4_v.items WHERE name = 'Empty'"
+        )
+        .await,
+        "-"
+    );
+    let mut page = Browser::of(&site, "olga").await;
+    let form = page.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(
+        form.body.contains("nx-form-section nx-cond"),
+        "{}",
+        form.body
+    );
+
+    // Dragged: the stock to the start of the second section.
+    let moved = page
+        .get(&site, &format!("{EDITOR}?{layout}&do=move%3A0.0.1%3E0.1.0"))
+        .await;
+    assert!(
+        moved
+            .body
+            .contains("name=\"t.0.s.1.i.0.field\" value=\"stock\""),
+        "{}",
+        moved.body
+    );
+    assert!(moved.body.contains("data-drag=\"0.1.0\""));
+    assert!(moved.body.contains("js/formdesign."));
+
+    // A layout for viewers: only the name. Without roles it is refused.
+    let mine = "/w/4/a/lab/t/items/forms/for_viewers";
+    let only_name = "t.0.label=&t.0.s.0.label=&t.0.s.0.columns=1\
+        &t.0.s.0.i.0.kind=field&t.0.s.0.i.0.field=name&t.0.s.0.i.0.label=&t.0.s.0.i.0.width=1";
+    let refused = olga.put(&site, mine, only_name).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        refused.body.contains("Choose the roles"),
+        "{}",
+        refused.body
+    );
+    let mut bob = Browser::of(&site, "bob").await;
+    let before = bob.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(
+        before.body.contains("nx-field-value\" data-f=\"stock\""),
+        "{}",
+        before.body
+    );
+    let saved = olga
+        .put(&site, mine, &format!("{only_name}&roles=viewer"))
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let after = bob.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(
+        !after.body.contains("nx-field-value\" data-f=\"stock\""),
+        "{}",
+        after.body
+    );
+    let mut alice = Browser::of(&site, "alice").await;
+    let editor_form = alice.get(&site, &format!("{TABLE}/v/all/r/1")).await;
+    assert!(editor_form.body.contains("name=\"f.stock\""));
+    let listed = page.get(&site, EDITOR).await;
+    assert!(listed.body.contains("forms/for_viewers"), "{}", listed.body);
+
+    // The part's form shows its item, as each reads it.
+    let parts = "t.0.label=&t.0.s.0.label=&t.0.s.0.columns=1\
+        &t.0.s.0.i.0.kind=field&t.0.s.0.i.0.field=name&t.0.s.0.i.0.label=&t.0.s.0.i.0.width=1\
+        &t.0.s.0.i.1.kind=embedded&t.0.s.0.i.1.field=item";
+    let saved = olga
+        .put(&site, "/w/4/a/lab/t/parts/forms/default", parts)
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let part = alice.get(&site, "/w/4/a/lab/t/parts/v/all/r/1").await;
+    assert!(
+        part.body.contains("/w/4/a/lab/t/items/r/1/card"),
+        "{}",
+        part.body
+    );
+    let card = alice.get(&site, "/w/4/a/lab/t/items/r/1/card").await;
+    assert_eq!(card.status, StatusCode::OK);
+    assert!(card.body.contains("Bolt") && card.body.contains("classified"));
+    let card = bob.get(&site, "/w/4/a/lab/t/items/r/1/card").await;
+    assert!(card.body.contains("Bolt") && !card.body.contains("classified"));
+    let none = alice.get(&site, "/w/4/a/lab/t/items/r/99/card").await;
+    assert_eq!(none.status, StatusCode::NOT_FOUND);
+    // An embedded item names a link to one record.
+    let wrong = olga
+        .put(
+            &site,
+            "/w/4/a/lab/t/parts/forms/default",
+            &parts
+                .replace("field=item", "field=name")
+                .replace("i.0.field=name", "i.0.field=item"),
+        )
+        .await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
 }

@@ -1256,6 +1256,7 @@ is_me = "ist der aktuelle Benutzer"
 not_me = "ist nicht der aktuelle Benutzer"
 
 [record]
+open_linked = "Öffnen"
 new = "Neuer Datensatz"
 title = "Datensatz {id}"
 changed = "Zuletzt geändert: {when}"
@@ -1599,6 +1600,15 @@ revoke = "Beenden"
 revoke_confirm = "Diesen Schlüssel beenden? Programme, die ihn benutzen, funktionieren sofort nicht mehr."
 
 [form_layout]
+layouts = "Layouts:"
+default = "Standard"
+new = "Neues Layout"
+new_name = "Name, z. B. fuer_vertrieb"
+roles = "Für Mitglieder mit einer dieser Rollen"
+roles_hint = "Mitglieder mit einer dieser Rollen sehen dieses Layout statt des Standards (das erste nach Namen, wenn mehrere passen). Ein Layout sagt, wo etwas steht, nicht, wer es lesen oder ändern darf."
+section_visible_if = "Den Abschnitt nur zeigen, wenn"
+embedded = "der verknüpfte Datensatz, im Formular gezeigt"
+add_embedded = "{field}: der verknüpfte Datensatz, gezeigt"
 visible_if = "Nur gezeigt, wenn"
 editable_if = "Nur änderbar, wenn"
 help_title = "So funktioniert diese Seite"
@@ -1638,6 +1648,9 @@ component = "Eigene Komponente"
 add_component = "Komponente: {component}"
 
 [error.form]
+roles_not_valid = "Wählen Sie Rollen dieses Arbeitsbereichs."
+roles_missing = "Wählen Sie die Rollen, für die dieses Layout ist."
+name_not_valid = "Der Name eines Layouts hat Kleinbuchstaben, Ziffern und _ und beginnt mit einem Buchstaben."
 condition_not_valid = "Eine Bedingung des Feldes „{field}“ ist unvollständig oder passt nicht zu ihrem Feld."
 not_found = "Dieses Formular gibt es nicht."
 size_not_valid = "Ein Formular hat 1 bis 10 Reiter, ein Reiter bis zu 20 Abschnitte mit 1 bis 4 Spalten, ein Abschnitt bis zu 100 Einträge; Namen haben höchstens 200 Zeichen."

@@ -301,3 +301,11 @@ fieldset.nx-signature > legend { padding: 0; }
 .nx-map-point.nx-map-purple { stroke: var(--nx-c-purple); fill: var(--nx-c-purple); }
 .nx-map-point.nx-map-pink { stroke: var(--nx-c-pink); fill: var(--nx-c-pink); }
 .nx-map-point.nx-map-gray { stroke: var(--nx-c-gray); fill: var(--nx-c-gray); }
+/* Release 1.2: dragging in the form designer, embedded linked records. */
+#nx-form-layout .nx-drag-handle { cursor: grab; color: var(--nx-muted, #888); padding: 0 0.3rem; user-select: none; }
+.nx-form-layouts { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.8rem; }
+.nx-form-layouts a[aria-current] { font-weight: 600; }
+.nx-embedded-card { border: 1px solid var(--nx-line); border-radius: 6px; padding: 0.5rem 0.7rem; }
+.nx-embedded-fields { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.4rem; }
+.nx-embedded-fields dt { color: var(--nx-muted, #666); }
+.nx-embedded-fields dd { margin: 0; }

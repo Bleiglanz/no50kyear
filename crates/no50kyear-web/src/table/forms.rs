@@ -204,6 +204,7 @@ fn read(pairs: &[(String, String)]) -> Option<FormDef> {
                     },
                     "separator" => FormItem::Separator,
                     "links" => FormItem::Links { field },
+                    "embedded" => FormItem::Embedded { field },
                     "button" => FormItem::Button {
                         label: text(format!("{item}label")),
                         script: text(format!("{item}script")),
@@ -241,6 +242,9 @@ fn read(pairs: &[(String, String)]) -> Option<FormDef> {
                 label: text(format!("{section}label")),
                 columns: text(format!("{section}columns")).parse().unwrap_or(1),
                 items,
+                // Kept as it comes; `save` reads the one-test controls into it.
+                visible_if: sent(pairs, &format!("{section}vis"))
+                    .and_then(|c| serde_json::from_str(c).ok()),
             });
         }
         tabs.push(FormTab {
@@ -248,7 +252,12 @@ fn read(pairs: &[(String, String)]) -> Option<FormDef> {
             sections,
         });
     }
-    Some(FormDef { tabs })
+    let roles = pairs
+        .iter()
+        .filter(|(n, _)| n == "roles")
+        .map(|(_, v)| v.clone())
+        .collect();
+    Some(FormDef { tabs, roles })
 }
 
 /// The form as it is without a layout: every field with a column, then
@@ -288,8 +297,10 @@ fn automatic(place: &Place) -> FormDef {
                 label: String::new(),
                 columns: 1,
                 items,
+                visible_if: None,
             }],
         }],
+        roles: Vec::new(),
     }
 }
 
@@ -317,6 +328,7 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
                     label: String::new(),
                     columns: 1,
                     items: Vec::new(),
+                    visible_if: None,
                 });
             }
         }
@@ -332,6 +344,9 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
                     read_only: false,
                 }),
                 Some(("links", name)) => Some(FormItem::Links {
+                    field: name.to_string(),
+                }),
+                Some(("embedded", name)) => Some(FormItem::Embedded {
                     field: name.to_string(),
                 }),
                 _ if what == "heading" => Some(FormItem::Heading {
@@ -366,6 +381,9 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
                 swap(&mut section.items, *k, verb == "down");
             }
         }
+        // A drag (assets/js/formdesign.js): `move:<from>><to>`, both paths
+        // of items or both of sections; `to` may be one past the end.
+        ("move", _) => moved(def, path),
         ("del", [i]) if *i < def.tabs.len() => {
             def.tabs.remove(*i);
         }
@@ -388,6 +406,50 @@ fn act(def: &mut FormDef, action: &str, pairs: &[(String, String)]) {
     }
 }
 
+/// Moves an item or a section from one place to another: it takes the
+/// place of the one it was dropped on (one past the end: the end).
+fn moved(def: &mut FormDef, path: &str) {
+    let Some((from, to)) = path.split_once('>') else {
+        return;
+    };
+    let parse = |p: &str| -> Vec<usize> { p.split('.').filter_map(|n| n.parse().ok()).collect() };
+    match (parse(from).as_slice(), parse(to).as_slice()) {
+        ([i, j, k], [i2, j2, k2]) => {
+            let Some(item) = def
+                .tabs
+                .get_mut(*i)
+                .and_then(|t| t.sections.get_mut(*j))
+                .filter(|s| *k < s.items.len())
+                .map(|s| s.items.remove(*k))
+            else {
+                return;
+            };
+            match def.tabs.get_mut(*i2).and_then(|t| t.sections.get_mut(*j2)) {
+                Some(target) => target.items.insert((*k2).min(target.items.len()), item),
+                // Nowhere to go: back where it was.
+                None => def.tabs[*i].sections[*j].items.insert(*k, item),
+            }
+        }
+        ([i, j], [i2, j2]) => {
+            let Some(section) = def
+                .tabs
+                .get_mut(*i)
+                .filter(|t| *j < t.sections.len())
+                .map(|t| t.sections.remove(*j))
+            else {
+                return;
+            };
+            match def.tabs.get_mut(*i2) {
+                Some(target) => target
+                    .sections
+                    .insert((*j2).min(target.sections.len()), section),
+                None => def.tabs[*i].sections.insert(*j, section),
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The names of the fields a layout places.
 fn placed(def: &FormDef) -> Vec<&str> {
     def.tabs
@@ -395,7 +457,9 @@ fn placed(def: &FormDef) -> Vec<&str> {
         .flat_map(|t| &t.sections)
         .flat_map(|s| &s.items)
         .filter_map(|item| match item {
-            FormItem::Field { field, .. } | FormItem::Links { field } => Some(field.as_str()),
+            FormItem::Field { field, .. }
+            | FormItem::Links { field }
+            | FormItem::Embedded { field } => Some(field.as_str()),
             _ => None,
         })
         .collect()
@@ -403,14 +467,17 @@ fn placed(def: &FormDef) -> Vec<&str> {
 
 fn editor(
     place: &Place,
+    name: &str,
     def: &FormDef,
     rev: Option<i64>,
     saved: bool,
+    roles: &[(String, String)],
     problems: &Problems,
 ) -> Markup {
     let inside = place.inside;
     let l = inside.visitor.locale;
-    let address = format!("{}/forms/default", place.base());
+    let address = format!("{}/forms/{name}", place.base());
+    let layouts = inside.catalog.forms(place.table.id);
     let fields: Vec<&Field> = place
         .table
         .fields
@@ -465,20 +532,45 @@ fn editor(
                 li { (i18n::t(l, "form_layout.help_save")) }
             }
         }
-        @if let Some(problem) = problems.field("layout") {
+        // The layouts of the table (release 1.2): the default one, and
+        // others for members of some roles.
+        nav.nx-form-layouts {
+            span.nx-note { (i18n::t(l, "form_layout.layouts")) " " }
+            a href={ (place.base()) "/forms/default" } aria-current=[(name == "default").then_some("page")] { (i18n::t(l, "form_layout.default")) }
+            @for other in layouts.iter().filter(|f| !f.is_default) {
+                " · " a href={ (place.base()) "/forms/" (other.name) } aria-current=[(other.name == name).then_some("page")] { (other.name) }
+            }
+            form.nx-inline method="get" action=(address) hx-get=(address) hx-target="#nx-content" {
+                input type="text" name="open" pattern="[a-z][a-z0-9_]*" aria-label=(i18n::t(l, "form_layout.new_name")) placeholder=(i18n::t(l, "form_layout.new_name"));
+                button type="submit" { (i18n::t(l, "form_layout.new")) }
+            }
+        }
+        @if let Some(problem) = problems.field("layout").or(problems.field("roles")).or(problems.field("name")) {
             p.nx-message-error role="alert" { (problem) }
         }
         form.nx-form #nx-form-layout method="get" action=(address) hx-get=(address) hx-target="#nx-content" {
             (form_start(&inside.principal.csrf(), problems))
             @if let Some(rev) = rev { input type="hidden" name="rev" value=(rev); }
+            @if name != "default" {
+                fieldset.nx-view-part {
+                    legend { (i18n::t(l, "form_layout.roles")) }
+                    p.nx-note { (i18n::t(l, "form_layout.roles_hint")) }
+                    @for (token, label) in roles {
+                        label.nx-check {
+                            input type="checkbox" name="roles" value=(token) checked[def.roles.contains(token)];
+                            span { (label) }
+                        }
+                    }
+                }
+            }
             @for (i, tab) in def.tabs.iter().enumerate() {
                 fieldset.nx-view-part data-tab=(i) {
                     legend { (i18n::t_with(l, "form_layout.tab", &[("n", (i + 1).to_string())])) " " (moves(i.to_string())) }
                     (field(&i18n::t(l, "form_layout.tab_label"), &format!("t.{i}.label"), "text", &tab.label, false, &Problems::none()))
                     @for (j, section) in tab.sections.iter().enumerate() {
                         @let at = format!("t.{i}.s.{j}");
-                        fieldset.nx-view-part data-section=(j) {
-                            legend { (i18n::t_with(l, "form_layout.section", &[("n", (j + 1).to_string())])) " " (moves(format!("{i}.{j}"))) }
+                        fieldset.nx-view-part data-section=(j) data-drag=(format!("{i}.{j}")) {
+                            legend { span.nx-drag-handle aria-hidden="true" { "⠿" } " " (i18n::t_with(l, "form_layout.section", &[("n", (j + 1).to_string())])) " " (moves(format!("{i}.{j}"))) }
                             (field(&i18n::t(l, "form_layout.section_label"), &format!("{at}.label"), "text", &section.label, false, &Problems::none()))
                             label.nx-field {
                                 span.nx-field-label { (i18n::t(l, "form_layout.columns")) }
@@ -488,9 +580,28 @@ fn editor(
                                     }
                                 }
                             }
+                            // When the section is shown (release 1.2): one test of one field.
+                            @let shown = section.visible_if.as_ref().and_then(|c| shown_test(place, c));
+                            @let label = i18n::t(l, "form_layout.section_visible_if");
+                            div.nx-form-condition {
+                                span.nx-note { (label) }
+                                select name={ (at) ".vf" } aria-label=(label) {
+                                    option value="" { "—" }
+                                    @for f in fields.iter().filter(|f| f.physical_column.is_some() && no50kyear_core::expr::Ty::of(f.ty).is_some()) {
+                                        option value=(f.internal_name) selected[shown.as_ref().is_some_and(|s| s.0 == f.internal_name)] { (f.name) }
+                                    }
+                                }
+                                select name={ (at) ".vt" } aria-label=(i18n::t(l, "highlight.test")) {
+                                    @for (test, text) in CONDITION_TESTS.iter().map(|t| (*t, condition_test_label(l, t))) {
+                                        option value=(test) selected[shown.as_ref().is_some_and(|s| s.1 == test)] { (text) }
+                                    }
+                                }
+                                input type="text" name={ (at) ".vv" } value=(shown.as_ref().map_or("", |s| s.2.as_str())) aria-label=(i18n::t(l, "highlight.value"));
+                            }
                             @for (k, item) in section.items.iter().enumerate() {
                                 @let it = format!("{at}.i.{k}");
-                                div.nx-row data-item=(k) {
+                                div.nx-row data-item=(k) data-drag=(format!("{i}.{j}.{k}")) {
+                                    span.nx-drag-handle aria-hidden="true" { "⠿" }
                                     @match item {
                                         FormItem::Field { field: name, label, width, read_only, visible_if, editable_if } => {
                                             input type="hidden" name={ (it) ".kind" } value="field";
@@ -532,6 +643,12 @@ fn editor(
                                             input type="hidden" name={ (it) ".field" } value=(name);
                                             span.nx-row-name { (name_of(name)) }
                                             span.nx-note { (i18n::t(l, "form_layout.links")) }
+                                        }
+                                        FormItem::Embedded { field: name } => {
+                                            input type="hidden" name={ (it) ".kind" } value="embedded";
+                                            input type="hidden" name={ (it) ".field" } value=(name);
+                                            span.nx-row-name { (name_of(name)) }
+                                            span.nx-note { (i18n::t(l, "form_layout.embedded")) }
                                         }
                                         FormItem::Heading { text } => {
                                             input type="hidden" name={ (it) ".kind" } value="heading";
@@ -579,6 +696,11 @@ fn editor(
                                         @if f.ty == FieldType::LinkMany || f.physical_column.is_some() {
                                             option value={ (kind) ":" (f.internal_name) } { (f.name) }
                                         }
+                                        @if f.ty == FieldType::LinkOne {
+                                            option value={ "embedded:" (f.internal_name) } {
+                                                (i18n::t_with(l, "form_layout.add_embedded", &[("field", f.name.clone())]))
+                                            }
+                                        }
                                     }
                                     option value="heading" { (i18n::t(l, "form_layout.heading")) }
                                     option value="separator" { (i18n::t(l, "form_layout.separator")) }
@@ -620,8 +742,8 @@ fn editor(
     }
 }
 
-fn only_default(form: &str, inside: &Inside) -> Result<(), Box<Response>> {
-    if form == "default" {
+fn known_name(form: &str, inside: &Inside) -> Result<(), Box<Response>> {
+    if no50kyear_core::catalog::is_internal_name(form) {
         Ok(())
     } else {
         let e = Error::new(ErrorKind::NotFound, "form.not_found");
@@ -630,6 +752,7 @@ fn only_default(form: &str, inside: &Inside) -> Result<(), Box<Response>> {
 }
 
 /// The editor: the saved layout, or what its controls say after a button.
+/// A name no layout has yet starts from the default layout (release 1.2).
 pub async fn show(
     State(state): State<AppState>,
     session: SessionTx,
@@ -637,12 +760,29 @@ pub async fn show(
     Query(pairs): Query<Vec<(String, String)>>,
 ) -> Response {
     builder!(state, session, ws, app, table => inside, place);
-    if let Err(answer) = only_default(&form, &inside) {
+    if let Err(answer) = known_name(&form, &inside) {
         return *answer;
     }
+    // "New layout": to its own address.
+    if let Some(open) = sent(&pairs, "open")
+        .map(str::trim)
+        .filter(|o| !o.is_empty())
+    {
+        if !no50kyear_core::catalog::is_internal_name(open) {
+            let e = Error::not_valid(vec![no50kyear_core::FieldError::new(
+                "name",
+                "form.name_not_valid",
+            )]);
+            return respond(&e, &inside.visitor);
+        }
+        return page::go(&inside.visitor, &format!("{}/forms/{open}", place.base()));
+    }
     let l = inside.visitor.locale;
-    let saved = inside.catalog.form(place.table.id);
-    let stored = saved.and_then(|f| f.definition());
+    let layouts = inside.catalog.forms(place.table.id);
+    let saved = layouts.iter().copied().find(|f| f.name == form);
+    let stored = saved
+        .or_else(|| inside.catalog.form(place.table.id))
+        .and_then(|f| f.definition());
     let mut def = read(&pairs).or(stored).unwrap_or_else(|| automatic(&place));
     if let Some(action) = sent(&pairs, "do") {
         act(&mut def, action, &pairs);
@@ -650,6 +790,7 @@ pub async fn show(
     let rev = sent(&pairs, "rev")
         .and_then(|r| r.parse().ok())
         .or(saved.map(|f| f.rev));
+    let roles = crate::members::role_choices(&state, &inside).await;
     inside.page(
         &i18n::t_with(
             l,
@@ -657,7 +798,15 @@ pub async fn show(
             &[("table", place.table.name.clone())],
         ),
         Some(&app),
-        editor(&place, &def, rev, saved.is_some(), &Problems::none()),
+        editor(
+            &place,
+            &form,
+            &def,
+            rev,
+            saved.is_some(),
+            &roles,
+            &Problems::none(),
+        ),
         None,
     )
 }
@@ -680,7 +829,7 @@ pub async fn save(
     if !inside.admin() {
         return inside.forbidden();
     }
-    if let Err(answer) = only_default(&form, &inside) {
+    if let Err(answer) = known_name(&form, &inside) {
         return *answer;
     }
     let l = inside.visitor.locale;
@@ -689,6 +838,12 @@ pub async fn save(
     let conditions = (|| -> Result<(), Error> {
         for (i, tab) in def.tabs.iter_mut().enumerate() {
             for (j, section) in tab.sections.iter_mut().enumerate() {
+                let at = format!("t.{i}.s.{j}.");
+                if sent(&pairs, &format!("{at}vf")).is_some() {
+                    let part = |name: &str| sent(&pairs, &format!("{at}{name}")).unwrap_or("");
+                    section.visible_if =
+                        typed_condition(&place, part("vf"), part("vt"), part("vv"))?;
+                }
                 for (k, item) in section.items.iter_mut().enumerate() {
                     let at = format!("t.{i}.s.{j}.i.{k}.");
                     if let FormItem::Field {
@@ -717,15 +872,15 @@ pub async fn save(
         conditions?;
         let records = Records::open(&mut tx, &inside.catalog, &table).await?;
         if sent(&pairs, "auto").is_some() {
-            records.delete_form(&mut tx).await?;
+            records.delete_form(&mut tx, &form).await?;
         } else {
-            records.save_form(&mut tx, &def, rev).await?;
+            records.save_form(&mut tx, &form, &def, rev).await?;
         }
         tx.commit().await.map_err(Error::internal)
     }
     .await;
     match done {
-        Ok(()) => page::go(&inside.visitor, &format!("{}/forms/default", place.base())),
+        Ok(()) => page::go(&inside.visitor, &format!("{}/forms/{form}", place.base())),
         Err(e) if Problems::belongs_in_form(&e) => page::form_again(
             &e,
             &inside.visitor,
@@ -737,9 +892,15 @@ pub async fn save(
             ),
             editor(
                 &place,
+                &form,
                 &def,
                 rev,
-                inside.catalog.form(place.table.id).is_some(),
+                inside
+                    .catalog
+                    .forms(place.table.id)
+                    .iter()
+                    .any(|f| f.name == form),
+                &crate::members::role_choices(&state, &inside).await,
                 &Problems::of(&e, &inside.visitor),
             ),
         ),

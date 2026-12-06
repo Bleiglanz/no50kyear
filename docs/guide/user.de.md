@@ -643,6 +643,17 @@ oder nur einige Rollen. Administratoren dürfen immer.
   jetzt nicht geändert werden darf, wird abgelehnt. Diese Bedingungen
   gehören zum Formular; eine Zelle des Rasters oder die REST-API halten
   sich an die Berechtigungen der Tabelle, nicht an sie.
+- **Seit 1.2** kann ein ganzer **Abschnitt** nur gezeigt werden, wenn
+  eine Prüfung zutrifft; seine Felder gelten dann als nicht gezeigt.
+  Elemente und Abschnitte werden im Designer an ihrem Griff (⠿)
+  **gezogen**; die Pfeile gehen weiter. Ein Formular kann den
+  **verknüpften Datensatz zeigen** („der verknüpfte Datensatz,
+  gezeigt“): einige seiner Felder, wie Sie sie lesen dürfen, und einen
+  Link, der ihn öffnet. Neben dem Standard-Layout kann eine Tabelle
+  **Layouts für Rollen** haben: „Neues Layout“ mit einem Namen, dann die
+  Rollen, für die es ist. Ein Mitglied mit einer davon sieht dieses
+  Layout (das erste nach Namen, wenn mehrere passen); ein Layout sagt,
+  wo etwas steht, nicht, wer es lesen oder ändern darf.
 
 ### Seiten (seit 0.4)
 
@@ -1274,9 +1285,9 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Der Import aus der generischen Low-Code-Datenbank (kommt zuletzt).
 - Eine Untertabelle in der Tabellenliste unter ihrer übergeordneten
   einrücken.
-- Ein eingebettetes Formular für einen verknüpften Datensatz; Ziehen im
-  Formular-Designer; im Formular bearbeitbare Tabellen; Bedingungen für
-  Abschnitte; Formular-Layouts je Rolle.
+- Einen verknüpften Datensatz im Formular eines anderen bearbeiten (er
+  wird gezeigt und zum Ändern geöffnet); im Formular bearbeitbare
+  Tabellen.
 - Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
   und umordnen.
 - Auswahloptionen als JSON eingeben.

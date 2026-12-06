@@ -1630,6 +1630,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/card",
+        "GET",
+        "/w/4/a/lab/t/items/r/1/card",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/r/{record}/f/{field}",
         "GET",
         "/w/4/a/lab/t/items/r/1/f/name",
@@ -2301,6 +2308,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/f/{field}")
             || route.0.ends_with("/pick/{field}")
             || route.0.ends_with("/list/{field}")
+            || route.0.ends_with("/r/{record}/card")
             || route.0.ends_with("/row/{record}")
             || route.0.ends_with("/board")
             || route.0.ends_with("/calendar")
@@ -2342,6 +2350,7 @@ async fn every_page_has_the_shell_unique_ids_and_forms_that_carry_the_token() {
             || route.0.ends_with("/f/{field}")
             || route.0.ends_with("/pick/{field}")
             || route.0.ends_with("/list/{field}")
+            || route.0.ends_with("/r/{record}/card")
             || route.0.ends_with("/row/{record}")
             || route.0.ends_with("/board")
             || route.0.ends_with("/calendar")

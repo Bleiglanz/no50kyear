@@ -33,12 +33,30 @@ impl Records<'_> {
         if def.tabs.is_empty() || def.tabs.len() > FORM_TABS_MAX {
             return Err(problem(FieldError::new("layout", "form.size_not_valid")));
         }
+        if def.roles.len() > 50
+            || def
+                .roles
+                .iter()
+                .any(|r| !no50kyear_core::catalog::is_role_token(r))
+        {
+            return Err(problem(FieldError::new("roles", "form.roles_not_valid")));
+        }
         let mut seen: Vec<&str> = Vec::new();
         for tab in &def.tabs {
             if tab.sections.len() > FORM_SECTIONS_MAX || !text_ok(&tab.label) {
                 return Err(problem(FieldError::new("layout", "form.size_not_valid")));
             }
             for section in &tab.sections {
+                if section
+                    .visible_if
+                    .as_ref()
+                    .is_some_and(|c| self.condition(c).is_err())
+                {
+                    return Err(problem(
+                        FieldError::new("layout", "form.condition_not_valid")
+                            .param("field", &section.label),
+                    ));
+                }
                 if !(1..=FORM_COLUMNS_MAX).contains(&section.columns)
                     || section.items.len() > FORM_ITEMS_MAX
                     || !text_ok(&section.label)
@@ -114,16 +132,20 @@ impl Records<'_> {
                                         .param("field", field),
                                 ));
                             }
-                            (field.as_str(), false)
+                            (field.as_str(), None)
                         }
-                        FormItem::Links { field } => (field.as_str(), true),
+                        FormItem::Links { field } => (field.as_str(), Some(FieldType::LinkMany)),
+                        FormItem::Embedded { field } => (field.as_str(), Some(FieldType::LinkOne)),
                     };
                     let known = self
                         .table
                         .fields
                         .iter()
                         .find(|f| f.internal_name == name && f.state == FieldState::Active)
-                        .filter(|f| (f.ty == FieldType::LinkMany) == list);
+                        .filter(|f| match list {
+                            Some(ty) => f.ty == ty,
+                            None => f.ty != FieldType::LinkMany,
+                        });
                     if known.is_none() {
                         return Err(problem(
                             FieldError::new("layout", "form.field_unknown").param("field", name),
@@ -141,21 +163,39 @@ impl Records<'_> {
         Ok(())
     }
 
-    /// Saves the layout of the form of this table. `rev` is the revision
-    /// of the layout that was changed; None for a table that has none yet.
+    /// Saves a layout of the form of this table: `default`, or another
+    /// one by its name (an internal name), for the roles it names. `rev` is
+    /// the revision of the layout that was changed; None for a new one.
     pub async fn save_form(
         &self,
         conn: &mut PgConnection,
+        name: &str,
         def: &FormDef,
         rev: Option<i64>,
     ) -> Result<(), Error> {
         if !self.is_admin() {
             return Err(forbidden());
         }
+        let default = name == "default";
+        if !no50kyear_core::catalog::is_internal_name(name) {
+            return Err(problem(FieldError::new("name", "form.name_not_valid")));
+        }
+        if !default && def.roles.is_empty() {
+            return Err(problem(FieldError::new("roles", "form.roles_missing")));
+        }
         self.check_form(def)?;
+        let mut def = def.clone();
+        if default {
+            def.roles.clear();
+        }
         let stale =
             |current: i64| Error::new(ErrorKind::Conflict, "record.conflict").param("rev", current);
-        let done = match (self.catalog.form(self.table.id), rev) {
+        let current = self
+            .catalog
+            .forms(self.table.id)
+            .into_iter()
+            .find(|f| f.name == name);
+        let done = match (current, rev) {
             (Some(current), Some(rev)) => sqlx::query(
                 "UPDATE meta.form_layout SET def = $3, rev = rev + 1, \
                         updated_by = (SELECT meta.ctx_user()), updated_at = now() \
@@ -163,7 +203,7 @@ impl Records<'_> {
             )
             .bind(current.id)
             .bind(rev)
-            .bind(encode(def))
+            .bind(encode(&def))
             .execute(&mut *conn)
             .await
             .map_err(internal)?
@@ -172,29 +212,33 @@ impl Records<'_> {
             (Some(current), None) => return Err(stale(current.rev)),
             (None, _) => sqlx::query(
                 "INSERT INTO meta.form_layout (workspace_id, tbl_id, name, is_default, def, updated_by) \
-                 VALUES ($1, $2, 'default', true, $3, (SELECT meta.ctx_user()))",
+                 VALUES ($1, $2, $3, $4, $5, (SELECT meta.ctx_user()))",
             )
             .bind(self.catalog.workspace.id)
             .bind(self.table.id)
-            .bind(encode(def))
+            .bind(name)
+            .bind(default)
+            .bind(encode(&def))
             .execute(&mut *conn)
             .await
             .map_err(internal)?
             .rows_affected(),
         };
         if done == 0 {
-            return Err(stale(self.catalog.form(self.table.id).map_or(0, |f| f.rev)));
+            return Err(stale(current.map_or(0, |f| f.rev)));
         }
         self.announce_definitions(conn).await
     }
 
-    /// Removes the layout: the form is made from the fields again.
-    pub async fn delete_form(&self, conn: &mut PgConnection) -> Result<(), Error> {
+    /// Removes a layout; without the default one the form is made from
+    /// the fields again.
+    pub async fn delete_form(&self, conn: &mut PgConnection, name: &str) -> Result<(), Error> {
         if !self.is_admin() {
             return Err(forbidden());
         }
-        sqlx::query("DELETE FROM meta.form_layout WHERE tbl_id = $1 AND is_default")
+        sqlx::query("DELETE FROM meta.form_layout WHERE tbl_id = $1 AND name = $2")
             .bind(self.table.id)
+            .bind(name)
             .execute(&mut *conn)
             .await
             .map_err(internal)?;

@@ -1256,6 +1256,7 @@ is_me = "is the current user"
 not_me = "is not the current user"
 
 [record]
+open_linked = "Open"
 new = "New record"
 title = "Record {id}"
 changed = "Last changed: {when}"
@@ -1599,6 +1600,15 @@ revoke = "End"
 revoke_confirm = "End this key? Programs that use it stop working at once."
 
 [form_layout]
+layouts = "Layouts:"
+default = "default"
+new = "New layout"
+new_name = "name, e.g. for_sales"
+roles = "For members with one of these roles"
+roles_hint = "Members with one of these roles see this layout instead of the default one (the first by name if several fit). A layout says where things are, not who may read or change them."
+section_visible_if = "Show the section only if"
+embedded = "the linked record, shown in the form"
+add_embedded = "{field}: the linked record, shown"
 visible_if = "Shown only if"
 editable_if = "Changed only if"
 help_title = "How this page works"
@@ -1638,6 +1648,9 @@ component = "Custom component"
 add_component = "Component: {component}"
 
 [error.form]
+roles_not_valid = "Choose roles of this workspace."
+roles_missing = "Choose the roles this layout is for."
+name_not_valid = "A layout's name has small letters, digits and _ and starts with a letter."
 condition_not_valid = "A condition of the field “{field}” is not complete or does not fit its field."
 not_found = "This form does not exist."
 size_not_valid = "A form has 1 to 10 tabs, a tab up to 20 sections of 1 to 4 columns, a section up to 100 entries; names have at most 200 characters."

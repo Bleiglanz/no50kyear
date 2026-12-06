@@ -229,6 +229,16 @@ pub(crate) fn role_token(token: &str, roles: &HashMap<i64, Option<i64>>) -> Opti
     }
 }
 
+/// A form layout's definition with the custom roles it is for as they
+/// are here (release 1.2); a layout none of whose roles is here keeps an
+/// empty list and so reaches nobody.
+fn form_here(mut def: Value, roles: &HashMap<i64, Option<i64>>) -> Value {
+    if let Some(mapped) = role_tokens(&def, "roles", roles) {
+        def["roles"] = Value::from(mapped);
+    }
+    def
+}
+
 pub(crate) fn role_tokens(
     row: &Value,
     key: &str,
@@ -1873,7 +1883,7 @@ pub async fn load<R: Read + Seek>(
             .bind(table.new_id)
             .bind(text(form, "name"))
             .bind(flag(form, "is_default"))
-            .bind(as_here(form.get("def")))
+            .bind(form_here(as_here(form.get("def")), &prepared.roles))
             .execute(&mut *tx)
             .await
             .map_err(internal)?;

@@ -40,6 +40,18 @@ test('a form is laid out in the editor and a record opens with it', async ({ pag
   await expect(page.locator('#nx-form-left span[data-left=item]')).toBeVisible();
   await expect(editor.locator('input[name="t.0.s.0.i.1.text"]')).toHaveValue('Details');
   await shot(page, '60-form-editor');
+  // Dragged by its handle (release 1.2): the heading to the top and back.
+  const first = editor.locator('[data-drag="0.0.0"]');
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('do=move')),
+    editor.locator('[data-drag="0.0.1"] .nx-drag-handle').dragTo(first),
+  ]);
+  await expect(editor.locator('input[name="t.0.s.0.i.0.text"]')).toHaveValue('Details');
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('do=move')),
+    editor.locator('[data-drag="0.0.0"] .nx-drag-handle').dragTo(editor.locator('[data-drag="0.0.1"]')),
+  ]);
+  await expect(editor.locator('input[name="t.0.s.0.i.1.text"]')).toHaveValue('Details');
 
   await press(page, editor.locator('button[type=submit]:not([name])'), 'PUT');
   await expect(editor.locator('button[name=auto]')).toBeVisible();

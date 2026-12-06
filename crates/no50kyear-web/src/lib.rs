@@ -594,6 +594,7 @@ pub fn router(state: AppState) -> Router {
             "/w/{ws}/a/{app}/t/{table}/r/{record}/list/{field}",
             get(view::linked_list),
         )
+        .route("/w/{ws}/a/{app}/t/{table}/r/{record}/card", get(view::card))
         .route("/w/{ws}/jobs", get(jobs::list))
         .route("/w/{ws}/jobs/{job}", get(jobs::show).post(jobs::retry))
         .route("/w/{ws}/jobs/{job}/cancel", post(jobs::cancel))

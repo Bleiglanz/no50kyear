@@ -1039,6 +1039,10 @@ pub enum FormItem {
     /// The records of a list of links (a `link_many` field), across the
     /// whole section.
     Links { field: String },
+    /// The record a link to one record (a `link_one` field) leads to, its
+    /// fields shown in the form as its reader sees them, with a way to
+    /// open it (release 1.2); across the whole section.
+    Embedded { field: String },
     /// A button that runs a button script of the app, by its internal name
     /// (plan 5.5), with the record of the form.
     Button { label: String, script: String },
@@ -1063,6 +1067,10 @@ pub struct FormSection {
     pub columns: u8,
     #[serde(default)]
     pub items: Vec<FormItem>,
+    /// Shown only where this condition (AST) holds for the record as it is
+    /// being edited (release 1.2); its fields are then as hidden ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_if: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1082,12 +1090,17 @@ pub struct FormTab {
 pub struct FormDef {
     #[serde(default)]
     pub tabs: Vec<FormTab>,
+    /// A layout other than the default one is for the members who hold one
+    /// of these roles (release 1.2): the first such layout by name. Layout,
+    /// not permission.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
 }
 
 impl Document for FormDef {
     const KIND: &'static str = "form layout";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &["tabs"];
+    const KEYS: &'static [&'static str] = &["tabs", "roles"];
 }
 
 /// A saved layout of the form of a table.
@@ -1732,6 +1745,31 @@ impl WorkspaceCatalog {
         self.forms
             .iter()
             .find(|f| f.tbl_id == tbl_id && f.is_default)
+    }
+
+    /// The layouts of a table, the default one first, the others by name.
+    pub fn forms(&self, tbl_id: i64) -> Vec<&FormLayout> {
+        let mut all: Vec<&FormLayout> = self.forms.iter().filter(|f| f.tbl_id == tbl_id).collect();
+        all.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.cmp(&b.name)));
+        all
+    }
+
+    /// The layout of a table's form for a member with these role tokens:
+    /// the first other layout (by name) for one of their roles, else the
+    /// default one (release 1.2).
+    pub fn form_for(&self, tbl_id: i64, tokens: &[String]) -> Option<(&FormLayout, FormDef)> {
+        let mut found = None;
+        for layout in self.forms(tbl_id) {
+            let Some(def) = layout.definition() else {
+                continue;
+            };
+            if layout.is_default {
+                found = Some((layout, def));
+            } else if def.roles.iter().any(|r| tokens.contains(r)) {
+                return Some((layout, def));
+            }
+        }
+        found
     }
 
     /// The print layouts of a table, in their order.

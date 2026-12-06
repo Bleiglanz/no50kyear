@@ -2788,6 +2788,8 @@ fn arrange(
     lists: &[(String, Markup)],
     button: &dyn Fn(&str, &str) -> Markup,
     component: &dyn Fn(&str, &std::collections::BTreeMap<String, String>) -> Markup,
+    embedded: &dyn Fn(&str) -> Markup,
+    condition: &dyn Fn(&serde_json::Value) -> Option<String>,
 ) -> Markup {
     let Some(def) = layout else {
         return html! {
@@ -2806,7 +2808,8 @@ fn arrange(
             @for (at, tab) in def.tabs.iter().enumerate() {
                 @let sections = html! {
                     @for section in &tab.sections {
-                        fieldset.nx-form-section data-columns=(section.columns) {
+                        @let shown_if = section.visible_if.as_ref().and_then(condition);
+                        fieldset.nx-form-section.nx-cond[shown_if.is_some()] data-columns=(section.columns) data-visible-if=[shown_if] {
                             @if !section.label.is_empty() { legend { (section.label) } }
                             @for item in &section.items {
                                 @match item {
@@ -2819,6 +2822,9 @@ fn arrange(
                                         @if let Some(list) = find(lists, field) {
                                             div.nx-form-item data-span=(section.columns) { (list) }
                                         }
+                                    }
+                                    FormItem::Embedded { field } => {
+                                        div.nx-form-item data-span=(section.columns) { (embedded(field)) }
                                     }
                                     FormItem::Heading { text } => {
                                         h3.nx-form-heading data-span=(section.columns) { (text) }
@@ -3044,17 +3050,39 @@ fn layout_conditions<'d>(
         .into_iter()
         .flat_map(|def| &def.tabs)
         .flat_map(|tab| &tab.sections)
-        .flat_map(|section| &section.items)
-        .find_map(|item| match item {
+        .flat_map(|section| section.items.iter().map(move |item| (section, item)))
+        .find_map(|(section, item)| match item {
             FormItem::Field {
                 field,
                 visible_if,
                 editable_if,
                 ..
-            } if field == name => Some((visible_if.as_ref(), editable_if.as_ref())),
+            } if field == name => Some((
+                visible_if.as_ref(),
+                editable_if.as_ref(),
+                section.visible_if.as_ref(),
+            )),
             _ => None,
         })
-        .unwrap_or((None, None))
+        .map_or((None, None), |(visible, editable, section)| {
+            // A field of a hidden section is hidden; the server holds both.
+            (visible.or(section), editable)
+        })
+}
+
+/// The condition of the section a field stands in, if it has one.
+fn section_condition<'d>(layout: Option<&'d FormDef>, name: &str) -> Option<&'d serde_json::Value> {
+    layout
+        .into_iter()
+        .flat_map(|def| &def.tabs)
+        .flat_map(|tab| &tab.sections)
+        .find(|section| {
+            section
+                .items
+                .iter()
+                .any(|item| matches!(item, FormItem::Field { field, .. } if field == name))
+        })
+        .and_then(|section| section.visible_if.as_ref())
 }
 
 /// A condition of the layout as the script of the form reads it: which
@@ -3096,8 +3124,8 @@ fn held_to_layout(
     let layout = grid
         .inside()
         .catalog
-        .form(grid.place.table.id)
-        .and_then(|form| form.definition());
+        .form_for(grid.place.table.id, &grid.inside().membership.role_tokens)
+        .map(|(_, def)| def);
     let Some(layout) = layout else {
         return Ok(values);
     };
@@ -3148,7 +3176,8 @@ fn held_to_layout(
     let mut problems = Vec::new();
     for (name, value) in values {
         let (visible, editable) = layout_conditions(Some(&layout), &name);
-        if visible.is_some_and(|c| !holds(c)) {
+        let section = section_condition(Some(&layout), &name);
+        if visible.is_some_and(|c| !holds(c)) || section.is_some_and(|c| !holds(c)) {
             continue;
         }
         let before = current
@@ -3323,8 +3352,8 @@ fn record_panel(
     // The saved layout of the form, if the table has one this release reads.
     let layout = inside
         .catalog
-        .form(grid.place.table.id)
-        .and_then(|form| form.definition());
+        .form_for(grid.place.table.id, &inside.membership.role_tokens)
+        .map(|(_, def)| def);
     // What the layout says about a field: another label, "not changed here".
     let laid = |name: &str| -> (Option<String>, bool) {
         layout
@@ -3628,12 +3657,45 @@ fn record_panel(
             record.map(|r| r.id),
         )
     };
+    // A linked record shown in the form (release 1.2): its card, loaded
+    // into its place as the visitor reads it.
+    let embedded = |name: &str| -> Markup {
+        let Some(field) = grid
+            .records
+            .readable()
+            .into_iter()
+            .find(|f| f.internal_name == name && f.ty == FieldType::LinkOne)
+        else {
+            return html! {};
+        };
+        let target = grid.linked_table(field);
+        let linked = record.and_then(|r| match r.value(field.id) {
+            Value::Link(id) => Some(*id),
+            _ => None,
+        });
+        let card = target
+            .zip(linked)
+            .and_then(|(t, id)| grid.record_address(t, id))
+            .map(|a| format!("{a}/card"));
+        html! {
+            div.nx-field.nx-embedded data-f=(field.internal_name) {
+                span.nx-field-label { (field.name) }
+                @match card {
+                    Some(card) => div.nx-embedded-card hx-get=(card) hx-trigger="load" hx-target="this" hx-swap="innerHTML" {},
+                    None => span.nx-note { (i18n::t(l, "record.no_links")) },
+                }
+            }
+        }
+    };
+    let condition = |c: &serde_json::Value| client_condition(grid, c);
     let inputs = arrange(
         layout.as_ref(),
         &controls,
         &list_controls,
         &button,
         &component,
+        &embedded,
+        &condition,
     );
     html! {
         section.nx-panel-body #nx-record {
@@ -4461,4 +4523,61 @@ pub async fn restore(
         }
         Err(e) => respond(&e, &inside.visitor),
     }
+}
+
+/// `GET …/t/{table}/r/{record}/card` (release 1.2): a record of this table
+/// as a form shows it when a link leads to it — a few of its fields as the
+/// visitor reads them, and the way to open it. Not found for whoever may
+/// not read it.
+pub async fn card(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, record)): Path<(String, String, String, String)>,
+) -> Response {
+    grid!(state, session, ws, app, table, "all" => inside, tx, grid);
+    let l = grid.l();
+    let found = async {
+        let record = record_of(&grid, &mut tx, &record)
+            .await?
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "record.not_found"))?;
+        grid.name_links(&mut tx, &[&record]).await?;
+        Ok::<_, Error>(record)
+    }
+    .await;
+    let record = match found {
+        Ok(record) => record,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let columns: Vec<&Field> = grid
+        .columns
+        .iter()
+        .copied()
+        .filter(|f| {
+            !matches!(
+                f.ty,
+                FieldType::Multiline
+                    | FieldType::RichText
+                    | FieldType::File
+                    | FieldType::Files
+                    | FieldType::Signature
+                    | FieldType::LinkMany
+            )
+        })
+        .take(LIST_FIELDS * 2)
+        .collect();
+    let address = grid.record_address(grid.place.table, record.id);
+    fragment(
+        StatusCode::OK,
+        html! {
+            dl.nx-embedded-fields data-record=(record.id) {
+                @for column in &columns {
+                    dt { (column.name) }
+                    dd data-f=(column.internal_name) { (grid.text(column, record.value(column.id))) }
+                }
+            }
+            @if let Some(address) = address {
+                a.nx-link href=(address) { (i18n::t(l, "record.open_linked")) }
+            }
+        },
+    )
 }

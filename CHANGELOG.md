@@ -33,6 +33,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **REST API**: file upload and download (`/files`), the saved views of
   a table and the records a view shows, a record as a PDF through a print
   layout.
+- **Forms**: a section can be shown only where a condition holds; the
+  record a link leads to can be shown in the form; items and sections are
+  dragged in the designer; a table can have form layouts for roles
+  besides the default one.
 
 ## 1.1.1 — 2026-12-06
 
