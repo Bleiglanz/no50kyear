@@ -1258,6 +1258,7 @@ duplicate = "Duplicate"
 duplicate_lists = "With the linked records of its lists"
 
 [error.history]
+not_deleted = "This record is not deleted, so there is nothing to bring back."
 nothing_to_restore = "There is no earlier value of this field to put back."
 
 [history]
@@ -1267,6 +1268,7 @@ changed = "changed"
 deleted = "deleted"
 empty = "(empty)"
 restore = "Put this value back"
+restore_deleted = "Bring back as a new record"
 workspace = "History of the workspace"
 table = "Table"
 all_tables = "All tables"

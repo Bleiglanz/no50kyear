@@ -188,6 +188,14 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
                 }),
             );
             paths.insert(
+                format!("{base}/{{record}}/restore"),
+                json!({ "parameters": id, "post": {
+                    "tags": tag, "summary": "Bring a deleted record back as a new record",
+                    "description": "From the values its deletion kept in the history (administrators read it). 409 if the record is not deleted.",
+                    "responses": { "201": answer(record.clone()), "default": error },
+                } }),
+            );
+            paths.insert(
                 format!("{base}/upsert"),
                 json!({ "post": {
                     "tags": tag, "summary": "Create or change records by a unique field",

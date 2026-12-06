@@ -4341,6 +4341,13 @@ pub async fn history(
                             " " (no50kyear_core::format::instant(l, entry.at, zone))
                             " · " (entry.by_name.as_deref().unwrap_or("–"))
                         }
+                        // A record that is gone comes back as a new one, from its last entry.
+                        @if entry.op == Op::Deleted && current.is_none() && Some(entry.seq) == entries.first().map(|e| e.seq)
+                            && grid.records.may(no50kyear_core::catalog::Action::Create) {
+                            form.nx-inline.nx-undelete hx-post={ (base) "/r/" (id) "/undelete" } {
+                                button type="submit" { (i18n::t(l, "history.restore_deleted")) }
+                            }
+                        }
                         dl {
                             @for change in &entry.fields {
                                 @if let Some(field) = field_of(change.field_id) {
@@ -4387,6 +4394,30 @@ pub async fn history(
         )
     } else {
         inside.page(&i18n::t(l, "history.tab"), Some(&app), panel, None)
+    }
+}
+
+/// Brings a deleted record back as a new record (release 1.2) and opens
+/// the history of the new one.
+pub async fn undelete(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, record)): ViewPath,
+) -> Response {
+    grid!(state, session, ws, app, table, "all" => inside, tx, grid);
+    let done = async {
+        let id = id(&record)?;
+        let made = grid.records.restore_deleted(&mut tx, id).await?;
+        tx.commit().await.map_err(Error::internal)?;
+        Ok::<_, Error>(made.id)
+    }
+    .await;
+    match done {
+        Ok(made) => page::go(
+            &inside.visitor,
+            &format!("{}/r/{made}/history", grid.place.base()),
+        ),
+        Err(e) => respond(&e, &inside.visitor),
     }
 }
 

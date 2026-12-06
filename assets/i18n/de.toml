@@ -1258,6 +1258,7 @@ duplicate = "Duplizieren"
 duplicate_lists = "Mit den verknüpften Datensätzen seiner Listen"
 
 [error.history]
+not_deleted = "Dieser Datensatz ist nicht gelöscht; es gibt nichts zurückzuholen."
 nothing_to_restore = "Es gibt keinen früheren Wert dieses Felds, der wiederhergestellt werden könnte."
 
 [history]
@@ -1267,6 +1268,7 @@ changed = "geändert"
 deleted = "gelöscht"
 empty = "(leer)"
 restore = "Diesen Wert wiederherstellen"
+restore_deleted = "Als neuen Datensatz zurückholen"
 workspace = "Verlauf des Arbeitsbereichs"
 table = "Tabelle"
 all_tables = "Alle Tabellen"

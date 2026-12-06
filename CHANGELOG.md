@@ -19,6 +19,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   only (no list of tables, no app navigation). Hiding is no permission.
 - **What a table keeps**: per table, no history of changes, and no file
   fields. Migration 46.
+- **A deleted record comes back** from its history as a new record
+  (administrators; pages and `POST …/records/{record}/restore`).
 
 ## 1.1.1 — 2026-12-06
 

@@ -582,6 +582,10 @@ pub fn router(state: AppState) -> Router {
             get(view::history).post(view::restore),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/r/{record}/undelete",
+            post(view::undelete),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/r/{record}/f/{field}",
             get(view::editor),
         )

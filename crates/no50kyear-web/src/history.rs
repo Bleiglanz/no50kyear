@@ -202,6 +202,15 @@ pub async fn show(
                             }
                             _ => (label),
                         }
+                        // The history of a deleted record offers to bring it back.
+                        @if let (Op::Deleted, Some(table), Some(app)) = (change.entry.op, table, app) {
+                            @if table.state == TableState::Active && inside.admin() {
+                                " "
+                                a.nx-undelete-link href={ "/w/" (inside.ws()) "/a/" (app.internal_name) "/t/" (table.internal_name) "/r/" (change.record) "/history" } {
+                                    (i18n::t(l, "history.restore_deleted"))
+                                }
+                            }
+                        }
                     }
                     dl {
                         @for field_change in &change.entry.fields {

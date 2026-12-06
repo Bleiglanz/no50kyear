@@ -259,6 +259,61 @@ impl<'a> Records<'a> {
         self.update(conn, id, rev, &[(field.to_string(), old)])
             .await
     }
+
+    /// Brings a deleted record back as a new record (release 1.2): the
+    /// values its deletion entry kept, of the fields the caller may write
+    /// that are still there with their type, through [`Self::create`] — so
+    /// the rules, the checks and the automations decide as for any new
+    /// record, and its history begins anew. A link to a record the caller
+    /// does not find is left out; lists of links were never in the entry.
+    /// `record.not_found` unless the caller sees the history of the
+    /// deleted record (administrators: the history policy), and
+    /// `history.not_deleted` if the record is there or its last entry is no
+    /// deletion. Each call makes a record.
+    pub async fn restore_deleted(&self, conn: &mut PgConnection, id: i64) -> Result<Record, Error> {
+        if !self.may(Action::Create) {
+            return Err(Error::new(ErrorKind::Forbidden, "record.forbidden"));
+        }
+        let entries = self.history(conn, id, 1).await?;
+        let deleted = entries
+            .first()
+            .filter(|e| e.op == Op::Deleted)
+            .ok_or_else(|| Error::new(ErrorKind::Conflict, "history.not_deleted"))?;
+        if self.find(conn, id).await?.is_some() {
+            return Err(Error::new(ErrorKind::Conflict, "history.not_deleted"));
+        }
+        let mut values = Vec::new();
+        for change in &deleted.fields {
+            let Some(field) = self.table.fields.iter().find(|f| {
+                f.id == change.field_id && f.state == no50kyear_core::catalog::FieldState::Active
+            }) else {
+                continue;
+            };
+            if change.old.is_null() || !self.may_write(field) || change.old.check(field.ty).is_err()
+            {
+                continue;
+            }
+            if let (FieldType::LinkOne, Value::Link(target)) = (field.ty, &change.old) {
+                let there = match field
+                    .link
+                    .as_ref()
+                    .and_then(|l| self.catalog.table_by_id(l.target_tbl_id))
+                {
+                    Some(table) => Records::open(conn, self.catalog, &table.internal_name)
+                        .await?
+                        .find(conn, *target)
+                        .await?
+                        .is_some(),
+                    None => false,
+                };
+                if !there {
+                    continue;
+                }
+            }
+            values.push((field.internal_name.clone(), change.old.clone()));
+        }
+        self.create(conn, &values).await
+    }
 }
 
 /// The documents of a field for several files, from an array as the

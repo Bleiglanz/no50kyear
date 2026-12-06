@@ -237,6 +237,17 @@ either `400` (`api.rev_needed`), with a stale revision `409`. The answer is
 `204`. A record that other records link to by a cascading link takes them
 along, if the key may delete all of them; otherwise nothing is deleted.
 
+### `POST …/records/{record}/restore` — bring a deleted record back (since 1.2)
+
+No body. Makes a new record from the values the deletion of `{record}`
+kept in the history, for the fields the key may write that are still
+there; a link to a record that is gone is left out, lists of links are
+not kept. The key must see that history (administrators do) and may
+create records; the table's rules and automations decide as for any new
+record. `201` with the new record; `404` if the key does not see the
+history, `409` (`history.not_deleted`) if the record is there. Every call
+makes a record.
+
 ### `POST …/records/upsert` — create or change by a key field
 
 ```json

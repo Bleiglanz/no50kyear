@@ -311,7 +311,13 @@ Tabelle ab.
   Datensätze ihrer Listen.
 - **Verlauf:** Der Reiter „Verlauf“ eines Datensatzes zeigt, wer wann was
   geändert hat, und kann einen früheren Wert zurückholen. Der
-  Arbeitsbereich hat einen Verlauf von allem.
+  Arbeitsbereich hat einen Verlauf von allem. Seit 1.2 holt ein
+  Administrator einen gelöschten Datensatz aus dem Verlauf des
+  Arbeitsbereichs oder seinem eigenen zurück: „Als neuen Datensatz
+  zurückholen“ legt einen neuen Datensatz (mit neuer Nummer) aus den
+  Werten an, die die Löschung bewahrt hat — eine Verknüpfung zu einem
+  Datensatz, den es nicht mehr gibt, bleibt leer, Listen von
+  Verknüpfungen werden nicht bewahrt.
 
 ## Feldtypen
 
@@ -1257,7 +1263,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
   Abschnitte; Formular-Layouts je Rolle.
 - Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
   und umordnen.
-- Einen gelöschten Datensatz aus dem Verlauf wiederherstellen.
 - Auswahloptionen als JSON eingeben.
 - Diagramme außer Balken, Linien und Torten; Meilensteine, Basislinien
   und kritischer Pfad im Gantt-Diagramm.

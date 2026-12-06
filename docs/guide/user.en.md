@@ -269,7 +269,11 @@ rules.
   of its lists.
 - **History:** the tab “History” of a record shows who changed what and
   when, and can put an earlier value back. The workspace has a history
-  of everything.
+  of everything. Since 1.2 an administrator brings a deleted record back
+  from the history of the workspace or its own: “Bring back as a new
+  record” makes a new record (with a new number) from the values the
+  deletion kept — a link to a record that is gone stays empty, lists of
+  links are not kept.
 
 ## Field types
 
@@ -1102,7 +1106,6 @@ hold it). Where it does something differently or not at all:
   designer; grids edited in place in a form; conditions on sections;
   form layouts per role.
 - View-local logic columns; resizing and reordering columns by dragging.
-- Restoring a deleted record from the history.
 - Entering choice options as JSON.
 - Charts other than bar, line and pie; Gantt milestones, baselines and
   critical path.

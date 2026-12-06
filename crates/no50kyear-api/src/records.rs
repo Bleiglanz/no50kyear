@@ -426,6 +426,29 @@ pub async fn delete(
     }
 }
 
+/// Brings a deleted record back as a new record (release 1.2): 201 with
+/// the new record.
+pub async fn restore_deleted(
+    mut caller: Caller,
+    Path((_, app, table, record)): Path<(String, String, String, String)>,
+) -> Answer {
+    let catalog = caller.catalog.clone();
+    let (locale, request_id) = (caller.locale, caller.request_id.clone());
+    let done = async {
+        let records = open(&mut caller, &catalog, &app, &table).await?;
+        let id = record_id(&record)?;
+        let made = records.restore_deleted(&mut caller.tx, id).await?;
+        let shown = shown(&records, &made, None);
+        caller.tx.commit().await.map_err(Error::internal)?;
+        Ok::<_, Error>(shown)
+    }
+    .await;
+    match done {
+        Ok(shown) => Ok((StatusCode::CREATED, axum::Json(shown)).into_response()),
+        Err(e) => Err(ApiError(e, locale, request_id)),
+    }
+}
+
 /// What an import did, as an answer: 200 if it was applied, 422 with the
 /// rejected rows if it was not. In a file the header is row 1, so its
 /// records start at 2 (the import counts so); the records of a request

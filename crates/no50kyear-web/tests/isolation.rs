@@ -1525,6 +1525,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/r/{record}/undelete",
+        "POST",
+        "/w/4/a/lab/t/items/r/1/undelete",
+        "",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/events",
         "GET",
         "/w/4/events?app=lab&table=items",

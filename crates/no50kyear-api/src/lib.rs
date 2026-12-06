@@ -174,6 +174,10 @@ pub fn router(state: ApiState) -> Router {
                 .patch(records::change)
                 .delete(records::delete),
         )
+        .route(
+            &format!("{table}/records/{{record}}/restore"),
+            post(records::restore_deleted),
+        )
         .with_state(state)
 }
 
