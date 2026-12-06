@@ -199,6 +199,38 @@ impl Records<'_> {
             {
                 problems.push(FieldError::new("gantt_color", "view.gantt_color_not_valid"));
             }
+            // Release 1.2: milestones, baselines, the critical path.
+            if gantt
+                .milestone
+                .as_deref()
+                .is_some_and(|name| known(name).is_none_or(|f| f.ty != FieldType::Bool))
+            {
+                problems.push(FieldError::new(
+                    "gantt_milestone",
+                    "view.gantt_milestone_not_valid",
+                ));
+            }
+            let start_ty = start.map(|s| s.ty);
+            let baseline_fits = |name: &Option<String>| {
+                name.as_deref().is_none_or(|name| {
+                    known(name).is_some_and(|f| Some(f.ty) == start_ty && name != gantt.start)
+                })
+            };
+            if !baseline_fits(&gantt.baseline_start)
+                || !baseline_fits(&gantt.baseline_end)
+                || (gantt.baseline_end.is_some() && gantt.baseline_start.is_none())
+            {
+                problems.push(FieldError::new(
+                    "gantt_baseline",
+                    "view.gantt_baseline_not_valid",
+                ));
+            }
+            if gantt.critical && gantt.depends.is_none() {
+                problems.push(FieldError::new(
+                    "gantt_critical",
+                    "view.gantt_critical_needs_depends",
+                ));
+            }
         }
         if let Some(map) = &def.map {
             if known(&map.location).is_none_or(|f| f.ty != FieldType::Location) {
@@ -251,6 +283,31 @@ impl Records<'_> {
             }
             if !measure_fits(&chart.measure) {
                 problems.push(FieldError::new("chart_measure", "view.measure_not_valid"));
+            }
+            // Release 1.2: what the newer kinds need.
+            use no50kyear_core::catalog::ChartKind;
+            let split = matches!(chart.kind, ChartKind::Stacked | ChartKind::Heatmap);
+            let across_fits = match chart.across.as_deref() {
+                None => !split,
+                Some(name) => name != chart.by && known(name).is_some_and(|f| groupable(f.ty)),
+            };
+            if !across_fits {
+                problems.push(FieldError::new(
+                    "chart_across",
+                    "view.chart_across_not_valid",
+                ));
+            }
+            if !measure_fits(&chart.second) {
+                problems.push(FieldError::new("chart_second", "view.measure_not_valid"));
+            }
+            let goal_fits = match chart.goal.as_deref() {
+                None => chart.kind != ChartKind::Gauge,
+                Some(goal) => no50kyear_core::decimal::add(goal, "0").is_some_and(|g| {
+                    !g.starts_with('-') && !g.trim_start_matches(['0', '.']).is_empty()
+                }),
+            };
+            if !goal_fits {
+                problems.push(FieldError::new("chart_goal", "view.chart_goal_not_valid"));
             }
         }
         if let Some(pivot) = &def.pivot {

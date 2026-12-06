@@ -480,3 +480,131 @@ async fn a_gantt_chart_is_shown_on_a_page_through_the_view_component() {
     assert!(shown.body.contains("id=\"nx-gantt\""), "{}", shown.body);
     assert!(shown.body.contains("Build"), "{}", shown.body);
 }
+
+/// Release 1.2 (PROGRESS Q166 (12)): milestones as diamonds, the planned
+/// dates as a thin bar under the bar, and the chain of dependencies that
+/// has no day of slack marked as the critical path.
+#[tokio::test]
+async fn a_gantt_chart_shows_milestones_baselines_and_the_critical_path() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    for field in ["name=Milestone&type=bool", "name=Planned&type=date"] {
+        let made = olga.post(&site, &format!("{TABLE}/fields"), field).await;
+        assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    }
+    let made = olga
+        .post(
+            &site,
+            &format!("{TABLE}/records?view=all"),
+            "_form=1&back=&f.name=Launch&f.start=2026-11-24&f.milestone=1&f.planned=2026-11-20",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+
+    // What does not fit is refused.
+    for (wrong, says) in [
+        (
+            "gantt_milestone=name",
+            "Milestones come from a yes / no field",
+        ),
+        (
+            "gantt_baseline_end=planned",
+            "a planned end needs a planned start",
+        ),
+        ("gantt_baseline_start=at", "fields of the start's type"),
+        ("gantt_critical=1", "needs the field of dependencies"),
+    ] {
+        let refused = olga
+            .put(
+                &site,
+                GANTT,
+                &format!("{SETTINGS}&rev=1&gantt_start=start&{wrong}"),
+            )
+            .await;
+        assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{wrong}");
+        assert!(refused.body.contains(says), "{wrong}: {}", refused.body);
+    }
+    let saved = olga
+        .put(
+            &site,
+            GANTT,
+            &format!(
+                "{SETTINGS}&rev=1&gantt_start=start&gantt_end=end&gantt_depends=after\
+                 &gantt_milestone=milestone&gantt_baseline_start=planned&gantt_critical=1"
+            ),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+
+    // Plan to the 8th, Build to the 22nd: each starts the day after the one before.
+    for (record, days) in [(1, 2), (2, 2)] {
+        let longer = olga
+            .patch(
+                &site,
+                &format!("{GANTT}/gantt/end"),
+                &format!("record={record}&rev=1&days={days}"),
+            )
+            .await;
+        assert_eq!(longer.status, StatusCode::OK, "{}", longer.body);
+    }
+    let mut page = Browser::of(&site, "bob").await;
+    let at = format!("{GANTT}?at=2026-11-10");
+    let chart = page.get(&site, &at).await;
+    assert_eq!(chart.status, StatusCode::OK, "{}", chart.body);
+    assert!(!chart.body.contains("nx-gantt-critical"), "{}", chart.body);
+    // The milestone is a diamond, its planned day a line below.
+    assert!(
+        chart
+            .body
+            .contains("class=\"nx-gbar nx-gbar-milestone\" data-id=\"4\""),
+        "{}",
+        chart.body
+    );
+    assert!(chart.body.contains("<polygon class=\"nx-gbar-box\""));
+    assert_eq!(chart.body.matches("class=\"nx-gbar-baseline\"").count(), 1);
+
+    // Plan → Build → Ship → Launch, back to back: all of it is critical.
+    for (record, after) in [(2, 1), (3, 2), (4, 3)] {
+        let linked = olga
+            .patch(
+                &site,
+                &format!("{GANTT}/gantt/link"),
+                &format!("record={record}&rev=0&after={after}"),
+            )
+            .await;
+        assert_eq!(linked.status, StatusCode::OK, "{}", linked.body);
+    }
+    let chart = page.get(&site, &at).await;
+    for id in 1..=4 {
+        assert!(
+            chart
+                .body
+                .contains(&format!("nx-gantt-critical\" data-id=\"{id}\"")),
+            "{id}: {}",
+            chart.body
+        );
+    }
+    assert_eq!(
+        chart
+            .body
+            .matches("class=\"nx-gantt-arrow nx-gantt-critical\"")
+            .count(),
+        3
+    );
+    // A day of room before Build: Plan is off the path.
+    let shorter = olga
+        .patch(
+            &site,
+            &format!("{GANTT}/gantt/end"),
+            "record=1&rev=2&days=-1",
+        )
+        .await;
+    assert_eq!(shorter.status, StatusCode::OK, "{}", shorter.body);
+    let chart = page.get(&site, &at).await;
+    assert!(
+        !chart.body.contains("nx-gantt-critical\" data-id=\"1\""),
+        "{}",
+        chart.body
+    );
+    assert!(chart.body.contains("nx-gantt-critical\" data-id=\"2\""));
+}

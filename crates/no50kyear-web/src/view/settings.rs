@@ -270,7 +270,7 @@ pub(super) fn panel(
                 // A Gantt chart (plan 7.1).
                 fieldset.nx-view-part {
                     legend { (i18n::t(l, "gantt.settings")) }
-                    @for code in ["gantt_start", "gantt_end", "gantt_progress", "gantt_depends", "gantt_group", "gantt_color"] {
+                    @for code in ["gantt_start", "gantt_end", "gantt_progress", "gantt_depends", "gantt_group", "gantt_color", "gantt_milestone", "gantt_baseline", "gantt_critical"] {
                         @if let Some(problem) = problems.field(code) {
                             span.nx-field-error role="alert" { (problem) }
                         }
@@ -282,6 +282,7 @@ pub(super) fn panel(
                     @let gantt_links: Vec<&Field> = gantt_fields.iter().copied().chain(grid.records.link_lists()).filter(|f| grid.records.links_to_itself(f)).collect();
                     @let gantt_groups: Vec<&Field> = gantt_fields.iter().copied().filter(|f| no50kyear_records::views::board_field(f.ty)).collect();
                     @let gantt_choices: Vec<&Field> = gantt_fields.iter().copied().filter(|f| f.ty == FieldType::Choice).collect();
+                    @let gantt_bools: Vec<&Field> = gantt_fields.iter().copied().filter(|f| f.ty == FieldType::Bool).collect();
                     @for (name, label, list, saved_value, none) in [
                         ("gantt_start", "gantt.start", &gantt_dates, saved.start.as_str(), "gantt.none"),
                         ("gantt_end", "gantt.end", &gantt_dates, saved.end.as_deref().unwrap_or(""), ""),
@@ -289,6 +290,9 @@ pub(super) fn panel(
                         ("gantt_depends", "gantt.depends", &gantt_links, saved.depends.as_deref().unwrap_or(""), ""),
                         ("gantt_group", "gantt.group", &gantt_groups, saved.group.as_deref().unwrap_or(""), ""),
                         ("gantt_color", "gantt.color", &gantt_choices, saved.color.as_deref().unwrap_or(""), ""),
+                        ("gantt_milestone", "gantt.milestone", &gantt_bools, saved.milestone.as_deref().unwrap_or(""), ""),
+                        ("gantt_baseline_start", "gantt.baseline_start", &gantt_dates, saved.baseline_start.as_deref().unwrap_or(""), ""),
+                        ("gantt_baseline_end", "gantt.baseline_end", &gantt_dates, saved.baseline_end.as_deref().unwrap_or(""), ""),
                     ] {
                         label.nx-field {
                             span.nx-field-label { (gantt_label(l, label)) }
@@ -300,6 +304,10 @@ pub(super) fn panel(
                                 }
                             }
                         }
+                    }
+                    label.nx-check {
+                        input type="checkbox" name="gantt_critical" value="1" checked[ticked("gantt_critical", saved.critical)];
+                        span { (i18n::t(l, "gantt.critical")) }
                     }
                     p.nx-note { (i18n::t(l, "gantt.hint")) }
                 }
@@ -446,7 +454,7 @@ pub(super) fn panel(
                 }
                 fieldset.nx-view-part {
                     legend { (i18n::t(l, "chart.settings")) }
-                    @for code in ["chart_by", "chart_measure"] {
+                    @for code in ["chart_by", "chart_measure", "chart_across", "chart_second", "chart_goal"] {
                         @if let Some(problem) = problems.field(code) {
                             span.nx-field-error role="alert" { (problem) }
                         }
@@ -466,7 +474,11 @@ pub(super) fn panel(
                         span.nx-field-label { (i18n::t(l, "chart.kind")) }
                         select name="chart_kind" {
                             @let chosen = value("chart_kind", saved.as_ref().map_or("bar", |c| c.kind.as_str()));
-                            @for (kind, label) in [("bar", i18n::t(l, "chart.bar")), ("line", i18n::t(l, "chart.line")), ("pie", i18n::t(l, "chart.pie"))] {
+                            @for (kind, label) in [
+                                ("bar", i18n::t(l, "chart.bar")), ("line", i18n::t(l, "chart.line")), ("pie", i18n::t(l, "chart.pie")),
+                                ("area", i18n::t(l, "chart.area")), ("stacked", i18n::t(l, "chart.stacked")), ("scatter", i18n::t(l, "chart.scatter")),
+                                ("gauge", i18n::t(l, "chart.gauge")), ("funnel", i18n::t(l, "chart.funnel")), ("heatmap", i18n::t(l, "chart.heatmap")),
+                            ] {
                                 option value=(kind) selected[kind == chosen] { (label) }
                             }
                         }
@@ -481,6 +493,32 @@ pub(super) fn panel(
                             }
                         }
                     }
+                    // Release 1.2: what the newer kinds need.
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.across")) }
+                        select name="chart_across" {
+                            @let chosen = value("chart_across", saved.as_ref().and_then(|c| c.across.as_deref()).unwrap_or(""));
+                            option value="" { "—" }
+                            @for field in &groupable {
+                                option value=(field.internal_name) selected[field.internal_name == chosen] { (field.name) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.second")) }
+                        select name="chart_second" {
+                            @let saved_measure = saved.as_ref().and_then(|c| c.second.as_ref()).map(|m| format!("{}:{}", m.aggregate.as_str(), m.field)).unwrap_or_default();
+                            @let chosen = value("chart_second", &saved_measure);
+                            @for (code, label) in &measures {
+                                option value=(code) selected[*code == chosen] { (label) }
+                            }
+                        }
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "chart.goal")) }
+                        input type="text" inputmode="decimal" name="chart_goal" value=(value("chart_goal", saved.as_ref().and_then(|c| c.goal.as_deref()).unwrap_or("")));
+                    }
+                    p.nx-note { (i18n::t(l, "chart.hint")) }
                 }
                 fieldset.nx-view-part {
                     legend { (i18n::t(l, "pivot.settings")) }
@@ -714,6 +752,10 @@ fn definition(grid: &Grid, sent: &[(String, String)]) -> Result<ViewDef, Error> 
             depends: other("gantt_depends"),
             group: other("gantt_group"),
             color: other("gantt_color"),
+            milestone: other("gantt_milestone"),
+            baseline_start: other("gantt_baseline_start"),
+            baseline_end: other("gantt_baseline_end"),
+            critical: typed(sent, "gantt_critical").is_some(),
         });
     }
     // A location field for the map: the view is one.
@@ -753,6 +795,14 @@ fn definition(grid: &Grid, sent: &[(String, String)]) -> Result<ViewDef, Error> 
             .ok_or_else(bad_request)?,
             by: by.to_string(),
             measure: measure("chart_measure")?,
+            across: typed(sent, "chart_across")
+                .filter(|f| !f.is_empty())
+                .map(String::from),
+            second: measure("chart_second")?,
+            // As typed: a comma is a decimal point.
+            goal: typed(sent, "chart_goal")
+                .map(|g| g.trim().replace(',', "."))
+                .filter(|g| !g.is_empty()),
         });
     }
     if let (Some(rows), Some(columns)) = (
@@ -949,6 +999,9 @@ fn gantt_label(l: Locale, key: &str) -> String {
         "gantt.progress" => i18n::t(l, "gantt.progress"),
         "gantt.depends" => i18n::t(l, "gantt.depends"),
         "gantt.group" => i18n::t(l, "gantt.group"),
+        "gantt.milestone" => i18n::t(l, "gantt.milestone"),
+        "gantt.baseline_start" => i18n::t(l, "gantt.baseline_start"),
+        "gantt.baseline_end" => i18n::t(l, "gantt.baseline_end"),
         _ => i18n::t(l, "gantt.color"),
     }
 }

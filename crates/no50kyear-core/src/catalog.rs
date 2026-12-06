@@ -812,6 +812,21 @@ pub struct Gantt {
     /// bars have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Internal name of a yes / no field: a record with yes is a milestone,
+    /// drawn as a diamond on its start (release 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milestone: Option<String>,
+    /// Internal names of the fields of the start's type that hold the
+    /// planned start and end, drawn as a thin bar under the bar (release
+    /// 1.2). An end without a start is not drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_start: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_end: Option<String>,
+    /// Marks the critical path: the records, linked by dependencies, that
+    /// no day of slack separates from the last end (release 1.2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub critical: bool,
 }
 
 /// A view as a map (plan 7.2): a point for every record that has one in
@@ -863,7 +878,12 @@ pub struct Measure {
 
 text_enum!(
     /// How a chart draws its groups.
-    ChartKind { Bar => "bar", Line => "line", Pie => "pie" }
+    ChartKind {
+        Bar => "bar", Line => "line", Pie => "pie",
+        // Release 1.2.
+        Area => "area", Stacked => "stacked", Scatter => "scatter", Gauge => "gauge",
+        Funnel => "funnel", Heatmap => "heatmap",
+    }
 );
 
 // `text_enum!` makes the enum: no `#[default]` can go on its variant.
@@ -898,6 +918,18 @@ pub struct Chart {
     /// None: the number of records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measure: Option<Measure>,
+    /// Internal name of a second field whose values split each group: the
+    /// parts of a stacked bar, the columns of a heat map (release 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub across: Option<String>,
+    /// What a point of a scatter chart stands at upwards; `measure` is
+    /// across. None: the number of records (release 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<Measure>,
+    /// The goal of a gauge, a decimal number: the total of the view is
+    /// drawn against it (release 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
 }
 
 /// A view as a pivot table (plan 5.2): the values of one field down, of

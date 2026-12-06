@@ -386,3 +386,99 @@ async fn rows_and_cells_are_coloured_where_a_rule_holds() {
         theirs.body
     );
 }
+
+/// Release 1.2 (PROGRESS Q166 (11)): stacked bars and a heat map split by
+/// a second field, a scatter chart of two values, a gauge against a goal,
+/// a funnel and an area — all counted by the same groups as the grid.
+#[tokio::test]
+async fn charts_are_stacked_scattered_gauges_funnels_heat_maps_and_areas() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    for (settings, says) in [
+        (
+            "chart_by=kind&chart_kind=stacked",
+            "a second field to split by",
+        ),
+        (
+            "chart_by=kind&chart_kind=heatmap&chart_across=kind",
+            "a second field to split by",
+        ),
+        ("chart_by=kind&chart_kind=gauge", "A gauge needs a goal"),
+        (
+            "chart_by=kind&chart_kind=gauge&chart_goal=-3",
+            "A gauge needs a goal",
+        ),
+    ] {
+        let refused = view(&site, &mut olga, "Wrong", settings).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{settings}"
+        );
+        assert!(refused.body.contains(says), "{settings}: {}", refused.body);
+    }
+    let mut page = Browser::of(&site, "olga").await;
+    let shown = |name: &str| format!("{TABLE}/v/{name}");
+    for (name, settings, marks) in [
+        (
+            "Stacked",
+            "chart_by=kind&chart_kind=stacked&chart_across=place&chart_measure=sum%3Astock",
+            &[
+                "<title>Screws · Hall: 10</title>",
+                "<title>Screws · Yard: 2</title>",
+                "<title>Nuts · Hall: 12</title>",
+            ][..],
+        ),
+        (
+            "Heat",
+            "chart_by=kind&chart_kind=heatmap&chart_across=place&chart_measure=sum%3Astock",
+            &["<title>Nuts · Hall: 12</title>", "fill-opacity=\"1.00\""][..],
+        ),
+        (
+            "Scatter",
+            "chart_by=kind&chart_kind=scatter&chart_measure=sum%3Astock",
+            &[
+                "<title>Screws: 12 · 2</title>",
+                "<title>Nuts: 12 · 2</title>",
+                "Sum of Stock × Number of records",
+            ][..],
+        ),
+        (
+            "Gauge",
+            "chart_by=kind&chart_kind=gauge&chart_measure=sum%3Astock&chart_goal=50",
+            &["<title>25 / 50</title>", "nx-chart-gauge"][..],
+        ),
+        (
+            "Funnel",
+            "chart_by=kind&chart_kind=funnel",
+            &["data-kind=\"funnel\"", "<title>Screws: 2</title>"][..],
+        ),
+        (
+            "Area",
+            "chart_by=kind&chart_kind=area",
+            &["data-kind=\"area\"", "<polygon class=\"nx-chart-area\""][..],
+        ),
+    ] {
+        let saved = view(&site, &mut olga, name, settings).await;
+        assert_eq!(
+            saved.status,
+            StatusCode::NO_CONTENT,
+            "{name}: {}",
+            saved.body
+        );
+        let chart = page.get(&site, &shown(&name.to_lowercase())).await;
+        assert_eq!(chart.status, StatusCode::OK, "{name}: {}", chart.body);
+        for mark in marks {
+            assert!(chart.body.contains(mark), "{name} {mark}: {}", chart.body);
+        }
+    }
+    // The settings come back as saved.
+    let settings = page
+        .get(&site, &format!("{TABLE}/v/gauge?settings=1"))
+        .await;
+    assert!(
+        settings.body.contains("name=\"chart_goal\" value=\"50\""),
+        "{}",
+        settings.body
+    );
+}

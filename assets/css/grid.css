@@ -309,3 +309,8 @@ fieldset.nx-signature > legend { padding: 0; }
 .nx-embedded-fields { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.4rem; }
 .nx-embedded-fields dt { color: var(--nx-muted, #666); }
 .nx-embedded-fields dd { margin: 0; }
+/* Release 1.2: Gantt milestones, baselines and the critical path. */
+.nx-gbar-milestone .nx-gbar-box { opacity: .85; }
+.nx-gbar-baseline { fill: var(--nx-muted); opacity: .55; }
+.nx-gbar.nx-gantt-critical .nx-gbar-box { stroke: #d93025; stroke-width: 2; opacity: .6; }
+.nx-gantt-arrow.nx-gantt-critical { stroke: #d93025; stroke-width: 2; }

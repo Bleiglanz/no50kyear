@@ -320,6 +320,10 @@ fn entries(body: &str) -> Vec<String> {
             let table = item.split("data-table=\"").nth(1).unwrap();
             let table = &table[..table.find('"').unwrap()];
             let head = &item[..item.find("</p>").unwrap()];
+            // The way back of a deleted record (release 1.2) is no label.
+            let head = &head[..head
+                .find("<a class=\"nx-undelete-link\"")
+                .unwrap_or(head.len())];
             let label = match head.rfind("</a>") {
                 Some(end) => &head[head[..end].rfind('>').unwrap() + 1..end],
                 None => head.rsplit(' ').next().unwrap(),
@@ -406,6 +410,11 @@ async fn the_history_of_the_workspace_shows_each_visitor_what_they_may_read() {
     );
     let page = olga.get(&site, "/w/4/history").await;
     assert_eq!(entries(&page.body)[0], "deleted items #4");
+    assert!(
+        page.body.contains("class=\"nx-undelete-link\""),
+        "{}",
+        page.body
+    );
     assert!(page.body.contains("<dd data-f=\"name\">K-204/b</dd>"));
 
     // Narrowed: by table, by who did it, by day.

@@ -156,6 +156,14 @@ a link to one record, a record waits for one other only, and drawing a
 new arrow replaces the old one. A click on a bar or on a name opens the
 record. A Gantt chart can be a component of a page, like any view.
 
+Since 1.2: a yes / no field can make records **milestones** (a diamond
+on their start); a **planned start** (and end) of the start's type is
+drawn as a thin line under the bar, so you see how far a task moved; and
+“Mark the critical path” outlines in red the records, linked by
+dependencies, that have no day of room before the last end — a day
+later for any of them is a day later for the end. It is worked out from
+the records shown; nothing is scheduled for you.
+
 ## Maps (since 0.6)
 
 A view can be a map. An administrator chooses in the view's settings
@@ -188,6 +196,12 @@ you may read them, like the grid of the view.
   field (“Size”). Hovering over a mark shows its value; “As a table”
   below has the same numbers with the total. A bar or line chart draws
   the first 50 groups, a pie the first 12 and only what is more than zero.
+  Since 1.2 a chart can also be an **area**, a **funnel** (the groups in
+  their order, centred), **stacked bars** or a **heat map** (each group
+  split by a second field, “Split by”: a part of the bar, or a cell that
+  is the darker the more it holds), a **scatter** chart (each group a
+  point at its size across and a second size upwards) or a **gauge** (the
+  total of the view against a goal you type).
 - A **pivot table** has the values of one field down and of another
   across, and in each cell the number of records with both, or the sum,
   average, smallest or largest value of a number field — with the total
@@ -1129,8 +1143,9 @@ hold it). Where it does something differently or not at all:
   opened to be changed); grids edited in place in a form.
 - View-local logic columns; resizing and reordering columns by dragging.
 - Entering choice options as JSON.
-- Charts other than bar, line and pie; Gantt milestones, baselines and
-  critical path.
+- Radar charts, tree maps and the other chart kinds beyond the nine
+  there are; scheduling in the Gantt chart (dates are never moved for
+  you).
 - A view link delivered as Excel (CSV and JSON are there).
 - Print layouts from Office or ODF templates, other outputs than PDF,
   PDFs with a password.

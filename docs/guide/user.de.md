@@ -180,6 +180,16 @@ Datensatz nur auf einen anderen, und ein neuer Pfeil ersetzt den alten.
 Ein Klick auf einen Balken oder einen Namen öffnet den Datensatz. Ein
 Gantt-Diagramm kann wie jede Ansicht eine Komponente einer Seite sein.
 
+Seit 1.2: Ein Ja/Nein-Feld kann Datensätze zu **Meilensteinen** machen
+(eine Raute auf ihrem Beginn); ein **geplanter Beginn** (und ein
+geplantes Ende) vom Typ des Beginns wird als dünne Linie unter dem
+Balken gezeichnet, so sehen Sie, wie weit sich eine Aufgabe verschoben
+hat; und „Den kritischen Pfad markieren“ umrandet rot die Datensätze,
+durch Abhängigkeiten verbunden, die keinen Tag Luft bis zum letzten Ende
+haben — ein Tag später für einen von ihnen ist ein Tag später für das
+Ende. Er wird aus den gezeigten Datensätzen berechnet; nichts wird für
+Sie eingeplant.
+
 ## Karten (ab 0.6)
 
 Eine Ansicht kann eine Karte sein. Eine Administratorin wählt in den
@@ -218,7 +228,14 @@ Raster der Ansicht.
   („Größe“). Mit der Maus über einem Zeichen erscheint sein Wert; „Als
   Tabelle“ darunter hat dieselben Zahlen mit der Summe. Balken und Linie
   zeichnen die ersten 50 Gruppen, eine Torte die ersten 12 und nur, was
-  größer als null ist.
+  größer als null ist. Seit 1.2 kann ein Diagramm auch eine **Fläche**,
+  ein **Trichter** (die Gruppen in ihrer Reihenfolge, zentriert),
+  **gestapelte Balken** oder eine **Heatmap** sein (jede Gruppe nach
+  einem zweiten Feld aufgeteilt, „Aufgeteilt nach“: ein Teil des Balkens
+  oder eine Zelle, die umso dunkler ist, je mehr sie hat), ein
+  **Streudiagramm** (jede Gruppe ein Punkt an ihrer Größe quer und einer
+  zweiten Größe nach oben) oder ein **Tacho** (die Summe der Ansicht
+  gegen ein Ziel, das Sie eintragen).
 - Eine **Pivot-Tabelle** hat die Werte eines Feldes untereinander und
   eines anderen nebeneinander, und in jeder Zelle die Anzahl der
   Datensätze mit beiden, oder die Summe, den Durchschnitt, den kleinsten
@@ -1291,8 +1308,9 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
   und umordnen.
 - Auswahloptionen als JSON eingeben.
-- Diagramme außer Balken, Linien und Torten; Meilensteine, Basislinien
-  und kritischer Pfad im Gantt-Diagramm.
+- Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
+  vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für
+  Sie verschoben).
 - Ein Ansichts-Link als Excel (CSV und JSON gibt es).
 - Drucklayouts aus Office- oder ODF-Vorlagen, andere Ausgaben als PDF,
   PDFs mit Kennwort.

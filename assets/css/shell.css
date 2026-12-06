@@ -381,6 +381,14 @@ body.nx-stretching, body.nx-stretching * { cursor: ew-resize !important; user-se
 .nx-chart-axis { opacity: .7; }
 .nx-chart-grid { stroke: var(--nx-line); stroke-width: 1; }
 .nx-chart-line { fill: none; stroke: var(--nx-accent); stroke-width: 2; }
+/* Release 1.2: area, gauge, funnel, scatter, heat map. */
+.nx-chart-area { fill: var(--nx-accent); fill-opacity: 0.18; stroke: none; }
+.nx-chart-track { fill: none; stroke: var(--nx-line); stroke-width: 28; }
+path.nx-chart-gauge { fill: none; stroke: #1a73e8; stroke-width: 28; }
+.nx-chart-big { font-size: 34px; font-weight: 600; fill: var(--nx-fg); }
+.nx-chart-inside { fill: #fff; }
+.nx-chart-point { fill-opacity: 0.75; }
+.nx-chart-cell { stroke: none; }
 .nx-chart-c0 { fill: #1a73e8; } .nx-chart-c1 { fill: #e8710a; } .nx-chart-c2 { fill: #188038; } .nx-chart-c3 { fill: #d93025; }
 .nx-chart-c4 { fill: #8e24aa; } .nx-chart-c5 { fill: #12857b; } .nx-chart-c6 { fill: #f9ab00; } .nx-chart-c7 { fill: #5f6368; }
 .nx-chart-data { margin-top: .75rem; }

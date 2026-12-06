@@ -37,6 +37,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   record a link leads to can be shown in the form; items and sections are
   dragged in the designer; a table can have form layouts for roles
   besides the default one.
+- **Charts**: area, stacked bars, scatter, gauge, funnel and heat map,
+  besides bar, line and pie.
+- **Gantt charts**: milestones, planned dates (baselines) and the
+  critical path.
 
 ## 1.1.1 — 2026-12-06
 

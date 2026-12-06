@@ -147,6 +147,10 @@ struct Fields<'a> {
     depends: Option<&'a Field>,
     group: Option<&'a Field>,
     color: Option<&'a Field>,
+    milestone: Option<&'a Field>,
+    baseline_start: Option<&'a Field>,
+    baseline_end: Option<&'a Field>,
+    critical: bool,
 }
 
 impl<'a> Fields<'a> {
@@ -169,6 +173,10 @@ impl<'a> Fields<'a> {
             depends,
             group: gantt.group.as_deref().and_then(find),
             color: gantt.color.as_deref().and_then(find),
+            milestone: gantt.milestone.as_deref().and_then(find),
+            baseline_start: gantt.baseline_start.as_deref().and_then(find),
+            baseline_end: gantt.baseline_end.as_deref().and_then(find),
+            critical: gantt.critical && depends.is_some(),
         })
     }
 
@@ -279,6 +287,87 @@ fn days_of(
         .filter(|e| *e >= begins)
         .unwrap_or(begins);
     Some((begins, ends))
+}
+
+/// The planned first and last day of a record (release 1.2).
+fn baseline_of(
+    fields: &Fields,
+    record: &Record,
+    zone: chrono_tz::Tz,
+) -> Option<(NaiveDate, NaiveDate)> {
+    let start = fields.baseline_start?;
+    let begins = day(record.value(start.id), zone)?;
+    let ends = fields
+        .baseline_end
+        .and_then(|end| day(record.value(end.id), zone))
+        .or_else(|| last_day(record.value(start.id), zone))
+        .filter(|e| *e >= begins)
+        .unwrap_or(begins);
+    Some((begins, ends))
+}
+
+/// Whether a record is a milestone (release 1.2).
+fn is_milestone(fields: &Fields, record: &Record) -> bool {
+    fields
+        .milestone
+        .is_some_and(|f| matches!(record.value(f.id), Value::Bool(true)))
+}
+
+/// The critical path (release 1.2): the records, among those with a
+/// dependency, that no day of slack separates from the last end of all.
+/// A record's slack is the room before the latest start of what waits for
+/// it (each start less its own slack), or before the last end if nothing
+/// does. `waits` are (record, the record it waits for). A circle of
+/// dependencies counts as nothing waiting.
+pub(super) fn critical(
+    days: &HashMap<i64, (NaiveDate, NaiveDate)>,
+    waits: &[(i64, i64)],
+) -> std::collections::HashSet<i64> {
+    let Some(last) = days.values().map(|d| d.1).max() else {
+        return Default::default();
+    };
+    let mut after: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (id, on) in waits {
+        if days.contains_key(id) && days.contains_key(on) {
+            after.entry(*on).or_default().push(*id);
+        }
+    }
+    fn slack(
+        id: i64,
+        days: &HashMap<i64, (NaiveDate, NaiveDate)>,
+        after: &HashMap<i64, Vec<i64>>,
+        last: NaiveDate,
+        known: &mut HashMap<i64, Option<i64>>,
+    ) -> i64 {
+        match known.get(&id) {
+            Some(Some(s)) => return *s,
+            // On the way: a circle.
+            Some(None) => return (last - days[&id].1).num_days(),
+            None => {}
+        }
+        known.insert(id, None);
+        let end = days[&id].1;
+        let s = match after.get(&id) {
+            None => (last - end).num_days(),
+            Some(next) => next
+                .iter()
+                .map(|n| (days[n].0 - end).num_days() - 1 + slack(*n, days, after, last, known))
+                .min()
+                .unwrap_or((last - end).num_days()),
+        };
+        known.insert(id, Some(s));
+        s
+    }
+    let mut known = HashMap::new();
+    let linked: std::collections::HashSet<i64> = waits
+        .iter()
+        .filter(|(id, on)| days.contains_key(id) && days.contains_key(on))
+        .flat_map(|(id, on)| [*id, *on])
+        .collect();
+    linked
+        .into_iter()
+        .filter(|id| slack(*id, days, &after, last, &mut known) <= 0)
+        .collect()
 }
 
 /// The share of a record that is done, 0 to 1.
@@ -444,6 +533,17 @@ fn render(grid: &Grid, query: &ViewQuery, fields: &Fields, period: &Period, read
             places.insert(record.id, (top + at as f64 * ROW + ROW / 2.0, left, right));
         }
     }
+    // Release 1.2: the critical path over the records shown.
+    let on_path = if fields.critical {
+        let days: HashMap<i64, (NaiveDate, NaiveDate)> = read
+            .records
+            .iter()
+            .filter_map(|r| days_of(fields, r, zone).map(|d| (r.id, d)))
+            .collect();
+        critical(&days, &read.waits)
+    } else {
+        Default::default()
+    };
     let arrow = |from: (f64, f64, f64), to: (f64, f64, f64)| -> String {
         let (y0, _, x0) = from;
         let (y1, x1, _) = to;
@@ -548,7 +648,7 @@ fn render(grid: &Grid, query: &ViewQuery, fields: &Fields, period: &Period, read
                                 @for (id, on) in &read.waits {
                                     @if let (Some(from), Some(to)) = (places.get(on), places.get(id)) {
                                         @let d = arrow(*from, *to);
-                                        path.nx-gantt-arrow d=(d) marker-end="url(#nx-gantt-arrow)"
+                                        path.nx-gantt-arrow.nx-gantt-critical[on_path.contains(id) && on_path.contains(on)] d=(d) marker-end="url(#nx-gantt-arrow)"
                                           data-record=(id) data-after=(on) {}
                                         // Wider than the line, to be hit by a click.
                                         @if linkable {
@@ -557,12 +657,41 @@ fn render(grid: &Grid, query: &ViewQuery, fields: &Fields, period: &Period, read
                                     }
                                 }
                             }
+                            // The baselines, under the bars and not moved with them.
+                            @if fields.baseline_start.is_some() {
+                                g.nx-gantt-baselines {
+                                    @for line in &lines {
+                                        @if let Line::Bar(record) = line {
+                                            @if let (Some((y, _, _)), Some((begins, ends))) = (places.get(&record.id), baseline_of(fields, record, zone)) {
+                                                @if ends >= period.first && begins <= period.last {
+                                                    @let left = period.x(begins.max(period.first));
+                                                    @let right = period.x(ends.min(period.last) + Days::new(1));
+                                                    rect.nx-gbar-baseline x=(left) y=(y + 10.0) width=((right - left).max(4.0)) height="4" rx="2" {
+                                                        title { (format::date(l, begins)) " – " (format::date(l, ends)) }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             @for line in &lines {
                                 @if let Line::Bar(record) = line {
-                                    @if let Some((y, left, right)) = places.get(&record.id) {
+                                    @if let Some((y, left, right)) = places.get(&record.id) && is_milestone(fields, record) {
+                                        // A milestone: a diamond on its start, moved like a bar.
+                                        g.nx-gbar.nx-gbar-milestone.nx-gantt-critical[on_path.contains(&record.id)] data-id=(record.id) data-rev=(record.rev)
+                                          data-color=[color(grid, fields, record)] data-movable[movable] {
+                                            title { (title(grid, fields, record)) }
+                                            @let _ = right;
+                                            polygon.nx-gbar-box points=(format!("{l0},{y} {left},{t} {r0},{y} {left},{b}", l0 = left - 9.0, r0 = left + 9.0, t = y - 9.0, b = y + 9.0)) {}
+                                            @if linkable {
+                                                circle.nx-gbar-link data-link-handle cx=(left + 16.0) cy=(y) r="4" {}
+                                            }
+                                        }
+                                    } @else if let Some((y, left, right)) = places.get(&record.id) {
                                         @let w = (right - left).max(4.0);
                                         @let name = title(grid, fields, record);
-                                        g.nx-gbar data-id=(record.id) data-rev=(record.rev)
+                                        g.nx-gbar.nx-gantt-critical[on_path.contains(&record.id)] data-id=(record.id) data-rev=(record.rev)
                                           data-color=[color(grid, fields, record)] data-movable[movable] {
                                             title { (name) }
                                             rect.nx-gbar-box x=(left) y=(y - 9.0) width=(w) height="18" rx="4" {}
@@ -833,5 +962,37 @@ pub async fn link(
     match linked {
         Ok(body) => fragment(StatusCode::OK, body),
         Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, day).unwrap()
+    }
+
+    #[test]
+    fn the_critical_path_is_the_chain_without_slack() {
+        // 1 → 2 → 4 back to back, 1 → 3 with room before 4's start; 5 alone.
+        let days = HashMap::from([
+            (1, (d(1), d(3))),
+            (2, (d(4), d(8))),
+            (3, (d(4), d(5))),
+            (4, (d(9), d(10))),
+            (5, (d(1), d(10))),
+        ]);
+        let waits = [(2, 1), (3, 1), (4, 2), (4, 3)];
+        let mut path: Vec<i64> = critical(&days, &waits).into_iter().collect();
+        path.sort_unstable();
+        assert_eq!(path, [1, 2, 4]);
+        // A gap of a day before 4: nothing is critical but 4.
+        let days = HashMap::from([(1, (d(1), d(3))), (2, (d(5), d(10)))]);
+        let path: Vec<i64> = critical(&days, &[(2, 1)]).into_iter().collect();
+        assert_eq!(path, [2]);
+        // A circle ends.
+        let days = HashMap::from([(1, (d(1), d(3))), (2, (d(4), d(5)))]);
+        assert!(!critical(&days, &[(2, 1), (1, 2)]).is_empty());
     }
 }
