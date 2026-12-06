@@ -755,6 +755,23 @@ pub struct ViewDef {
     /// app with that record (plan 5.5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<RowAction>,
+    /// Columns of this view only, worked out from each record's fields by a
+    /// formula (release 1.3): shown after the fields, never stored, sorted
+    /// or filtered by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub computed: Vec<ComputedColumn>,
+}
+
+/// Most calculated columns a view has.
+pub const COMPUTED_MAX: usize = 5;
+
+/// A column of a view worked out by a formula (`ViewDef::computed`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComputedColumn {
+    pub label: String,
+    /// An expression of formula nodes (AST v1), as a calculated field has.
+    pub formula: Value,
 }
 
 /// Most buttons a row of a view has.
@@ -1002,6 +1019,7 @@ impl Document for ViewDef {
         "actions",
         "gantt",
         "map",
+        "computed",
     ];
 }
 

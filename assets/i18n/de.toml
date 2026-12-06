@@ -644,6 +644,7 @@ used_in_automation = "Die Automatisierung „{automation}“ einer anderen Tabel
 display_field_not_valid = "Dieses Feld kann nicht für einen Datensatz stehen."
 
 [error.view]
+computed_not_valid = "Eine berechnete Spalte braucht einen Namen (bis 100 Zeichen) und eine vollständige Formel aus Feldern dieser Tabelle; eine Ansicht hat höchstens fünf."
 chart_across_not_valid = "Gestapelte Balken und eine Heatmap brauchen ein zweites Feld zum Aufteilen, ein anderes als das erste."
 chart_goal_not_valid = "Ein Tacho braucht ein Ziel, eine Zahl größer als null."
 gantt_milestone_not_valid = "Meilensteine kommen aus einem Ja/Nein-Feld."
@@ -1187,6 +1188,12 @@ record_changed = "Dieser Datensatz wurde geändert, seit Sie ihn geöffnet haben
 record_reload = "Neu laden"
 
 [view]
+computed = "Berechnete Spalte"
+computed_hint = "Für jede Zeile aus ihren Feldern berechnet, nur in dieser Ansicht; sie wird nicht gespeichert, und nach ihr wird weder sortiert noch gefiltert."
+computed_list = "Berechnete Spalten"
+computed_new = "Neue berechnete Spalte"
+computed_remove = "Diese Spalte entfernen"
+computed_remove_confirm = "Diese berechnete Spalte aus der Ansicht entfernen?"
 no_value = "(ohne)"
 add_record = "Neuer Datensatz"
 delete_record = "Diesen Datensatz löschen"

@@ -335,6 +335,8 @@ struct Grid<'a> {
     def: ViewDef,
     /// The columns: the fields of the view the caller may read.
     columns: Vec<&'a Field>,
+    /// The view's calculated columns (release 1.3), after the fields.
+    formulas: Option<no50kyear_records::views::ViewFormulas>,
     /// The options of the choice fields, by field, as this visitor reads them.
     options: HashMap<i64, Vec<OptionName>>,
     /// The members of the workspace, if a field names users.
@@ -401,12 +403,23 @@ impl<'a> Grid<'a> {
         } else {
             Vec::new()
         };
+        let formulas = if def.computed.is_empty() {
+            None
+        } else {
+            Some(
+                records
+                    .view_formulas(tx, &def.computed)
+                    .await
+                    .map_err(|e| fail(&e))?,
+            )
+        };
         Ok(Grid {
             place,
             view,
             records,
             def,
             columns,
+            formulas,
             options,
             people,
             links: HashMap::new(),
@@ -420,6 +433,11 @@ impl<'a> Grid<'a> {
 
     fn inside(&self) -> &'a Inside {
         self.place.inside
+    }
+
+    /// How many columns a row has: the tools, the fields, the calculated ones.
+    fn width(&self) -> usize {
+        self.columns.len() + 1 + self.formulas.as_ref().map_or(0, |f| f.len())
     }
 
     fn l(&self) -> Locale {
@@ -1051,7 +1069,54 @@ fn row(grid: &Grid, record: &Record, marks: &Marks) -> Markup {
                   data-ro[!grid.may_edit(field) || (field.ty.holds_documents() || matches!(field.ty, FieldType::RichText | FieldType::Location))] data-raw=[raw]
                   class=[mark.map(|m| m.0)] title=[mark.map(|m| m.2.as_str())] { (shown) }
             }
+            // Calculated in this view only; not a cell the grid edits.
+            @if let Some(formulas) = &grid.formulas {
+                @for value in formulas.values(record) {
+                    @let kind = match value.as_ref().map(|(ty, _)| *ty) {
+                        Some(no50kyear_core::expr::Ty::Number) => "number",
+                        Some(no50kyear_core::expr::Ty::Bool) => "bool",
+                        Some(no50kyear_core::expr::Ty::Date) => "date",
+                        _ => "text",
+                    };
+                    td.nx-computed data-kind=(kind) { (computed_text(l, zone, value.as_ref())) }
+                }
+            }
         }
+    }
+}
+
+/// What a calculated column shows: formatted for the visitor like a field
+/// of its type.
+fn computed_text(
+    l: Locale,
+    zone: chrono_tz::Tz,
+    value: Option<&(no50kyear_core::expr::Ty, serde_json::Value)>,
+) -> String {
+    use no50kyear_core::expr::Ty;
+    let Some((ty, value)) = value else {
+        return String::new();
+    };
+    let text = match value {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Bool(b) => return if *b { "✓".into() } else { "✗".into() },
+        serde_json::Value::Number(n) => n.to_string(),
+        other => other.to_string(),
+    };
+    match ty {
+        Ty::Number => no50kyear_core::format::decimal(l, &text),
+        Ty::Bool => {
+            if text == "true" {
+                "✓".into()
+            } else {
+                "✗".into()
+            }
+        }
+        Ty::Date => chrono::NaiveDate::parse_from_str(&text, "%Y-%m-%d")
+            .map_or(text, |d| no50kyear_core::format::date(l, d)),
+        Ty::Datetime => chrono::DateTime::parse_from_rfc3339(&text).map_or(text, |t| {
+            no50kyear_core::format::instant(l, t.with_timezone(&chrono::Utc), zone)
+        }),
+        _ => text,
     }
 }
 
@@ -1068,7 +1133,7 @@ fn rows(grid: &Grid, query: &ViewQuery, records: &[Record], next: Option<&str>) 
                 query.to(query.sort.as_deref(), query.filter.as_deref(), Some(next))
             );
             tr.nx-more hx-get=(more) hx-trigger="intersect once" hx-swap="outerHTML" {
-                td colspan=(grid.columns.len() + 1) { "…" }
+                td colspan=(grid.width()) { "…" }
             }
         }
     }
@@ -1206,6 +1271,7 @@ fn head(grid: &Grid, query: &ViewQuery) -> Markup {
         colgroup {
             col;
             @for field in &grid.columns { col width=[width(field)]; }
+            @if let Some(formulas) = &grid.formulas { @for _ in 0..formulas.len() { col; } }
         }
         thead {
             tr {
@@ -1238,6 +1304,11 @@ fn head(grid: &Grid, query: &ViewQuery) -> Markup {
                             a.nx-column-menu href=(settings) hx-get=(settings) hx-target="#nx-panel"
                               aria-label=(i18n::t(l, "field.settings")) title=(i18n::t(l, "field.settings")) { "⋯" }
                         }
+                    }
+                }
+                @if let Some(formulas) = &grid.formulas {
+                    @for (at, label) in formulas.labels().enumerate() {
+                        th.nx-computed data-computed=(at) { (label) }
                     }
                 }
                 @if admin {
@@ -1367,7 +1438,7 @@ fn content(grid: &Grid, query: &ViewQuery, filter: Option<&Filter>, body: Body) 
                     // The totals are worked out when the page is there.
                     tfoot {
                         tr hx-get={ (grid.address()) "/footer" (state) } hx-trigger="load" hx-swap="outerHTML" {
-                            td colspan=(grid.columns.len() + 1) { "…" }
+                            td colspan=(grid.width()) { "…" }
                         }
                     }
                 }
@@ -1516,7 +1587,7 @@ fn group_block(
     html! {
         tbody.nx-group-body #{ "g-" (key) } data-open[open.is_some()] {
             tr.nx-group {
-                td colspan=(grid.columns.len() + 1) {
+                td colspan=(grid.width()) {
                     a.nx-group-toggle href=(toggle) hx-get=(toggle) hx-target="closest tbody" hx-swap="outerHTML"
                       aria-expanded=(if open.is_some() { "true" } else { "false" }) {
                         (if open.is_some() { "▾ " } else { "▸ " })
@@ -1770,6 +1841,7 @@ pub mod board;
 pub(crate) mod builder;
 pub mod calendar;
 mod chart;
+pub mod computed;
 pub mod export;
 mod gallery;
 pub mod gantt;

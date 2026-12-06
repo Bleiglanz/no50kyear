@@ -28,7 +28,7 @@ const KINDS: [&str; 15] = [
 const TESTS: [&str; 7] = ["eq", "ne", "lt", "le", "gt", "ge", "empty"];
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Node {
+pub(crate) enum Node {
     /// Not chosen yet.
     Empty,
     Field(String),
@@ -46,7 +46,7 @@ pub(super) enum Node {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Cond {
+pub(crate) enum Cond {
     /// eq, ne, lt, le, gt, ge.
     Compare(&'static str, Node, Node),
     Empty(Node),
@@ -91,7 +91,7 @@ fn known(list: &'static [&'static str], name: &str) -> Option<&'static str> {
 
 // ---------------------------------------------------------------- from and to the AST
 
-pub(super) fn from_expr(e: &Expr, l: Locale) -> Node {
+pub(crate) fn from_expr(e: &Expr, l: Locale) -> Node {
     let b = |e: &Expr| Box::new(from_expr(e, l));
     match e {
         Expr::Field { name } => Node::Field(name.clone()),
@@ -162,7 +162,7 @@ pub(super) fn from_expr(e: &Expr, l: Locale) -> Node {
 }
 
 /// The formula as the AST has it; Err names the control that is wrong.
-pub(super) fn to_expr(node: &Node, path: &str, l: Locale) -> Result<Expr, String> {
+pub(crate) fn to_expr(node: &Node, path: &str, l: Locale) -> Result<Expr, String> {
     let b = |n: &Node, at: usize| to_expr(n, &format!("{path}.{at}"), l).map(Box::new);
     Ok(match node {
         Node::Empty => return Err(path.to_string()),
@@ -264,7 +264,7 @@ fn lookup<'t>(sent: &'t [(String, String)], name: &str) -> Option<&'t str> {
 }
 
 /// The part at `path` as the form has it, with "more" and "drop" done.
-pub(super) fn read(sent: &[(String, String)], path: &str, depth: usize) -> Node {
+pub(crate) fn read(sent: &[(String, String)], path: &str, depth: usize) -> Node {
     if depth > DEPTH_MAX {
         return Node::Empty;
     }
@@ -321,7 +321,7 @@ pub(super) fn read(sent: &[(String, String)], path: &str, depth: usize) -> Node 
 // ---------------------------------------------------------------- the form
 
 /// An answer for htmx that is not kept by any cache.
-pub(super) fn fragment(status: StatusCode, body: Markup) -> Response {
+pub(crate) fn fragment(status: StatusCode, body: Markup) -> Response {
     let mut response = (status, body).into_response();
     response.headers_mut().insert(
         axum::http::header::CACHE_CONTROL,
@@ -330,12 +330,12 @@ pub(super) fn fragment(status: StatusCode, body: Markup) -> Response {
     response
 }
 
-pub(super) struct Form<'a> {
-    pub(super) l: Locale,
+pub(crate) struct Form<'a> {
+    pub(crate) l: Locale,
     /// (internal name, name) of the fields a formula can be made of.
-    pub(super) fields: &'a [(String, String)],
+    pub(crate) fields: &'a [(String, String)],
     /// The control that was wrong, marked.
-    pub(super) wrong: Option<&'a str>,
+    pub(crate) wrong: Option<&'a str>,
 }
 
 impl Form<'_> {
@@ -351,7 +351,7 @@ impl Form<'_> {
         }
     }
 
-    pub(super) fn node(&self, path: &str, node: &Node) -> Markup {
+    pub(crate) fn node(&self, path: &str, node: &Node) -> Markup {
         let l = self.l;
         let kind = match node {
             Node::Empty => "",

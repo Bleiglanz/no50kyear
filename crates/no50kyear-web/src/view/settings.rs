@@ -611,6 +611,8 @@ pub(super) fn panel(
                 button type="submit" { (i18n::t(l, "form.save")) }
             }
 
+            (super::computed::list(grid))
+
             // What is on the screen, as a view of its own.
             form.nx-form hx-post={ (grid.place.base()) "/views" } {
                 h2 { (i18n::t(l, "view.new")) }
@@ -840,6 +842,8 @@ pub async fn save_view(
             .and_then(|r| r.parse().ok())
             .ok_or_else(bad_request)?;
         let mut def = definition(&grid, &sent)?;
+        // The calculated columns are made in their own builder (`computed`).
+        def.computed = grid.view.definition().computed;
         // The rules of conditional formatting: one test of one field each,
         // read like the quick filter reads it.
         for at in 0..no50kyear_core::catalog::HIGHLIGHTS_MAX {

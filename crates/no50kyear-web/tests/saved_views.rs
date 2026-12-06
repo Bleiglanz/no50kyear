@@ -630,3 +630,138 @@ async fn a_filter_is_built_from_conditions_and_groups() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// Release 1.3 (PROGRESS Q167 (5)): a view has calculated columns of its
+/// own, made in the formula builder by an administrator and worked out for
+/// each row as the visitor reads it.
+#[tokio::test]
+async fn a_view_has_calculated_columns_of_its_own() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let rev = || async {
+        site.t
+            .count("SELECT rev FROM meta.view WHERE internal_name = 'all' AND workspace_id = 4")
+            .await
+    };
+    let column = format!("{VIEW}/computed/new");
+    // The builder, from the settings.
+    let settings = olga.get(&site, &format!("{VIEW}?settings=1")).await;
+    assert!(
+        settings.body.contains(&format!("href=\"{column}\"")),
+        "{}",
+        settings.body
+    );
+    let builder = olga.get(&site, &column).await;
+    assert_eq!(builder.status, StatusCode::OK);
+    assert!(builder.body.contains("name=\"label\""), "{}", builder.body);
+
+    // Incomplete: the builder again, with what was given.
+    let r = rev().await;
+    let refused = olga
+        .put(
+            &site,
+            &column,
+            &format!("rev={r}&label=Double&n.k=mul&n.0.k=field&n.0.v=stock"),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        refused.body.contains("value=\"Double\""),
+        "{}",
+        refused.body
+    );
+    let no_name = olga
+        .put(
+            &site,
+            &column,
+            &format!("rev={r}&label=&n.k=mul&n.0.k=field&n.0.v=stock&n.1.k=number&n.1.v=2"),
+        )
+        .await;
+    assert_eq!(
+        no_name.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        no_name.body
+    );
+
+    let saved = olga
+        .put(
+            &site,
+            &column,
+            &format!("rev={r}&label=Double&n.k=mul&n.0.k=field&n.0.v=stock&n.1.k=number&n.1.v=2"),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    assert_eq!(hx_redirect(&saved), format!("{VIEW}?settings=1"));
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT def->'computed'->0->>'label' FROM meta.view WHERE internal_name = 'all' AND workspace_id = 4"
+        )
+        .await,
+        "Double"
+    );
+
+    // Every member sees it, worked out for each row; it is no cell to edit.
+    let mut alice = Browser::of(&site, "alice").await;
+    let page = alice.get(&site, &format!("{VIEW}?sort=name")).await;
+    assert!(
+        page.body
+            .contains("<th class=\"nx-computed\" data-computed=\"0\">Double</th>"),
+        "{}",
+        page.body
+    );
+    let cells: Vec<&str> = page
+        .body
+        .match_indices("<td class=\"nx-computed\" data-kind=\"")
+        .map(|(at, found)| {
+            let rest = &page.body[at + found.len()..];
+            let rest = &rest[rest.find('>').unwrap() + 1..];
+            &rest[..rest.find('<').unwrap()]
+        })
+        .collect();
+    // Bolt, Nut, Rivet, Screw, Washer.
+    assert_eq!(cells, ["10", "10", "24", "14", ""]);
+    // Alice may not change it.
+    let r = rev().await;
+    let not_hers = alice
+        .put(
+            &site,
+            &format!("{VIEW}/computed/0"),
+            &format!("rev={r}&label=Mine&n.k=field&n.v=stock"),
+        )
+        .await;
+    assert_eq!(not_hers.status, StatusCode::FORBIDDEN);
+
+    // Saving the settings keeps it; removing takes it away.
+    let kept = olga
+        .put(
+            &site,
+            VIEW,
+            &format!("rev={r}&name=All&internal_name=all&c.name.on=1&c.stock.on=1"),
+        )
+        .await;
+    assert_eq!(kept.status, StatusCode::NO_CONTENT, "{}", kept.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT def->'computed'->0->>'label' FROM meta.view WHERE internal_name = 'all' AND workspace_id = 4"
+        )
+        .await,
+        "Double"
+    );
+    assert_eq!(
+        olga.get(&site, &format!("{VIEW}/computed/3")).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let removed = olga.delete(&site, &format!("{VIEW}/computed/0")).await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT coalesce(def->>'computed', 'none') FROM meta.view WHERE internal_name = 'all' AND workspace_id = 4"
+        )
+        .await,
+        "none"
+    );
+}

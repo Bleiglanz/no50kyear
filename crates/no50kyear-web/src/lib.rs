@@ -491,6 +491,13 @@ pub fn router(state: AppState) -> Router {
             post(view::save_columns),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/computed/{at}",
+            get(view::computed::show)
+                .post(view::computed::rebuild)
+                .put(view::computed::save)
+                .delete(view::computed::remove),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/v/{view}/links",
             get(shares::list).post(shares::create),
         )

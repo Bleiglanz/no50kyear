@@ -96,6 +96,12 @@ Open an app, then a table. You see its first view as a grid.
   edge of a column's head to make it narrower or wider, a head onto
   another to move its column there. Either is saved in the view at once,
   as its settings would save it.
+- **Calculated columns of a view** (since 1.3, administrators): in the
+  view's settings, “New calculated column” opens the formula builder of
+  calculated fields; the column is worked out for each row from the
+  fields the person looking reads, in this view only. Up to five a view.
+  It is not stored, so it is not sorted, filtered, summed in the footer,
+  exported or given through the API — a calculated field does those.
 
 ## Boards
 
@@ -1151,7 +1157,6 @@ hold it). Where it does something differently or not at all:
 - Nesting a subtable under its parent in the list of tables.
 - Editing a linked record inside the form of another (it is shown, and
   opened to be changed); grids edited in place in a form.
-- View-local logic columns.
 - Radar charts, tree maps and the other chart kinds beyond the nine
   there are; scheduling in the Gantt chart (dates are never moved for
   you).

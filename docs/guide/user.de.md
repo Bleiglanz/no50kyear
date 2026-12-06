@@ -111,6 +111,13 @@ Raster.
   machen, einen Kopf auf einen anderen, um die Spalte dorthin zu
   verschieben. Beides wird sofort in der Ansicht gespeichert, wie es ihre
   Einstellungen täten.
+- **Berechnete Spalten einer Ansicht** (seit 1.3, Administratoren): In
+  den Einstellungen der Ansicht öffnet „Neue berechnete Spalte“ den
+  Formel-Baukasten der berechneten Felder; die Spalte wird für jede Zeile
+  aus den Feldern berechnet, die die betrachtende Person liest, nur in
+  dieser Ansicht. Bis zu fünf je Ansicht. Sie wird nicht gespeichert,
+  also nicht sortiert, gefiltert, in der Fußzeile summiert, exportiert
+  oder über die API gegeben — das kann ein berechnetes Feld.
 
 ## Boards
 
@@ -1318,7 +1325,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Einen verknüpften Datensatz im Formular eines anderen bearbeiten (er
   wird gezeigt und zum Ändern geöffnet); im Formular bearbeitbare
   Tabellen.
-- Logik-Spalten nur in einer Ansicht.
 - Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
   vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für
   Sie verschoben).

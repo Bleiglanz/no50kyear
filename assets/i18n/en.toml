@@ -644,6 +644,7 @@ used_in_automation = "The automation “{automation}” of another table names t
 display_field_not_valid = "This field cannot stand for a record."
 
 [error.view]
+computed_not_valid = "A calculated column needs a name (up to 100 characters) and a complete formula of the fields of this table; a view has at most five."
 chart_across_not_valid = "Stacked bars and a heat map need a second field to split by, other than the first."
 chart_goal_not_valid = "A gauge needs a goal, a number greater than zero."
 gantt_milestone_not_valid = "Milestones come from a yes / no field."
@@ -1187,6 +1188,12 @@ record_changed = "This record has been changed since you opened it."
 record_reload = "Load it again"
 
 [view]
+computed = "Calculated column"
+computed_hint = "Worked out for each row from its fields, in this view only; it is not stored and cannot be sorted or filtered by."
+computed_list = "Calculated columns"
+computed_new = "New calculated column"
+computed_remove = "Remove this column"
+computed_remove_confirm = "Remove this calculated column from the view?"
 no_value = "(none)"
 add_record = "New record"
 delete_record = "Delete this record"

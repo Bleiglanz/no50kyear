@@ -12,8 +12,8 @@
 
 use crate::{Records, forbidden, groupable, internal, sortable};
 use no50kyear_core::catalog::{
-    FieldType, VIEW_FREEZE_MAX, VIEW_GROUP_MAX, VIEW_SORT_MAX, ViewDef, internal_name_from,
-    is_internal_name,
+    COMPUTED_MAX, ComputedColumn, FieldType, VIEW_FREEZE_MAX, VIEW_GROUP_MAX, VIEW_SORT_MAX,
+    ViewDef, internal_name_from, is_internal_name,
 };
 use no50kyear_core::document::encode;
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
@@ -55,7 +55,155 @@ pub fn calendar_field(ty: FieldType) -> bool {
     )
 }
 
+/// The calculated columns of a view (release 1.3, PROGRESS Q167 (5)), ready
+/// to be worked out for each record of a page: by the Rust evaluator, from
+/// the fields the caller reads — a formula that names another field gives
+/// nothing. Nothing of it reaches SQL.
+pub struct ViewFormulas {
+    table: String,
+    types: no50kyear_core::expr::Types,
+    ctx: no50kyear_core::expr::Ctx,
+    /// (field id, internal name) of what the formulas may read.
+    fields: Vec<(i64, String)>,
+    /// The label and the formula of each column; None: it does not read.
+    columns: Vec<(String, Option<no50kyear_core::expr::Expr>)>,
+}
+
+/// What a calculated column shows in a record: its type and value, or
+/// nothing where the formula cannot be worked out.
+pub type Computed = Option<(no50kyear_core::expr::Ty, serde_json::Value)>;
+
+impl ViewFormulas {
+    pub fn labels(&self) -> impl Iterator<Item = &str> {
+        self.columns.iter().map(|(label, _)| label.as_str())
+    }
+
+    pub fn len(&self) -> usize {
+        self.columns.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.columns.is_empty()
+    }
+
+    pub fn values(&self, record: &crate::Record) -> Vec<Computed> {
+        let mut seen = no50kyear_core::expr::Record::default();
+        for (id, name) in &self.fields {
+            seen.fields
+                .insert(name.clone(), record.value(*id).to_json());
+        }
+        let eval = no50kyear_core::expr::Eval {
+            types: &self.types,
+            ctx: &self.ctx,
+        };
+        self.columns
+            .iter()
+            .map(|(_, formula)| {
+                formula
+                    .as_ref()
+                    .and_then(|f| eval.value_of(f, &seen, &self.table).ok())
+                    .filter(|(_, v)| !v.is_null())
+            })
+            .collect()
+    }
+}
+
 impl Records<'_> {
+    /// The types the formulas of a view may read: the readable fields with
+    /// a value of their own and a type the evaluator knows.
+    fn formula_fields(&self) -> (no50kyear_core::expr::Types, Vec<(i64, String)>) {
+        let mut own = std::collections::HashMap::new();
+        let mut fields = Vec::new();
+        for field in self.readable() {
+            if field.physical_column.is_none() {
+                continue;
+            }
+            let Some(ty) = no50kyear_core::expr::Ty::of(field.ty) else {
+                continue;
+            };
+            own.insert(
+                field.internal_name.clone(),
+                no50kyear_core::expr::FieldType { ty, target: None },
+            );
+            fields.push((field.id, field.internal_name.clone()));
+        }
+        (
+            std::collections::HashMap::from([(self.table.internal_name.clone(), own)]),
+            fields,
+        )
+    }
+
+    /// The calculated columns of a view for this caller, with the user,
+    /// day and time zone their formulas see.
+    pub async fn view_formulas(
+        &self,
+        conn: &mut PgConnection,
+        computed: &[ComputedColumn],
+    ) -> Result<ViewFormulas, Error> {
+        let (user, today, instant, tz): (Option<String>, Option<String>, String, Option<String>) =
+            sqlx::query_as(
+                "SELECT meta.ctx_user()::text, meta.ctx_today()::text, \
+                        to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), meta.ctx_time_zone()",
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(internal)?;
+        let (types, fields) = self.formula_fields();
+        Ok(ViewFormulas {
+            table: self.table.internal_name.clone(),
+            types,
+            ctx: no50kyear_core::expr::Ctx {
+                user: user.unwrap_or_default(),
+                roles: self.tokens.clone(),
+                today: today.unwrap_or_else(|| instant[..10].to_string()),
+                now: instant,
+                tz: tz.unwrap_or_else(|| "UTC".into()),
+            },
+            fields,
+            columns: computed
+                .iter()
+                .map(|c| {
+                    (
+                        c.label.clone(),
+                        serde_json::from_value(c.formula.clone()).ok(),
+                    )
+                })
+                .collect(),
+        })
+    }
+
+    /// Whether a calculated column can be worked out: a label, and a
+    /// formula of the fields the caller reads that gives a value of a type.
+    fn computed_fits(&self, column: &ComputedColumn) -> bool {
+        let label = column.label.trim();
+        if label.is_empty() || label.chars().count() > 100 {
+            return false;
+        }
+        let Ok(formula) =
+            serde_json::from_value::<no50kyear_core::expr::Expr>(column.formula.clone())
+        else {
+            return false;
+        };
+        let (types, _) = self.formula_fields();
+        let ctx = no50kyear_core::expr::Ctx {
+            user: String::new(),
+            roles: Vec::new(),
+            today: "2026-01-01".into(),
+            now: "2026-01-01T00:00:00Z".into(),
+            tz: "UTC".into(),
+        };
+        let eval = no50kyear_core::expr::Eval {
+            types: &types,
+            ctx: &ctx,
+        };
+        eval.value_of(
+            &formula,
+            &no50kyear_core::expr::Record::default(),
+            &self.table.internal_name,
+        )
+        .is_ok()
+    }
+
     /// Checks a definition against the table as the caller sees it.
     fn check_view(&self, def: &ViewDef) -> Result<(), Error> {
         let fields = self.readable();
@@ -70,6 +218,10 @@ impl Records<'_> {
                 problems.push(FieldError::new("columns", "view.width_not_valid"));
             }
             seen.push(&column.field);
+        }
+        if def.computed.len() > COMPUTED_MAX || !def.computed.iter().all(|c| self.computed_fits(c))
+        {
+            problems.push(FieldError::new("computed", "view.computed_not_valid"));
         }
         if let Some(filter) = &def.filter
             && self.condition(filter).is_err()
