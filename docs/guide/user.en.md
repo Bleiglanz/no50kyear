@@ -490,7 +490,15 @@ Administrators always may.
 ## Building (administrators of a workspace)
 
 - **Apps and tables:** “New app” on the workspace's page, “New table” on
-  the app's page.
+  the app's page. There (since 1.2) “Order of the tables” numbers them
+  and hides some from members who do not build — hiding is no
+  permission: the address still works, as the rules allow. In the app's
+  settings, “Show members who do not build only the pages of this app”
+  leaves out its tables and the app navigation for them.
+- **What a table keeps** (since 1.2, on its fields page): “Keep no
+  history of changes” stops new entries (what is there stays until it
+  ages out, and nothing can be restored from it); “No file fields” keeps
+  file fields off the table — while it has one, it cannot be switched on.
 - **Fields:** “Fields” under the grid, or “+” at the end of the grid's
   head. A field can be required, unique, indexed, searchable, and have a
   default. Changing the type of a field that has values is done in the
@@ -1089,16 +1097,13 @@ hold it). Where it does something differently or not at all:
 - The AI module (app building in a chat, proposed fields and sample
   data, AI functions in scripts).
 - The importer from the generic Low Code Database (comes last).
-- Hiding the navigation of an app; ordering and hiding tables in the
-  navigation; nesting a subtable under its parent there.
-- Switches per table for attachments and history (history is always
-  kept; files are fields).
+- Nesting a subtable under its parent in the list of tables.
 - An embedded form for a linked record; dragging in the form layout
   designer; grids edited in place in a form; conditions on sections;
   form layouts per role.
 - View-local logic columns; resizing and reordering columns by dragging.
 - Restoring a deleted record from the history.
-- Icons on choice options, entering options in bulk or as JSON.
+- Entering choice options as JSON.
 - Charts other than bar, line and pie; Gantt milestones, baselines and
   critical path.
 - A view link delivered as Excel, CSV or JSON (a link is a page).

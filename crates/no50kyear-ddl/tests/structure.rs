@@ -839,6 +839,7 @@ async fn bad_input_for_an_app_is_named_field_by_field() {
         icon: Some("line\nbreak".into()),
         color: Some("mauve".into()),
         hidden: false,
+        nav_hidden: false,
         access_roles: None,
         translations: vec![("fr".into(), "Achats".into())],
     };

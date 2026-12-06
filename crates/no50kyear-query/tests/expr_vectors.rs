@@ -75,6 +75,7 @@ fn catalog(types: &Json) -> WorkspaceCatalog {
             position: 1,
             hidden: false,
             access_roles: None,
+            nav_hidden: false,
         }],
         ..Parts::default()
     };

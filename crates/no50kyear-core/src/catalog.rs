@@ -308,6 +308,18 @@ pub struct TableSettings {
     /// 7.6); None: placed by the graph itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagram: Option<Spot>,
+    /// Not listed among the tables of its app for members who do not build
+    /// (release 1.2); still reachable by its address, as its rules allow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nav_hidden: bool,
+    /// No history of changes is kept for its records: the history trigger
+    /// writes nothing for it (migration 46), and nothing can be restored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_history: bool,
+    /// The table has no file fields (file, several files): the engine
+    /// refuses to add one, and to switch this on while it has one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_files: bool,
 }
 
 /// A point of the data-model graph, in its own units.
@@ -320,7 +332,7 @@ pub struct Spot {
 impl Document for TableSettings {
     const KIND: &'static str = "table settings";
     const VERSION: u32 = 1;
-    const KEYS: &'static [&'static str] = &["diagram"];
+    const KEYS: &'static [&'static str] = &["diagram", "nav_hidden", "no_history", "no_files"];
 }
 
 /// What a field of some types says beyond its type (plan 5.1).
@@ -497,6 +509,9 @@ pub struct App {
     pub hidden: bool,
     /// None: every member sees the app.
     pub access_roles: Option<Vec<String>>,
+    /// Members who do not build see the app's pages only: no list of its
+    /// tables, no app navigation of the workspace (release 1.2).
+    pub nav_hidden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1923,6 +1938,7 @@ mod tests {
             position: 0,
             hidden: false,
             access_roles: None,
+            nav_hidden: false,
         }
     }
 

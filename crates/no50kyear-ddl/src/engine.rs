@@ -2634,11 +2634,32 @@ async fn settle_settings(
     Ok(())
 }
 
+/// A table whose settings keep file fields off it (release 1.2,
+/// `TableSettings::no_files`) gets none: not added, not by a change of
+/// type, not out of the trash.
+async fn files_refused(work: &mut Work, table: i64, ty: FieldType) -> Result<(), Error> {
+    if !matches!(ty, FieldType::File | FieldType::Files) {
+        return Ok(());
+    }
+    let off: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM meta.tbl WHERE id = $1 AND settings @> '{\"no_files\": true}')",
+    )
+    .bind(table)
+    .fetch_one(&mut *work.tx)
+    .await
+    .map_err(internal)?;
+    if off {
+        return Err(one(FieldError::new("type", "table.files_off")));
+    }
+    Ok(())
+}
+
 async fn add_field(work: &mut Work, table: &str, input: &FieldInput) -> Result<Touched, Error> {
     if input.ty.is_link() {
         return add_link(work, table, input).await;
     }
     let table = work.active_table(table).await?;
+    files_refused(work, table.id, input.ty).await?;
     let before = work.snapshot(table.id).await?;
     // Every download asks which record holds the document: that needs the index.
     let input = &FieldInput {
@@ -2758,6 +2779,9 @@ async fn update_field(
     }
     if work.changing(old.id).await? {
         return Err(type_change_running());
+    }
+    if input.ty != old.ty {
+        files_refused(work, table.id, input.ty).await?;
     }
     // A link stays a link, to the table it was made for.
     if input.ty != old.ty && (input.ty.is_link() || old.ty.is_link()) {
@@ -4308,6 +4332,7 @@ async fn restore_field(work: &mut Work, table: &str, field: &str) -> Result<Touc
     if !old.trashed {
         return Err(no_field(field));
     }
+    files_refused(work, table.id, old.ty).await?;
     let before = work.snapshot(table.id).await?;
     let schema = work.schema.clone();
     let physical = table.physical_name.clone();

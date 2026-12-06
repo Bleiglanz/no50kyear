@@ -759,6 +759,7 @@ async fn build(
             icon: app.get("icon").and_then(Value::as_str).map(String::from),
             color: app.get("color").and_then(Value::as_str).map(String::from),
             hidden: flag(app, "hidden"),
+            nav_hidden: flag(app, "nav_hidden"),
             access_roles: None,
             translations: translations(&catalog, "app", number(app, "id")),
         };
@@ -1039,9 +1040,10 @@ async fn build(
         if !existing.iter().any(|e| e == text(table, "internal_name"))
             && let Some(settings) = table.get("settings").filter(|s| readable_table_settings(s))
         {
-            sqlx::query("UPDATE meta.tbl SET settings = $2 WHERE id = $1")
+            sqlx::query("UPDATE meta.tbl SET settings = $2, position = $3 WHERE id = $1")
                 .bind(new_id)
                 .bind(settings)
+                .bind(number(table, "position") as i32)
                 .execute(&mut *tx)
                 .await
                 .map_err(internal)?;
@@ -2412,7 +2414,9 @@ pub async fn load<R: Read + Seek>(
         let name = text(field, "internal_name");
         // The options as they are now, so that the change keeps them; a
         // default that names options, by their new numbers.
-        let now: Vec<(i32, String, Option<String>, bool, Option<String>)> = sqlx::query_as(
+        // id, label, colour, archived, icon.
+        type OptionRow = (i32, String, Option<String>, bool, Option<String>);
+        let now: Vec<OptionRow> = sqlx::query_as(
             "SELECT o.id, o.label, o.color, o.archived, o.icon FROM meta.choice_option o JOIN meta.field f ON f.id = o.field_id \
              WHERE f.tbl_id = $1 AND f.internal_name = $2 ORDER BY o.position, o.id",
         )

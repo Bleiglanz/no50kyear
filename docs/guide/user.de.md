@@ -558,7 +558,17 @@ oder nur einige Rollen. Administratoren dürfen immer.
 ## Bauen (Administratoren eines Arbeitsbereichs)
 
 - **Apps und Tabellen:** „Neue App“ auf der Seite des Arbeitsbereichs,
-  „Neue Tabelle“ auf der Seite der App.
+  „Neue Tabelle“ auf der Seite der App. Dort (seit 1.2) nummeriert
+  „Reihenfolge der Tabellen“ sie und blendet manche für Mitglieder aus,
+  die nicht bauen — Ausblenden ist keine Berechtigung: die Adresse geht
+  weiter, wie die Regeln es erlauben. In den Einstellungen der App lässt
+  „Mitgliedern, die nicht bauen, nur die Seiten dieser App zeigen“ für
+  sie die Tabellen und die App-Navigation weg.
+- **Was die Tabelle aufbewahrt** (seit 1.2, auf ihrer Felder-Seite):
+  „Keinen Änderungsverlauf führen“ hält neue Einträge an (was da ist,
+  bleibt, bis es abläuft, und daraus lässt sich nichts wiederherstellen);
+  „Keine Dateifelder“ hält Dateifelder von der Tabelle fern — solange sie
+  eines hat, lässt es sich nicht einschalten.
 - **Felder:** „Felder“ unter dem Raster oder „+“ am Ende des
   Rasterkopfs. Ein Feld kann Pflichtfeld, eindeutig, indiziert und
   durchsuchbar sein und einen Vorgabewert haben. Den Typ eines Feldes
@@ -1240,18 +1250,15 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Das KI-Modul (Apps im Chat bauen, vorgeschlagene Felder und
   Beispieldaten, KI-Funktionen in Skripten).
 - Der Import aus der generischen Low-Code-Datenbank (kommt zuletzt).
-- Die Navigation einer App ausblenden; Tabellen in der Navigation ordnen
-  und ausblenden; eine Untertabelle dort unter ihrer übergeordneten
+- Eine Untertabelle in der Tabellenliste unter ihrer übergeordneten
   einrücken.
-- Schalter je Tabelle für Anhänge und Verlauf (der Verlauf wird immer
-  geführt; Dateien sind Felder).
 - Ein eingebettetes Formular für einen verknüpften Datensatz; Ziehen im
   Formular-Designer; im Formular bearbeitbare Tabellen; Bedingungen für
   Abschnitte; Formular-Layouts je Rolle.
 - Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
   und umordnen.
 - Einen gelöschten Datensatz aus dem Verlauf wiederherstellen.
-- Symbole an Auswahloptionen, Optionen in Mengen oder als JSON eingeben.
+- Auswahloptionen als JSON eingeben.
 - Diagramme außer Balken, Linien und Torten; Meilensteine, Basislinien
   und kritischer Pfad im Gantt-Diagramm.
 - Ein Ansichts-Link als Excel, CSV oder JSON (ein Link ist eine Seite).

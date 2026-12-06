@@ -147,6 +147,8 @@ pub struct AppInput {
     pub icon: Option<String>,
     pub color: Option<String>,
     pub hidden: bool,
+    /// Members who do not build see its pages only (release 1.2).
+    pub nav_hidden: bool,
     /// The roles whose members see the app (administrators always do).
     /// None: every member. Role tokens as rules name them.
     pub access_roles: Option<Vec<String>>,
@@ -1586,8 +1588,8 @@ pub(crate) async fn create_app_on(
     let internal_name =
         free_name(tx, APP_NAME_EXISTS, workspace, internal_name, &name, "app").await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO meta.app (workspace_id, name, internal_name, icon, color, hidden, position) \
-         VALUES ($1, $2, $3, $4, $5, $6, \
+        "INSERT INTO meta.app (workspace_id, name, internal_name, icon, color, hidden, nav_hidden, position) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, \
                  (SELECT coalesce(max(position), 0) + 1 FROM meta.app WHERE workspace_id = $1)) RETURNING id",
     )
     .bind(workspace)
@@ -1596,6 +1598,7 @@ pub(crate) async fn create_app_on(
     .bind(&icon)
     .bind(&color)
     .bind(input.hidden)
+    .bind(input.nav_hidden)
     .fetch_one(&mut **tx)
     .await
     .map_err(internal)?;
@@ -1661,7 +1664,7 @@ pub(crate) async fn update_app_on(
     let access_roles = checked_roles(tx, workspace, input.access_roles.as_deref()).await?;
     sqlx::query(
         "UPDATE meta.app SET name = $2, internal_name = $3, icon = $4, color = $5, hidden = $6, \
-                access_roles = $7::text[]::meta.role_token[] WHERE id = $1",
+                access_roles = $7::text[]::meta.role_token[], nav_hidden = $8 WHERE id = $1",
     )
     .bind(id)
     .bind(&name)
@@ -1670,6 +1673,7 @@ pub(crate) async fn update_app_on(
     .bind(&color)
     .bind(input.hidden)
     .bind(&access_roles)
+    .bind(input.nav_hidden)
     .execute(&mut **tx)
     .await
     .map_err(internal)?;
@@ -1677,6 +1681,146 @@ pub(crate) async fn update_app_on(
     let after = app_snapshot(tx, workspace, id).await?;
     log_change(tx, actor, workspace, "instant", before, after).await?;
     Ok(internal_name)
+}
+
+/// The tables of an app as its page lists them (release 1.2): `order`
+/// names them first to last (internal names; the ones it leaves out follow
+/// in their order), `hidden` those that members who do not build do not
+/// see listed. Catalog only. Workspace administrators only.
+pub async fn arrange_tables(
+    db: &Db,
+    who: &Principal,
+    workspace: i64,
+    app: &str,
+    order: &[String],
+    hidden: &[String],
+) -> Result<(), Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    for_apps(&mut tx, &actor, workspace).await?;
+    let id = app_id(&mut tx, workspace, app).await?;
+    let tables: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, internal_name::text FROM meta.tbl WHERE workspace_id = $1 AND app_id = $2 \
+         AND state = 'active' ORDER BY position, id",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(internal)?;
+    if let Some(unknown) = order
+        .iter()
+        .chain(hidden)
+        .find(|name| !tables.iter().any(|(_, t)| t == *name))
+    {
+        return Err(Error::new(ErrorKind::NotFound, "table.not_found").param("table", unknown));
+    }
+    let before = json!({ "app": app, "tables": tables_snapshot(&mut tx, workspace, id).await? });
+    let mut placed: Vec<&(i64, String)> = order
+        .iter()
+        .filter_map(|name| tables.iter().find(|(_, t)| t == name))
+        .collect();
+    placed.dedup_by_key(|(id, _)| *id);
+    for table in &tables {
+        if !placed.iter().any(|(id, _)| *id == table.0) {
+            placed.push(table);
+        }
+    }
+    for (position, (table, name)) in placed.iter().enumerate() {
+        sqlx::query(
+            "UPDATE meta.tbl SET position = $2, \
+               settings = CASE WHEN $3 THEN settings || '{\"nav_hidden\": true}' ELSE settings - 'nav_hidden' END \
+             WHERE id = $1",
+        )
+        .bind(table)
+        .bind(position as i32 + 1)
+        .bind(hidden.contains(name))
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+    }
+    let after = json!({ "app": app, "tables": tables_snapshot(&mut tx, workspace, id).await? });
+    log_change(&mut tx, &actor, workspace, "instant", before, after).await?;
+    tx.commit().await.map_err(internal)
+}
+
+/// The order and hiding of an app's tables, for the structure log.
+async fn tables_snapshot(
+    conn: &mut PgConnection,
+    workspace: i64,
+    app: i64,
+) -> Result<Value, Error> {
+    sqlx::query_scalar(
+        "SELECT coalesce(jsonb_agg(jsonb_build_object('table', t.internal_name, 'position', t.position, \
+           'nav_hidden', t.settings @> '{\"nav_hidden\": true}') ORDER BY t.position, t.id), '[]') \
+         FROM meta.tbl t WHERE t.workspace_id = $1 AND t.app_id = $2 AND t.state = 'active'",
+    )
+    .bind(workspace)
+    .bind(app)
+    .fetch_one(conn)
+    .await
+    .map_err(internal)
+}
+
+/// What a table keeps beside its records (release 1.2): `no_history`
+/// stops the history of changes (what is there stays until it ages out),
+/// `no_files` keeps file fields off the table — refused while it has one
+/// (`table.has_files`). Catalog only. Workspace administrators only.
+pub async fn set_table_switches(
+    db: &Db,
+    who: &Principal,
+    workspace: i64,
+    table: &str,
+    no_history: bool,
+    no_files: bool,
+) -> Result<(), Error> {
+    let (mut tx, actor) = begin(db, who).await?;
+    for_apps(&mut tx, &actor, workspace).await?;
+    let found: Option<(i64, Value)> = sqlx::query_as(
+        "SELECT id, settings FROM meta.tbl WHERE workspace_id = $1 AND internal_name = $2 AND state = 'active' \
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(table)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(internal)?;
+    let (id, before) = found
+        .ok_or_else(|| Error::new(ErrorKind::NotFound, "table.not_found").param("table", table))?;
+    if no_files {
+        let files: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM meta.field WHERE tbl_id = $1 AND state <> 'trash' \
+             AND type IN ('file', 'files'))",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(internal)?;
+        if files {
+            return Err(Error::new(ErrorKind::Conflict, "table.has_files"));
+        }
+    }
+    let after: Value = sqlx::query_scalar(
+        "UPDATE meta.tbl SET settings = (settings - 'no_history' - 'no_files') \
+           || CASE WHEN $2 THEN '{\"no_history\": true}'::jsonb ELSE '{}' END \
+           || CASE WHEN $3 THEN '{\"no_files\": true}'::jsonb ELSE '{}' END \
+         WHERE id = $1 RETURNING settings",
+    )
+    .bind(id)
+    .bind(no_history)
+    .bind(no_files)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(internal)?;
+    log_change(
+        &mut tx,
+        &actor,
+        workspace,
+        "instant",
+        json!({ "table": table, "settings": before }),
+        json!({ "table": table, "settings": after }),
+    )
+    .await?;
+    tx.commit().await.map_err(internal)
 }
 
 /// Deletes an app that has no tables. `app.not_empty` otherwise: tables are

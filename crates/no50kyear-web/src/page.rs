@@ -119,6 +119,9 @@ pub struct WorkspaceNav {
     pub apps: Vec<AppLink>,
     /// Internal name of the app the screen is in.
     pub current_app: Option<String>,
+    /// The app shows its pages only to this visitor: no app navigation
+    /// (`App::nav_hidden`, release 1.2).
+    pub bare: bool,
     /// The address of the app's published "on open" script (plan 5.5).
     pub on_open: Option<String>,
     /// The role tokens of the visitor in the workspace, for `nx.user`.
@@ -225,7 +228,7 @@ fn shell(visitor: &Visitor, principal: &Principal, page: &Page) -> Markup {
                     }
                 }
                 div.nx-body {
-                    @if let Some(ws) = &page.workspace {
+                    @if let Some(ws) = page.workspace.as_ref().filter(|w| !w.bare) {
                         nav.nx-apps aria-label=(i18n::t(l, "shell.app_navigation")) {
                             ul {
                                 @for app in &ws.apps {

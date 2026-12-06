@@ -342,6 +342,7 @@ pub fn router(state: AppState) -> Router {
             get(components::frame),
         )
         .route("/w/{ws}/a/{app}/tables", post(table::create))
+        .route("/w/{ws}/a/{app}/tables/arrange", post(table::arrange))
         .route("/w/{ws}/a/{app}/model", get(model::show))
         .route("/w/{ws}/a/{app}/model/positions", put(model::place))
         .route("/w/{ws}/a/{app}/model/tables", post(model::create_table))
@@ -358,6 +359,7 @@ pub fn router(state: AppState) -> Router {
             "/w/{ws}/a/{app}/t/{table}/fields",
             get(table::fields).post(table::add_field),
         )
+        .route("/w/{ws}/a/{app}/t/{table}/switches", post(table::switches))
         .route(
             "/w/{ws}/a/{app}/t/{table}/fields/{field}",
             get(table::field_settings)

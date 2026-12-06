@@ -240,6 +240,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "option_icon",
         sql: include_str!("../../../migrations/0045_option_icon.sql"),
     },
+    Migration {
+        version: 46,
+        name: "navigation_and_switches",
+        sql: include_str!("../../../migrations/0046_navigation_and_switches.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

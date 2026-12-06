@@ -298,6 +298,7 @@ pub async fn update_module(
         icon: current.icon.clone(),
         color: current.color.clone(),
         hidden: current.hidden,
+        nav_hidden: current.nav_hidden,
         access_roles: current.access_roles.clone(),
         translations: Vec::new(),
     };

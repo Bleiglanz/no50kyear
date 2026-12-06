@@ -732,6 +732,20 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/tables/arrange",
+        "POST",
+        "/w/4/a/lab/tables/arrange",
+        "pos.items=1",
+        For::Workspace,
+    ),
+    (
+        "/w/{ws}/a/{app}/t/{table}/switches",
+        "POST",
+        "/w/4/a/lab/t/items/switches",
+        "no_history=1",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/model",
         "GET",
         "/w/4/a/lab/model",

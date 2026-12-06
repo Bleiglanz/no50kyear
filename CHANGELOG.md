@@ -14,6 +14,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **Choice options** get an icon (an emoji before the label) and can be
   added several at once, one per line. The REST schema shows an option's
   colour and icon. Migration 45.
+- **Navigation**: the tables of an app are numbered and can be hidden
+  from members who do not build; an app can show those members its pages
+  only (no list of tables, no app navigation). Hiding is no permission.
+- **What a table keeps**: per table, no history of changes, and no file
+  fields. Migration 46.
 
 ## 1.1.1 — 2026-12-06
 

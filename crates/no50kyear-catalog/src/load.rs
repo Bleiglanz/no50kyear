@@ -91,7 +91,7 @@ pub async fn load(
     let mut parts = Parts::default();
 
     for r in sqlx::query(
-        "SELECT id, name, internal_name::text, icon, color, position, hidden, access_roles::text[] AS access_roles \
+        "SELECT id, name, internal_name::text, icon, color, position, hidden, access_roles::text[] AS access_roles, nav_hidden \
          FROM meta.app WHERE workspace_id = $1",
     )
     .bind(workspace_id)
@@ -107,6 +107,7 @@ pub async fn load(
             position: r.get("position"),
             hidden: r.get("hidden"),
             access_roles: r.get("access_roles"),
+            nav_hidden: r.get("nav_hidden"),
         });
     }
 

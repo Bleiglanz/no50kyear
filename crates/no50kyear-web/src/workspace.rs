@@ -144,6 +144,10 @@ impl Inside {
                 })
                 .collect(),
             current_app: current_app.map(str::to_string),
+            bare: !self.admin()
+                && current_app
+                    .and_then(|name| self.catalog.app(name))
+                    .is_some_and(|app| app.nav_hidden),
             on_open: current_app
                 .and_then(|name| self.catalog.app(name))
                 .and_then(|app| {
@@ -599,6 +603,8 @@ pub struct AppForm {
     color: String,
     #[serde(default)]
     hidden: Option<String>,
+    #[serde(default)]
+    nav_hidden: Option<String>,
     /// The other controls: who the app is for (`access_limit`, `access.<role>`).
     #[serde(flatten)]
     rest: std::collections::HashMap<String, String>,
@@ -711,6 +717,10 @@ fn app_panel(
                     input type="checkbox" name="hidden" value="1" checked[given.hidden.is_some()];
                     span { (i18n::t(l, "app.hidden")) }
                 }
+                label.nx-check {
+                    input type="checkbox" name="nav_hidden" value="1" checked[given.nav_hidden.is_some()];
+                    span { (i18n::t(l, "app.nav_hidden")) }
+                }
                 (crate::members::role_limit(
                     &i18n::t(l, "app.access"),
                     &i18n::t(l, "app.access_limit"),
@@ -811,6 +821,7 @@ pub async fn app_settings(
         icon: app.icon.clone().unwrap_or_default(),
         color: app.color.clone().unwrap_or_default(),
         hidden: app.hidden.then(|| "1".to_string()),
+        nav_hidden: app.nav_hidden.then(|| "1".to_string()),
         rest: match &app.access_roles {
             None => Default::default(),
             Some(roles) => std::iter::once(("access_limit".to_string(), "1".to_string()))
@@ -859,6 +870,7 @@ pub async fn change_app(
         icon: Some(given.icon.clone()),
         color: Some(given.color.clone()),
         hidden: given.hidden.is_some(),
+        nav_hidden: given.nav_hidden.is_some(),
         access_roles: given.access(),
         translations: vec![(
             other_locale(&main).code().to_string(),

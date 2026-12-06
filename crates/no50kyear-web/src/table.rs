@@ -418,11 +418,18 @@ fn new_table_form(
     }
 }
 
-/// The tables of an app, for its page: the active ones for every member,
-/// the trash and the form for a new one for administrators.
+/// The tables of an app, for its page: the active ones for every member
+/// (in their order, without those hidden from the navigation), the order
+/// and hiding, the trash and the form for a new one for administrators.
+/// Members who do not build see none in an app that shows them its pages
+/// only (`App::nav_hidden`).
 pub(crate) fn tables_of(inside: &Inside, app: &App) -> Markup {
     let l = inside.visitor.locale;
     let ws = inside.ws();
+    let admin = inside.admin();
+    if app.nav_hidden && !admin {
+        return html! {};
+    }
     let of_app = |state: TableState| {
         inside
             .catalog
@@ -430,18 +437,55 @@ pub(crate) fn tables_of(inside: &Inside, app: &App) -> Markup {
             .iter()
             .filter(move |t| t.app_id == app.id && t.state == state)
     };
+    let listed = || of_app(TableState::Active).filter(|t| admin || !t.settings.nav_hidden);
+    let arrange = format!("/w/{ws}/a/{}/tables/arrange", app.internal_name);
     html! {
         h2 { (i18n::t(l, "table.list")) }
-        @if of_app(TableState::Active).next().is_none() {
+        @if listed().next().is_none() {
             p.nx-empty { (i18n::t(l, "app.no_tables")) }
         }
-        @for t in of_app(TableState::Active) {
-            a.nx-card href={ "/w/" (ws) "/a/" (app.internal_name) "/t/" (t.internal_name) } data-table=(t.internal_name) {
+        @for t in listed() {
+            a.nx-card href={ "/w/" (ws) "/a/" (app.internal_name) "/t/" (t.internal_name) } data-table=(t.internal_name)
+              data-nav-hidden[t.settings.nav_hidden] {
                 (chip(t.icon.as_deref(), None, &t.name))
                 span.nx-card-name { (t.name) }
+                @if t.settings.nav_hidden {
+                    span.nx-card-note { (i18n::t(l, "table.hidden_note")) }
+                }
             }
         }
-        @if inside.admin() {
+        @if admin {
+            @if of_app(TableState::Active).nth(1).is_some() {
+                form.nx-form.nx-arrange method="post" action=(arrange) hx-post=(arrange) {
+                    h2 { (i18n::t(l, "table.arrange")) }
+                    (form_start(&inside.principal.csrf(), &Problems::none()))
+                    table {
+                        thead {
+                            tr {
+                                th { (i18n::t(l, "table.arrange_position")) }
+                                th { (i18n::t(l, "form.name")) }
+                                th { (i18n::t(l, "table.arrange_hidden")) }
+                            }
+                        }
+                        tbody {
+                            @for (n, t) in of_app(TableState::Active).enumerate() {
+                                tr data-table=(t.internal_name) {
+                                    td {
+                                        input type="number" min="1" name={ "pos." (t.internal_name) } value=(n + 1)
+                                          aria-label=(i18n::t(l, "table.arrange_position"));
+                                    }
+                                    td { (t.name) }
+                                    td {
+                                        input type="checkbox" name={ "hidden." (t.internal_name) } value="1"
+                                          checked[t.settings.nav_hidden] aria-label=(i18n::t(l, "table.arrange_hidden"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    button type="submit" { (i18n::t(l, "table.arrange_save")) }
+                }
+            }
             @if of_app(TableState::Trash).next().is_some() {
                 h2 { (i18n::t(l, "structure.trash")) }
             }
@@ -461,6 +505,52 @@ pub(crate) fn tables_of(inside: &Inside, app: &App) -> Markup {
             }
             (new_table_form(l, &inside.principal.csrf(), ws, &app.internal_name, "", &Problems::none()))
         }
+    }
+}
+
+/// The order of an app's tables and which are hidden, as the form of
+/// [`tables_of`] sends them (`pos.<table>`, `hidden.<table>`).
+pub async fn arrange(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app)): Path<(String, String)>,
+    axum::Form(pairs): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    let inside = match Inside::open(&state, session, &ws).await {
+        Ok(inside) => inside,
+        Err(answer) => return *answer,
+    };
+    if let Err(answer) = inside.app(&app) {
+        return *answer;
+    }
+    if !inside.admin() {
+        return inside.forbidden();
+    }
+    let mut order: Vec<(i64, usize, String)> = Vec::new();
+    let mut hidden: Vec<String> = Vec::new();
+    for (at, (name, value)) in pairs.iter().enumerate() {
+        if let Some(table) = name.strip_prefix("pos.") {
+            let n = value.trim().parse::<i64>().unwrap_or(i64::MAX);
+            order.push((n, at, table.to_string()));
+        } else if let Some(table) = name.strip_prefix("hidden.") {
+            hidden.push(table.to_string());
+        }
+    }
+    order.sort();
+    let order: Vec<String> = order.into_iter().map(|(_, _, t)| t).collect();
+    let ws = inside.ws();
+    match no50kyear_ddl::structure::arrange_tables(
+        &state.db,
+        &inside.principal,
+        ws,
+        &app,
+        &order,
+        &hidden,
+    )
+    .await
+    {
+        Ok(()) => page::go(&inside.visitor, &format!("/w/{ws}/a/{app}")),
+        Err(e) => respond(&e, &inside.visitor),
     }
 }
 
@@ -1441,6 +1531,19 @@ fn fields_content(place: &Place) -> Markup {
         }
         (table_form(l, &csrf, &base, &given, &display_choices(l, table),
             inside.other_name_field(given.label_other.as_deref().unwrap_or(""), &Problems::none()), &Problems::none()))
+        form.nx-form.nx-table-switches method="post" action={ (base) "/switches" } hx-post={ (base) "/switches" } {
+            h2 { (i18n::t(l, "table.switches")) }
+            (form_start(&csrf, &Problems::none()))
+            label.nx-check {
+                input type="checkbox" name="no_history" value="1" checked[table.settings.no_history];
+                span { (i18n::t(l, "table.no_history")) }
+            }
+            label.nx-check {
+                input type="checkbox" name="no_files" value="1" checked[table.settings.no_files];
+                span { (i18n::t(l, "table.no_files")) }
+            }
+            button type="submit" { (i18n::t(l, "table.switches_save")) }
+        }
         form.nx-form hx-delete=(base) {
             h2 { (i18n::t(l, "table.trash")) }
             p { (i18n::t(l, "table.trash_hint")) }
@@ -1474,6 +1577,40 @@ pub mod inbound;
 pub mod prints;
 pub mod rules;
 pub mod sync;
+
+#[derive(Deserialize, Default)]
+pub struct SwitchesForm {
+    #[serde(default)]
+    no_history: Option<String>,
+    #[serde(default)]
+    no_files: Option<String>,
+}
+
+/// What a table keeps beside its records (release 1.2): its history of
+/// changes, file fields.
+pub async fn switches(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table)): Path<(String, String, String)>,
+    axum::Form(given): axum::Form<SwitchesForm>,
+) -> Response {
+    builder!(state, session, ws, app, table => inside, place);
+    let ws = inside.ws();
+    let name = place.table.internal_name.clone();
+    match no50kyear_ddl::structure::set_table_switches(
+        &state.db,
+        &inside.principal,
+        ws,
+        &name,
+        given.no_history.is_some(),
+        given.no_files.is_some(),
+    )
+    .await
+    {
+        Ok(()) => page::go(&inside.visitor, &format!("/w/{ws}/a/{app}/t/{name}/fields")),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
 
 pub async fn fields(
     State(state): State<AppState>,
