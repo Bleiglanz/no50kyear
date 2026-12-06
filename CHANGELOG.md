@@ -8,6 +8,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 
 - **Public view links as Excel**: a link made to give its records as
   data answers at `/p/{token}/data/records.xlsx` too.
+- **Choice options as JSON**: “Add several” takes a JSON list of labels
+  or of objects with `label`, `color` and `icon`.
 
 ## 1.2.0 — 2026-12-06
 

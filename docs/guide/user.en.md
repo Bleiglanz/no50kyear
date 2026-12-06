@@ -299,7 +299,9 @@ Icon.
 
 - A **choice** has options you name, order, colour, give an icon (an
   emoji, shown before the label) and archive. Several new options can be
-  typed at once, one per line, under "Add several". An archived option
+  typed at once, one per line, under "Add several" — or, since 1.3, as a
+  JSON list of labels or of objects with `label`, `color` and `icon`
+  (`["Small", {"label": "Large", "color": "red"}]`). An archived option
   stays in the records that have it and is not offered for new ones.
 - **E-mail, phone and web address** must look like one.
 - **Rich text** (since 0.2) is written in the record form with buttons
@@ -1143,7 +1145,6 @@ hold it). Where it does something differently or not at all:
 - Editing a linked record inside the form of another (it is shown, and
   opened to be changed); grids edited in place in a form.
 - View-local logic columns; resizing and reordering columns by dragging.
-- Entering choice options as JSON.
 - Radar charts, tree maps and the other chart kinds beyond the nine
   there are; scheduling in the Gantt chart (dates are never moved for
   you).

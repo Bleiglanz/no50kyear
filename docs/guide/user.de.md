@@ -347,8 +347,11 @@ Datensätze, Datei, Mehrere Dateien, Unterschrift, Ort, Farbe, Symbol.
 - Eine **Auswahl** hat Optionen, die Sie benennen, ordnen, einfärben, mit
   einem Symbol versehen (ein Emoji vor der Bezeichnung) und archivieren.
   Unter „Mehrere hinzufügen“ lassen sich mehrere neue Optionen auf einmal
-  eingeben, eine je Zeile. Eine archivierte Option bleibt in den
-  Datensätzen, die sie haben, und wird für neue nicht mehr angeboten.
+  eingeben, eine je Zeile — oder, seit 1.3, als JSON-Liste von
+  Bezeichnungen oder von Objekten mit `label`, `color` und `icon`
+  (`["Klein", {"label": "Groß", "color": "red"}]`). Eine archivierte
+  Option bleibt in den Datensätzen, die sie haben, und wird für neue nicht
+  mehr angeboten.
 - **E-Mail, Telefon und Webadresse** müssen wie eine aussehen.
 - **Formatierter Text** (seit 0.2) wird im Formular des Datensatzes
   geschrieben, mit Knöpfen für fett, kursiv, unterstrichen,
@@ -1308,7 +1311,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
   Tabellen.
 - Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
   und umordnen.
-- Auswahloptionen als JSON eingeben.
 - Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
   vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für
   Sie verschoben).

@@ -879,4 +879,53 @@ async fn options_are_added_one_per_line_and_carry_an_icon() {
     );
     let form = panel.get(&site, &settings).await;
     assert!(form.body.contains("value=\"\u{1F7E2}\""), "{}", form.body);
+    // As JSON (release 1.3): labels, or objects with a colour and an icon.
+    olga.post(&site, &format!("{TABLE}/fields"), "name=Size&type=choice")
+        .await;
+    let sizes = format!("{TABLE}/fields/size");
+    let bad = olga
+        .patch(
+            &site,
+            &sizes,
+            "name=Size&internal_name=size&type=choice&options_bulk=%5B%22S%22%2C",
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.body);
+    assert!(
+        bad.body.contains("not a JSON list of options"),
+        "{}",
+        bad.body
+    );
+    // The box keeps what was typed.
+    assert!(bad.body.contains("[&quot;S&quot;,"), "{}", bad.body);
+    let json = r#"["S", {"label": "M", "color": "red", "icon": "👕"}, {"label": "s"}]"#;
+    let saved = olga
+        .patch(
+            &site,
+            &sizes,
+            &format!(
+                "name=Size&internal_name=size&type=choice&options_bulk={}",
+                encoded(json)
+            ),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    assert_eq!(options(&site, "size").await, "S,M[red]");
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT color || ' ' || icon FROM meta.choice_option WHERE workspace_id = 4 AND label = 'M'"
+        )
+        .await,
+        "red 👕"
+    );
+}
+
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }

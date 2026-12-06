@@ -973,6 +973,8 @@ pub struct FieldForm {
     options: Vec<OptionRow>,
     /// Choice fields: new options, one per line, after the rows.
     options_bulk: String,
+    /// The box held JSON that is no list of options (release 1.3).
+    options_bad: bool,
     /// `active`: take the field out of the trash.
     state: String,
     back: String,
@@ -1090,27 +1092,62 @@ impl FieldForm {
         form.options = rows.into_iter().map(|(_, row)| row).collect();
         // Several new options at once: each line a row without a position,
         // so after the others; a line that is a label already is left out.
-        let lines: Vec<String> = form
-            .options_bulk
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(String::from)
+        // Or (release 1.3) a JSON list of labels or of objects with `label`,
+        // `color` and `icon`, checked by the engine like rows.
+        let bulk = form.options_bulk.trim();
+        let new: Vec<(String, String, String)> = if bulk.starts_with('[') {
+            #[derive(serde::Deserialize)]
+            #[serde(untagged)]
+            enum Given {
+                Label(String),
+                Full {
+                    label: String,
+                    #[serde(default)]
+                    color: String,
+                    #[serde(default)]
+                    icon: String,
+                },
+            }
+            match serde_json::from_str::<Vec<Given>>(bulk) {
+                Ok(given) => given
+                    .into_iter()
+                    .map(|g| match g {
+                        Given::Label(label) => (label, String::new(), String::new()),
+                        Given::Full { label, color, icon } => (label, color, icon),
+                    })
+                    .collect(),
+                Err(_) => {
+                    form.options_bad = true;
+                    Vec::new()
+                }
+            }
+        } else {
+            bulk.lines()
+                .map(|l| (l.to_string(), String::new(), String::new()))
+                .collect()
+        };
+        for (label, color, icon) in new
+            .into_iter()
+            .map(|(l, c, i)| (l.trim().to_string(), c, i))
+            .filter(|(l, _, _)| !l.is_empty())
             .take(engine::OPTIONS_MAX)
-            .collect();
-        for line in lines {
+        {
             let known = form
                 .options
                 .iter()
-                .any(|o| !o.delete && o.label.trim().eq_ignore_ascii_case(&line));
+                .any(|o| !o.delete && o.label.trim().eq_ignore_ascii_case(&label));
             if !known {
                 form.options.push(OptionRow {
-                    label: line,
+                    label,
+                    color,
+                    icon,
                     ..OptionRow::default()
                 });
             }
         }
-        form.options_bulk.clear();
+        if !form.options_bad {
+            form.options_bulk.clear();
+        }
         let controls = || pairs.iter().map(|(k, v)| (k.as_str(), v.as_str()));
         form.read_roles = crate::members::sent_roles(controls(), "read");
         form.write_roles = crate::members::sent_roles(controls(), "write");
@@ -1250,7 +1287,7 @@ fn option_editor(l: Locale, given: &FieldForm, others: &[Locale], problems: &Pro
             p.nx-note { (i18n::t(l, "field.option.hint")) }
             label.nx-options-bulk {
                 span { (i18n::t(l, "field.option.bulk")) }
-                textarea name="options_bulk" rows="4" {}
+                textarea name="options_bulk" rows="4" { (given.options_bulk) }
                 small.nx-note { (i18n::t(l, "field.option.bulk_hint")) }
             }
         }
@@ -1955,6 +1992,7 @@ pub async fn field_settings(
         },
         options: option_rows(&inside, found),
         options_bulk: String::new(),
+        options_bad: false,
         state: String::new(),
         back: query.back.clone(),
         confirm: false,
@@ -2113,6 +2151,12 @@ pub async fn change_field(
                 "field.default_not_valid",
             )));
         };
+        if given.options_bad {
+            return again(&one(no50kyear_core::FieldError::new(
+                "options",
+                "field.options_json_not_valid",
+            )));
+        }
         let Ok(options) = given.option_inputs() else {
             return again(&one(no50kyear_core::FieldError::new(
                 "options",
