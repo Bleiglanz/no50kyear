@@ -164,7 +164,7 @@ async fn render(
                 p { (i18n::t(l, "link.made")) }
                 p { a href=(link) target="_blank" rel="noreferrer" { code { (link) } } }
                 @if made.data {
-                    p { (i18n::t(l, "link.data_at")) " " code { (link) "/data/records.csv" } " · " code { (link) "/data/records.json" } }
+                    p { (i18n::t(l, "link.data_at")) " " code { (link) "/data/records.csv" } " · " code { (link) "/data/records.json" } " · " code { (link) "/data/records.xlsx" } }
                 }
             }
         }
@@ -592,7 +592,7 @@ pub async fn file(
     }
 }
 
-/// `GET /p/{token}/data/records.csv` and `…/records.json` (release 1.2):
+/// `GET /p/{token}/data/records.csv`, `…/records.json` (release 1.2) and `…/records.xlsx` (1.3):
 /// the records of a link that gives them as data, as its page shows them —
 /// the same fields, filter and order, read on the link's own policy — at
 /// most `shares::DATA_MAX`. Files are named, not given.
@@ -605,9 +605,11 @@ pub async fn data(
     let l = visitor.locale;
     let built = async {
         let none = || Error::new(ErrorKind::NotFound, "link.not_found");
-        let csv = match file.as_str() {
-            "records.csv" => true,
-            "records.json" => false,
+        let kind = match file.as_str() {
+            "records.csv" => "csv",
+            "records.json" => "json",
+            // Release 1.3.
+            "records.xlsx" => "xlsx",
             _ => return Err(none()),
         };
         let (share, mut tx, catalog, _) = opened(&state, &visitor, &client, &token).await?;
@@ -631,7 +633,7 @@ pub async fn data(
             .chars()
             .map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' })
             .collect();
-        if !csv {
+        if kind == "json" {
             let body = serde_json::json!({
                 "label": share.label,
                 "fields": columns.iter().map(|f| serde_json::json!({
@@ -653,14 +655,21 @@ pub async fn data(
             .iter()
             .map(|f| catalog.label(Labelled::Field, f.id, l.into(), &f.name).to_string())
             .collect();
-        let out = shares::data_csv(&head, &rows)?;
+        let (out, kind_header) = if kind == "xlsx" {
+            (
+                shares::data_xlsx(&head, &rows)?,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        } else {
+            (shares::data_csv(&head, &rows)?, "text/csv; charset=utf-8")
+        };
         let mut answer = out.into_response();
         let headers = answer.headers_mut();
         headers.insert(
             axum::http::header::CONTENT_TYPE,
-            HeaderValue::from_static("text/csv; charset=utf-8"),
+            HeaderValue::from_static(kind_header),
         );
-        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}.csv\"")) {
+        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}.{kind}\"")) {
             headers.insert(axum::http::header::CONTENT_DISPOSITION, v);
         }
         Ok::<_, Error>(answer)

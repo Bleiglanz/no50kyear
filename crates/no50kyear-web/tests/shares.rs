@@ -421,11 +421,21 @@ async fn a_link_gives_its_records_as_csv_and_json_only_if_it_was_made_to() {
         serde_json::json!([{"name": "Open", "qty": 33}, {"name": "Open", "qty": 11}])
     );
     assert!(!json.body.contains("note"), "{}", json.body);
+    // And as a workbook (release 1.3).
+    let sheet = anyone
+        .get(&site, &format!("/p/{token}/data/records.xlsx"))
+        .await;
+    assert_eq!(sheet.status, StatusCode::OK);
+    assert_eq!(
+        sheet.header("content-type"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    assert!(sheet.body.starts_with("PK"));
 
     // Not made for it, another file name, no link: not found.
     for path in [
         format!("/p/{page_only}/data/records.csv"),
-        format!("/p/{token}/data/records.xlsx"),
+        format!("/p/{token}/data/records.ods"),
         "/p/no-such-token/data/records.json".to_string(),
     ] {
         assert_eq!(

@@ -1189,9 +1189,10 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
   „Dateifelder mit ihren Dateien zeigen“ angekreuzt ist – dann lassen sich
   ihre Dateien auch über den Link herunterladen. Eine Ansicht, deren Filter
   in andere Tabellen schaut, lässt sich nicht teilen.
-- **Als Daten** (seit 1.2): Ist „Datensätze auch als CSV und JSON geben“
-  angekreuzt, gibt der Link dieselben Datensätze und Felder unter seiner
-  Adresse mit `/data/records.csv` oder `/data/records.json` dahinter (bis
+- **Als Daten** (seit 1.2; Excel seit 1.3): Ist „Datensätze auch als
+  CSV, JSON und Excel geben“ angekreuzt, gibt der Link dieselben
+  Datensätze und Felder unter seiner Adresse mit `/data/records.csv`,
+  `/data/records.json` oder `/data/records.xlsx` dahinter (bis
   zu 10 000 Datensätze; Dateien beim Namen). Sonst antworten diese
   Adressen „nicht gefunden“.
 - **Die Adresse** wird einmal gezeigt, wenn der Link angelegt wird, wie ein
@@ -1311,7 +1312,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
   vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für
   Sie verschoben).
-- Ein Ansichts-Link als Excel (CSV und JSON gibt es).
 - Drucklayouts aus Office- oder ODF-Vorlagen, andere Ausgaben als PDF,
   PDFs mit Kennwort.
 - Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer

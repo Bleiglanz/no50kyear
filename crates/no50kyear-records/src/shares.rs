@@ -258,6 +258,49 @@ impl Records<'_> {
 
 /// The data of a link as CSV, as an export writes it: a byte order mark,
 /// a head of labels, a cell that a spreadsheet would run disarmed.
+/// The records of a link as a workbook (release 1.3): one sheet, the
+/// head in bold, numbers and truth values typed, text never a formula.
+pub fn data_xlsx(head: &[String], rows: &[Vec<serde_json::Value>]) -> Result<Vec<u8>, Error> {
+    use rust_xlsxwriter::{Format as Look, Workbook};
+    let failed = |e: rust_xlsxwriter::XlsxError| Error::internal(e);
+    let mut workbook = Workbook::new();
+    let sheet = workbook.add_worksheet();
+    let bold = Look::new().set_bold();
+    for (at, name) in head.iter().enumerate() {
+        sheet
+            .write_string_with_format(0, at as u16, name, &bold)
+            .map_err(failed)?;
+    }
+    for (at, cells) in rows.iter().enumerate() {
+        let row = at as u32 + 1;
+        for (at, cell) in cells.iter().enumerate() {
+            let column = at as u16;
+            match cell {
+                serde_json::Value::Null => continue,
+                // A spreadsheet's numbers are binary; more digits than it holds stay text.
+                serde_json::Value::Number(n) => {
+                    let text = n.to_string();
+                    match text.parse::<f64>() {
+                        Ok(value) if text.trim_start_matches('-').len() <= 15 => {
+                            sheet.write_number(row, column, value)
+                        }
+                        _ => sheet.write_string(row, column, &text),
+                    }
+                }
+                serde_json::Value::Bool(b) => sheet.write_boolean(row, column, *b),
+                // Written as text whatever it starts with: never a formula.
+                serde_json::Value::String(s) => sheet.write_string(row, column, s),
+                other => sheet.write_string(row, column, other.to_string()),
+            }
+            .map_err(failed)?;
+        }
+    }
+    sheet.set_freeze_panes(1, 0).map_err(failed)?;
+    workbook.save_to_buffer().map_err(failed)
+}
+
+/// The records of a link as CSV (release 1.2): a byte order mark, formulas
+/// disarmed, as an export writes it.
 pub fn data_csv(head: &[String], rows: &[Vec<serde_json::Value>]) -> Result<Vec<u8>, Error> {
     use crate::export::harmless;
     let mut out = Vec::from("\u{feff}".as_bytes());

@@ -1040,9 +1040,10 @@ the view's settings.
   are left out; file fields only if “Show file fields, with their files”
   is ticked, and then their files can be downloaded through the link too.
   A view whose filter looks into other tables cannot be shared.
-- **As data** (since 1.2): with “Also give its records as CSV and JSON”
-  ticked, the link gives the same records and fields at its address
-  followed by `/data/records.csv` or `/data/records.json` (at most 10 000
+- **As data** (since 1.2; Excel since 1.3): with “Also give its records
+  as CSV, JSON and Excel” ticked, the link gives the same records and
+  fields at its address followed by `/data/records.csv`,
+  `/data/records.json` or `/data/records.xlsx` (at most 10 000
   records; files by name). Without it those addresses answer “not found”.
 - **The address** is shown once, when the link is made, like an API key.
   Whoever has it sees the records; pass it on with that in mind. A link can
@@ -1146,7 +1147,6 @@ hold it). Where it does something differently or not at all:
 - Radar charts, tree maps and the other chart kinds beyond the nine
   there are; scheduling in the Gantt chart (dates are never moved for
   you).
-- A view link delivered as Excel (CSV and JSON are there).
 - Print layouts from Office or ODF templates, other outputs than PDF,
   PDFs with a password.
 - Ready-made connectors (accounting, ERP, spreadsheets), connections of

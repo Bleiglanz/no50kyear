@@ -4,6 +4,11 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Public view links as Excel**: a link made to give its records as
+  data answers at `/p/{token}/data/records.xlsx` too.
+
 ## 1.2.0 — 2026-12-06
 
 - **Release files for every platform**: a tag builds the program for
