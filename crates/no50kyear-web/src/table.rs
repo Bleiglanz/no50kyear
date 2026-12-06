@@ -438,19 +438,74 @@ pub(crate) fn tables_of(inside: &Inside, app: &App) -> Markup {
             .filter(move |t| t.app_id == app.id && t.state == state)
     };
     let listed = || of_app(TableState::Active).filter(|t| admin || !t.settings.nav_hidden);
+    // Subtables (release 1.3) stand under the table their records belong
+    // to, when it is listed; the others at the top, in their order.
+    let shown: Vec<&Table> = listed().collect();
+    let parent = |t: &Table| {
+        inside
+            .catalog
+            .parent_of(t)
+            .filter(|p| shown.iter().any(|s| s.id == p.id))
+            .map(|p| p.id)
+    };
+    let mut ordered: Vec<(usize, &Table)> = Vec::new();
+    fn place<'t>(
+        at: &'t Table,
+        depth: usize,
+        shown: &[&'t Table],
+        parent: &dyn Fn(&Table) -> Option<i64>,
+        ordered: &mut Vec<(usize, &'t Table)>,
+    ) {
+        if ordered.iter().any(|(_, t)| t.id == at.id) || depth > 3 {
+            return;
+        }
+        ordered.push((depth, at));
+        for child in shown.iter().filter(|c| parent(c) == Some(at.id)) {
+            place(child, depth + 1, shown, parent, ordered);
+        }
+    }
+    for t in shown.iter().filter(|t| parent(t).is_none()) {
+        place(t, 0, &shown, &parent, &mut ordered);
+    }
+    // A ring of subtables has no top: what is left stands at the top.
+    for t in &shown {
+        place(t, 0, &shown, &parent, &mut ordered);
+    }
+    // Each top table with what stands under it.
+    let mut families: Vec<Vec<(usize, &Table)>> = Vec::new();
+    for (depth, t) in ordered {
+        match families.last_mut() {
+            Some(family) if depth > 0 => family.push((depth, t)),
+            _ => families.push(vec![(depth, t)]),
+        }
+    }
+    let card = |depth: usize, t: &Table| {
+        html! {
+            a.nx-card href={ "/w/" (ws) "/a/" (app.internal_name) "/t/" (t.internal_name) } data-table=(t.internal_name)
+              data-nav-hidden[t.settings.nav_hidden] data-depth=[(depth > 0).then_some(depth)] {
+                (chip(t.icon.as_deref(), None, &t.name))
+                span.nx-card-name { (t.name) }
+                @if t.settings.nav_hidden {
+                    span.nx-card-note { (i18n::t(l, "table.hidden_note")) }
+                }
+            }
+        }
+    };
     let arrange = format!("/w/{ws}/a/{}/tables/arrange", app.internal_name);
     html! {
         h2 { (i18n::t(l, "table.list")) }
         @if listed().next().is_none() {
             p.nx-empty { (i18n::t(l, "app.no_tables")) }
         }
-        @for t in listed() {
-            a.nx-card href={ "/w/" (ws) "/a/" (app.internal_name) "/t/" (t.internal_name) } data-table=(t.internal_name)
-              data-nav-hidden[t.settings.nav_hidden] {
-                (chip(t.icon.as_deref(), None, &t.name))
-                span.nx-card-name { (t.name) }
-                @if t.settings.nav_hidden {
-                    span.nx-card-note { (i18n::t(l, "table.hidden_note")) }
+        @for family in &families {
+            @if let [(_, top)] = family.as_slice() {
+                (card(0, top))
+            } @else {
+                div.nx-table-family {
+                    (card(0, family[0].1))
+                    div.nx-subtables aria-label=(i18n::t_with(l, "table.subtables", &[("table", family[0].1.name.clone())])) {
+                        @for (depth, t) in &family[1..] { (card(*depth, t)) }
+                    }
                 }
             }
         }

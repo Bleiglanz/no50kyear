@@ -532,6 +532,7 @@ not_found = "This app does not exist."
 not_empty = "This app still has tables. Delete them first."
 
 [table]
+subtables = "Subtables of {table}"
 arrange = "Order of the tables"
 arrange_position = "No."
 arrange_hidden = "Hidden from members who do not build"

@@ -532,6 +532,7 @@ not_found = "Diese App gibt es nicht."
 not_empty = "Diese App hat noch Tabellen. Löschen Sie diese zuerst."
 
 [table]
+subtables = "Untertabellen von {table}"
 arrange = "Reihenfolge der Tabellen"
 arrange_position = "Nr."
 arrange_hidden = "Für Mitglieder, die nicht bauen, ausgeblendet"

@@ -1720,6 +1720,26 @@ impl WorkspaceCatalog {
         self.relations.get(&id)
     }
 
+    /// The table a table is a subtable of (release 1.3): the one its first
+    /// active link to one record leads to by a relation whose deletion
+    /// cascades — its records belong to a record there and go with it. An
+    /// active table of the same app, not itself.
+    pub fn parent_of(&self, table: &Table) -> Option<&Table> {
+        table.active_fields().find_map(|f| {
+            let link = f.link.as_ref()?;
+            if f.ty != FieldType::LinkOne || link.side != RelationSide::A {
+                return None;
+            }
+            let relation = self.relation(link.relation_id)?;
+            if relation.kind != RelationKind::One || relation.on_delete != OnDelete::Cascade {
+                return None;
+            }
+            self.table_by_id(link.target_tbl_id).filter(|p| {
+                p.id != table.id && p.app_id == table.app_id && p.state == TableState::Active
+            })
+        })
+    }
+
     /// The rollup of a field with its physical names; None for a field that
     /// is no rollup, or whose list or field is not there (any more).
     pub fn rollup(&self, field: &Field) -> Option<RollupPlan> {

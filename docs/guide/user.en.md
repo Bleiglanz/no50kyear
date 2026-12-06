@@ -401,6 +401,9 @@ automatically. “Many to many” makes a list on both sides.
   deleted: not while records link to it; empty the link; or delete the
   linking records too. The last happens only if you may delete all of
   those yourself.
+- A table whose records are deleted with a linked record that way is a
+  **subtable** of the other: since 1.3 the app's page lists it under
+  that table, indented.
 
 ## Documents (since 0.7)
 
@@ -1154,7 +1157,6 @@ hold it). Where it does something differently or not at all:
 - The AI module (app building in a chat, proposed fields and sample
   data, AI functions in scripts).
 - The importer from the generic Low Code Database (comes last).
-- Nesting a subtable under its parent in the list of tables.
 - Editing a linked record inside the form of another (it is shown, and
   opened to be changed); grids edited in place in a form.
 - Radar charts, tree maps and the other chart kinds beyond the nine

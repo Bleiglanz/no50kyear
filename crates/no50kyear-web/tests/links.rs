@@ -664,3 +664,54 @@ async fn a_deletion_takes_linked_records_along_only_if_the_visitor_could_delete_
     assert_eq!(stale.status, StatusCode::CONFLICT, "{}", stale.body);
     assert_eq!(items().await, "Ring");
 }
+
+/// Release 1.3 (PROGRESS Q167 (6)): a table whose records belong to a
+/// record of another by a cascading link is listed under it on the app's
+/// page; a link that does not cascade leaves it at the top.
+#[tokio::test]
+async fn a_subtable_stands_under_its_parent_in_the_list_of_tables() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let made = olga
+        .post(
+            &site,
+            &format!("{ITEMS}/fields"),
+            "name=Category&type=link_one&target=categories",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    let card = |t: &str| format!("data-table=\"{t}\"");
+    let page = olga.get(&site, APP).await;
+    assert!(
+        !page.body.contains("nx-subtables"),
+        "not yet: {}",
+        page.body
+    );
+    let cascade = olga
+        .patch(
+            &site,
+            &format!("{ITEMS}/fields/category"),
+            "name=Category&internal_name=category&type=link_one&on_delete=cascade",
+        )
+        .await;
+    assert_eq!(cascade.status, StatusCode::NO_CONTENT, "{}", cascade.body);
+    let mut bob = Browser::of(&site, "bob").await;
+    let page = bob.get(&site, APP).await;
+    let family = page
+        .body
+        .find("<div class=\"nx-table-family\">")
+        .expect("a family");
+    let body = &page.body[family..];
+    let (parent, child, tags) = (
+        body.find(&card("categories")).unwrap(),
+        body.find(&card("items")).unwrap(),
+        page.body.find(&card("tags")).unwrap(),
+    );
+    assert!(parent < child, "the parent first");
+    assert!(body[..child].contains("<div class=\"nx-subtables\""));
+    assert!(
+        body.contains("data-table=\"items\" data-depth=\"1\""),
+        "{body}"
+    );
+    assert!(tags > family + child, "tags stays at the top, after the family");
+}

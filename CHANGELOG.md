@@ -17,6 +17,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   script as the key.
 - **Columns by dragging**: administrators make a column wider by its
   head's edge and move it by its head; saved in the view at once.
+- **Subtables in the list of tables**: a table whose records are deleted
+  with a linked record is listed under that table on the app's page.
 - **Calculated columns of a view**: up to five per view, made in the
   formula builder, worked out for each row from what the visitor reads.
 - **`nx.http` in server scripts**: through the queue like a connection —

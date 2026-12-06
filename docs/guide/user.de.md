@@ -463,6 +463,9 @@ viele“ macht auf beiden Seiten eine Liste.
   verweisen; die Verknüpfung leeren; oder die verweisenden Datensätze
   mitlöschen. Letzteres geschieht nur, wenn Sie diese alle selbst
   löschen dürften.
+- Eine Tabelle, deren Datensätze so mit einem verknüpften Datensatz
+  gelöscht werden, ist eine **Untertabelle** der anderen: Seit 1.3 führt
+  die Seite der App sie eingerückt unter dieser Tabelle.
 
 ## Dokumente (ab 0.7)
 
@@ -1320,8 +1323,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Das KI-Modul (Apps im Chat bauen, vorgeschlagene Felder und
   Beispieldaten, KI-Funktionen in Skripten).
 - Der Import aus der generischen Low-Code-Datenbank (kommt zuletzt).
-- Eine Untertabelle in der Tabellenliste unter ihrer übergeordneten
-  einrücken.
 - Einen verknüpften Datensatz im Formular eines anderen bearbeiten (er
   wird gezeigt und zum Ändern geöffnet); im Formular bearbeitbare
   Tabellen.
