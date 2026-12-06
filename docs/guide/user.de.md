@@ -1161,6 +1161,11 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
   „Dateifelder mit ihren Dateien zeigen“ angekreuzt ist – dann lassen sich
   ihre Dateien auch über den Link herunterladen. Eine Ansicht, deren Filter
   in andere Tabellen schaut, lässt sich nicht teilen.
+- **Als Daten** (seit 1.2): Ist „Datensätze auch als CSV und JSON geben“
+  angekreuzt, gibt der Link dieselben Datensätze und Felder unter seiner
+  Adresse mit `/data/records.csv` oder `/data/records.json` dahinter (bis
+  zu 10 000 Datensätze; Dateien beim Namen). Sonst antworten diese
+  Adressen „nicht gefunden“.
 - **Die Adresse** wird einmal gezeigt, wenn der Link angelegt wird, wie ein
   API-Schlüssel. Wer sie hat, sieht die Datensätze; geben Sie sie in diesem
   Bewusstsein weiter. Ein Link kann an einem gewählten Tag enden, und
@@ -1169,7 +1174,7 @@ Ansicht“** am Ende der Einstellungen der Ansicht.
   nennt, nicht umbenennen, im Typ ändern oder in den Papierkorb legen (die
   Meldung nennt den Link).
 - Auch Skripte können Links anlegen: `nx.share.view(tabelle, ansicht, {
-  label, expires, files })` – nur für Administratoren – gibt `{ url }`.
+  label, expires, files, data })` – nur für Administratoren – gibt `{ url }`.
 - Öffentliche Links sind nicht in Sicherungen: ein wiederhergestellter
   Arbeitsbereich hat keine.
 
@@ -1277,7 +1282,7 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Auswahloptionen als JSON eingeben.
 - Diagramme außer Balken, Linien und Torten; Meilensteine, Basislinien
   und kritischer Pfad im Gantt-Diagramm.
-- Ein Ansichts-Link als Excel, CSV oder JSON (ein Link ist eine Seite).
+- Ein Ansichts-Link als Excel (CSV und JSON gibt es).
 - Drucklayouts aus Office- oder ODF-Vorlagen, andere Ausgaben als PDF,
   PDFs mit Kennwort.
 - Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer

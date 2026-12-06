@@ -35,6 +35,10 @@ pub struct LinkDef {
     /// table's own fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<Value>,
+    /// Whether the link also gives its records as CSV and JSON
+    /// (`/p/{token}/data/records.csv`, `.json`; release 1.2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub data: bool,
 }
 
 /// Whether a link may show a field: one in use with a column whose value
@@ -78,6 +82,7 @@ mod tests {
             filter: Some(
                 serde_json::json!({"op": "is_empty", "arg": {"op": "field", "name": "x"}}),
             ),
+            data: false,
         };
         let text = serde_json::to_value(&def).unwrap();
         assert_eq!(serde_json::from_value::<LinkDef>(text).unwrap(), def);

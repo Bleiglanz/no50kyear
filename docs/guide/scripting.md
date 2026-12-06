@@ -389,14 +389,16 @@ export default async function (ctx) {
 
 ```ts
 nx.share.view(table: Name, view: string,
-  options?: { label?: string; expires?: string; files?: boolean }): Promise<{ url: string }>
+  options?: { label?: string; expires?: string; files?: boolean; data?: boolean }): Promise<{ url: string }>
 ```
 
 Makes a read-only public link to a saved view, as the form in the view's
 settings does: anyone with the address sees the view's records and
 fields without a login. For administrators of the workspace only.
 `expires` is the last day it works (`YYYY-MM-DD`); `files: true` shows
-the file fields with their files. The address is answered this once.
+the file fields with their files; `data: true` (since 1.2) lets the link
+give its records as CSV and JSON too (`url + '/data/records.csv'`,
+`'/data/records.json'`). The address is answered this once.
 
 ### `nx.export` and `nx.print`
 

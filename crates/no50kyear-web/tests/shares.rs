@@ -376,3 +376,62 @@ async fn a_link_ends_on_its_day_and_scripts_make_links_as_the_pages_do() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// Release 1.2 (PROGRESS Q166 (8)): a link that is made to give its
+/// records as data gives the same rows and fields as its page, as CSV and
+/// JSON; one that is not answers 404 there.
+#[tokio::test]
+async fn a_link_gives_its_records_as_csv_and_json_only_if_it_was_made_to() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let plain = olga
+        .post(&site, &format!("{TABLE}/v/open/links"), "label=Page")
+        .await;
+    let page_only = token_in(&plain.body);
+    let made = olga
+        .post(&site, &format!("{TABLE}/v/open/links"), "label=Feed&data=1")
+        .await;
+    assert_eq!(made.status, StatusCode::OK, "{}", made.body);
+    assert!(made.body.contains("/data/records.csv"), "{}", made.body);
+    let token = token_in(&made.body);
+    let listed = olga.get(&site, &format!("{TABLE}/v/open/links")).await;
+    assert!(listed.body.contains("as data"), "{}", listed.body);
+
+    let mut anyone = Browser::default();
+    let csv = anyone
+        .get(&site, &format!("/p/{token}/data/records.csv"))
+        .await;
+    assert_eq!(csv.status, StatusCode::OK, "{}", csv.body);
+    assert!(csv.header("content-type").starts_with("text/csv"));
+    assert_eq!(csv.header("cache-control"), "no-store");
+    assert_eq!(
+        csv.body
+            .trim_start_matches('\u{feff}')
+            .replace("\r\n", "\n"),
+        "Name,Qty\nOpen,33\nOpen,11\n"
+    );
+    let json = anyone
+        .get(&site, &format!("/p/{token}/data/records.json"))
+        .await;
+    assert_eq!(json.status, StatusCode::OK, "{}", json.body);
+    let data: serde_json::Value = serde_json::from_str(&json.body).unwrap();
+    assert_eq!(data["label"], "Feed");
+    assert_eq!(
+        data["records"],
+        serde_json::json!([{"name": "Open", "qty": 33}, {"name": "Open", "qty": 11}])
+    );
+    assert!(!json.body.contains("note"), "{}", json.body);
+
+    // Not made for it, another file name, no link: not found.
+    for path in [
+        format!("/p/{page_only}/data/records.csv"),
+        format!("/p/{token}/data/records.xlsx"),
+        "/p/no-such-token/data/records.json".to_string(),
+    ] {
+        assert_eq!(
+            anyone.get(&site, &path).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+}

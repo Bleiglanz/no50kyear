@@ -1455,6 +1455,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Everyone,
     ),
     (
+        "/p/{token}/data/{file}",
+        "GET",
+        "/p/no-such-token/data/records.csv",
+        "",
+        For::Everyone,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/v/{view}/footer",
         "GET",
         "/w/4/a/lab/t/items/v/all/footer",

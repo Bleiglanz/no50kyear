@@ -327,6 +327,7 @@ const nx = {
         label: String(options.label ?? ''),
         expires: String(options.expires ?? ''),
         files: Boolean(options.files),
+        data: Boolean(options.data),
       });
       return Object.freeze({ url: new URL(answer.url, location.origin).href });
     },

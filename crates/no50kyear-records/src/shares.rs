@@ -165,3 +165,118 @@ pub async fn held(
     }
     Ok(false)
 }
+
+/// Most records a link gives as data.
+pub const DATA_MAX: usize = 10_000;
+
+/// A cell as a link gives it as data: numbers and truth values as such,
+/// nothing as null, anything else as the text an export writes.
+fn data_value(cell: crate::export::Cell) -> serde_json::Value {
+    use crate::export::Cell;
+    match cell {
+        Cell::Empty => serde_json::Value::Null,
+        Cell::Bool(b) => serde_json::Value::Bool(b),
+        Cell::Number(n) => n
+            .parse::<serde_json::Number>()
+            .map_or(serde_json::Value::String(n), serde_json::Value::Number),
+        other => serde_json::Value::String(other.text()),
+    }
+}
+
+impl Records<'_> {
+    /// The records of a link as data (release 1.2), read like its page —
+    /// its filter, its order, through `page` on the link's own policy —
+    /// with the values of `columns`, at most [`DATA_MAX`] records.
+    pub async fn link_data(
+        &self,
+        conn: &mut PgConnection,
+        share: &Share,
+        columns: &[&no50kyear_core::catalog::Field],
+    ) -> Result<Vec<Vec<serde_json::Value>>, Error> {
+        let table = self.table();
+        let name_of = |id: i64| {
+            table
+                .fields
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| f.internal_name.clone())
+        };
+        let mut keys = share
+            .def
+            .sort
+            .iter()
+            .filter_map(|(id, desc)| name_of(*id).map(|n| (n, *desc)));
+        let first = keys.next();
+        let then: Vec<(String, bool)> = keys.collect();
+        let mut rows = Vec::new();
+        let mut after = None;
+        loop {
+            let request = crate::PageRequest {
+                sort: first.as_ref().map(|(n, _)| n.clone()),
+                descending: first.as_ref().is_some_and(|(_, d)| *d),
+                then: then.clone(),
+                filter: share.def.filter.clone(),
+                after: after.take(),
+                limit: 500,
+            };
+            let page = self.page(conn, &request).await?;
+            let named = self
+                .export_names(
+                    conn,
+                    &page.records,
+                    columns,
+                    no50kyear_core::i18n::Locale::En,
+                    chrono_tz::UTC,
+                )
+                .await?;
+            for record in &page.records {
+                rows.push(
+                    columns
+                        .iter()
+                        .map(|f| {
+                            data_value(self.cell(
+                                f,
+                                record.value(f.id),
+                                &[],
+                                &named,
+                                no50kyear_core::i18n::Locale::En,
+                            ))
+                        })
+                        .collect(),
+                );
+                if rows.len() >= DATA_MAX {
+                    return Ok(rows);
+                }
+            }
+            match page.next {
+                Some(next) => after = Some(next),
+                None => return Ok(rows),
+            }
+        }
+    }
+}
+
+/// The data of a link as CSV, as an export writes it: a byte order mark,
+/// a head of labels, a cell that a spreadsheet would run disarmed.
+pub fn data_csv(head: &[String], rows: &[Vec<serde_json::Value>]) -> Result<Vec<u8>, Error> {
+    use crate::export::harmless;
+    let mut out = Vec::from("\u{feff}".as_bytes());
+    {
+        let mut writer = csv::Writer::from_writer(&mut out);
+        let head: Vec<String> = head.iter().map(|h| harmless(h)).collect();
+        writer.write_record(&head).map_err(Error::internal)?;
+        for row in rows {
+            let cells: Vec<String> = row
+                .iter()
+                .map(|v| match v {
+                    serde_json::Value::Null => String::new(),
+                    serde_json::Value::String(s) => harmless(s),
+                    other => other.to_string(),
+                })
+                .collect();
+            writer.write_record(&cells).map_err(Error::internal)?;
+        }
+        writer.flush().map_err(Error::internal)?;
+    }
+    Ok(out)
+}

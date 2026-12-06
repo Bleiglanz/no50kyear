@@ -1016,13 +1016,17 @@ the view's settings.
   are left out; file fields only if “Show file fields, with their files”
   is ticked, and then their files can be downloaded through the link too.
   A view whose filter looks into other tables cannot be shared.
+- **As data** (since 1.2): with “Also give its records as CSV and JSON”
+  ticked, the link gives the same records and fields at its address
+  followed by `/data/records.csv` or `/data/records.json` (at most 10 000
+  records; files by name). Without it those addresses answer “not found”.
 - **The address** is shown once, when the link is made, like an API key.
   Whoever has it sees the records; pass it on with that in mind. A link can
   end on a day you choose, and **“Revoke”** ends it at once.
 - While a link exists, the fields its filter names cannot be renamed,
   retyped or put in the trash (the message names the link).
 - Scripts can make links too: `nx.share.view(table, view, { label,
-  expires, files })` — for administrators only — gives `{ url }`.
+  expires, files, data })` — for administrators only — gives `{ url }`.
 - Public links are not in backups: a restored workspace has none.
 
 ## AI (since 1.1)
@@ -1118,7 +1122,7 @@ hold it). Where it does something differently or not at all:
 - Entering choice options as JSON.
 - Charts other than bar, line and pie; Gantt milestones, baselines and
   critical path.
-- A view link delivered as Excel, CSV or JSON (a link is a page).
+- A view link delivered as Excel (CSV and JSON are there).
 - Print layouts from Office or ODF templates, other outputs than PDF,
   PDFs with a password.
 - Ready-made connectors (accounting, ERP, spreadsheets), connections of

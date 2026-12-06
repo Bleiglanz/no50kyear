@@ -40,6 +40,8 @@ pub struct ShareInput {
     pub expires_at: Option<DateTime<Utc>>,
     /// Whether the file fields of the view are shown, with their files.
     pub files: bool,
+    /// Whether the link also gives its records as CSV and JSON.
+    pub data: bool,
     /// The link's principal: a `public_link` user with its session in this
     /// workspace, made by `no50kyear_auth::Auth::create_link_principal`.
     pub user: Uuid,
@@ -273,6 +275,7 @@ pub async fn share(
         columns,
         sort,
         filter: saved.filter.clone(),
+        data: input.data,
     };
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO meta.public_link (workspace_id, tbl_id, view_id, user_id, label, def, files, expires_at, created_by) \

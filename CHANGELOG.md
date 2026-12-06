@@ -27,6 +27,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **`nx.connection` in server scripts**, through the queue: the call is
   made after the change is saved, and its answer goes to another server
   script (`then`) in a job of its own.
+- **Public view links as data**: a link made with “Also give its records
+  as CSV and JSON” answers at `/p/{token}/data/records.csv` and `.json`
+  with the same records and fields as its page.
 - **REST API**: file upload and download (`/files`), the saved views of
   a table and the records a view shows, a record as a PDF through a print
   layout.

@@ -500,6 +500,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/p/{token}", get(shares::show))
         .route("/p/{token}/files/{doc}/{name}", get(shares::file))
+        .route("/p/{token}/data/{file}", get(shares::data))
         .route(
             "/w/{ws}/a/{app}/t/{table}/v/{view}/row/{record}",
             get(view::one_row),

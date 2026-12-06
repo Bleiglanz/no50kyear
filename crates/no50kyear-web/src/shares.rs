@@ -75,6 +75,7 @@ fn expiry(text: &str, zone: Tz) -> Result<Option<DateTime<Utc>>, Error> {
 
 /// Makes a link: its principal and token first, then its row and policy;
 /// if the second part is refused the first is ended again. The address.
+#[allow(clippy::too_many_arguments)]
 async fn make(
     state: &AppState,
     inside: &Inside,
@@ -83,6 +84,7 @@ async fn make(
     label: &str,
     expires_at: Option<DateTime<Utc>>,
     files: bool,
+    data: bool,
 ) -> Result<String, Error> {
     if !inside.admin() {
         return Err(Error::new(ErrorKind::Forbidden, "structure.forbidden"));
@@ -97,6 +99,7 @@ async fn make(
         label: label.to_string(),
         expires_at,
         files,
+        data,
         user,
     };
     match engine::share(&state.db, &inside.principal, inside.ws(), &input).await {
@@ -115,6 +118,8 @@ async fn make(
 
 struct Made<'a> {
     address: Option<&'a str>,
+    /// The link made gives its records as data too.
+    data: bool,
     typed: &'a [(String, String)],
     problems: Problems,
 }
@@ -158,6 +163,9 @@ async fn render(
             div.nx-message-ok role="status" #nx-public-link {
                 p { (i18n::t(l, "link.made")) }
                 p { a href=(link) target="_blank" rel="noreferrer" { code { (link) } } }
+                @if made.data {
+                    p { (i18n::t(l, "link.data_at")) " " code { (link) "/data/records.csv" } " · " code { (link) "/data/records.json" } }
+                }
             }
         }
         @if links.is_empty() {
@@ -174,6 +182,7 @@ async fn render(
                         None => (i18n::t(l, "link.no_end")),
                     }
                     @if link.files { " · " (i18n::t(l, "link.with_files")) }
+                    @if link.def.data { " · " (i18n::t(l, "link.with_data")) }
                 }
                 form.nx-inline hx-delete={ (address) "/" (link.id) } hx-confirm=(i18n::t(l, "link.revoke_confirm")) {
                     button.nx-danger type="submit" { (i18n::t(l, "link.revoke")) }
@@ -188,6 +197,10 @@ async fn render(
             label.nx-check {
                 input type="checkbox" name="files" value="1" checked[!given(made.typed, "files").is_empty()];
                 span { (i18n::t(l, "link.files")) }
+            }
+            label.nx-check {
+                input type="checkbox" name="data" value="1" checked[!given(made.typed, "data").is_empty()];
+                span { (i18n::t(l, "link.data")) }
             }
             p.nx-note { (i18n::t(l, "link.what_shows")) }
             button type="submit" { (i18n::t(l, "form.create")) }
@@ -211,6 +224,7 @@ pub async fn list(
     };
     let made = Made {
         address: None,
+        data: false,
         typed: &[],
         problems: Problems::none(),
     };
@@ -241,6 +255,7 @@ pub async fn create(
             given(&pairs, "label"),
             expires_at,
             !given(&pairs, "files").is_empty(),
+            !given(&pairs, "data").is_empty(),
         )
         .await
     }
@@ -249,6 +264,7 @@ pub async fn create(
         Ok(address) => {
             let made = Made {
                 address: Some(&address),
+                data: !given(&pairs, "data").is_empty(),
                 typed: &[],
                 problems: Problems::none(),
             };
@@ -257,6 +273,7 @@ pub async fn create(
         Err(e) if Problems::belongs_in_form(&e) => {
             let made = Made {
                 address: None,
+                data: false,
                 typed: &pairs,
                 problems: Problems::of(&e, &inside.visitor),
             };
@@ -322,6 +339,8 @@ pub struct Asked {
     expires: String,
     #[serde(default)]
     files: bool,
+    #[serde(default)]
+    data: bool,
 }
 
 /// `nx.share.view(table, view, options)` of a page script: the same as the
@@ -351,6 +370,7 @@ pub async fn create_json(
             &asked.label,
             expires_at,
             asked.files,
+            asked.data,
         )
         .await
     }
@@ -568,6 +588,86 @@ pub async fn file(
         Ok(document) => {
             private(deliver(&state, &visitor, document, wanted.small(), &headers).await)
         }
+        Err(e) => private(respond(&e, &visitor)),
+    }
+}
+
+/// `GET /p/{token}/data/records.csv` and `…/records.json` (release 1.2):
+/// the records of a link that gives them as data, as its page shows them —
+/// the same fields, filter and order, read on the link's own policy — at
+/// most `shares::DATA_MAX`. Files are named, not given.
+pub async fn data(
+    State(state): State<AppState>,
+    visitor: Visitor,
+    client: Client,
+    Path((token, file)): Path<(String, String)>,
+) -> Response {
+    let l = visitor.locale;
+    let built = async {
+        let none = || Error::new(ErrorKind::NotFound, "link.not_found");
+        let csv = match file.as_str() {
+            "records.csv" => true,
+            "records.json" => false,
+            _ => return Err(none()),
+        };
+        let (share, mut tx, catalog, _) = opened(&state, &visitor, &client, &token).await?;
+        if !share.def.data {
+            return Err(none());
+        }
+        let catalog = catalog.shown;
+        let records = Records::for_link(&mut tx, &catalog, &share).await?;
+        let table = records.table();
+        let readable = records.readable();
+        let columns: Vec<_> = share
+            .def
+            .fields(table, share.files)
+            .into_iter()
+            .filter(|f| readable.iter().any(|r| r.id == f.id))
+            .collect();
+        let rows = records.link_data(&mut tx, &share, &columns).await?;
+        let _ = tx.rollback().await;
+        let name: String = share
+            .label
+            .chars()
+            .map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' })
+            .collect();
+        if !csv {
+            let body = serde_json::json!({
+                "label": share.label,
+                "fields": columns.iter().map(|f| serde_json::json!({
+                    "name": f.internal_name,
+                    "label": catalog.label(Labelled::Field, f.id, l.into(), &f.name),
+                })).collect::<Vec<_>>(),
+                "records": rows.iter().map(|row| {
+                    serde_json::Value::Object(columns.iter().zip(row).map(|(f, v)| (f.internal_name.clone(), v.clone())).collect())
+                }).collect::<Vec<_>>(),
+            });
+            let mut answer = axum::Json(body).into_response();
+            if let Ok(v) = HeaderValue::from_str(&format!("inline; filename=\"{name}.json\"")) {
+                answer.headers_mut().insert(axum::http::header::CONTENT_DISPOSITION, v);
+            }
+            return Ok(answer);
+        }
+        // CSV as an export writes it: a byte order mark, formulas disarmed.
+        let head: Vec<String> = columns
+            .iter()
+            .map(|f| catalog.label(Labelled::Field, f.id, l.into(), &f.name).to_string())
+            .collect();
+        let out = shares::data_csv(&head, &rows)?;
+        let mut answer = out.into_response();
+        let headers = answer.headers_mut();
+        headers.insert(
+            axum::http::header::CONTENT_TYPE,
+            HeaderValue::from_static("text/csv; charset=utf-8"),
+        );
+        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}.csv\"")) {
+            headers.insert(axum::http::header::CONTENT_DISPOSITION, v);
+        }
+        Ok::<_, Error>(answer)
+    }
+    .await;
+    match built {
+        Ok(answer) => private(answer),
         Err(e) => private(respond(&e, &visitor)),
     }
 }

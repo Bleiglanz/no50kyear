@@ -188,13 +188,14 @@ declare namespace nx {
        * A read-only public link to a saved view, for administrators of the
        * workspace: anyone with its address sees the view's records and
        * fields as they are now, without a login. `expires`: the last day it
-       * works, as `YYYY-MM-DD`; `files`: file fields shown, with their files.
+       * works, as `YYYY-MM-DD`; `files`: file fields shown, with their files;
+       * `data`: the records also as `url + '/data/records.csv'` and `.json`.
        * The address is given this once.
        */
       view(
         table: Name,
         view: string,
-        options?: { label?: string; expires?: string; files?: boolean },
+        options?: { label?: string; expires?: string; files?: boolean; data?: boolean },
       ): Promise<{ readonly url: string }>;
     };
     export: {

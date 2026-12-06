@@ -426,7 +426,7 @@ impl Sheet {
 
 /// A text that a spreadsheet does not run: what starts like a formula
 /// gets an apostrophe in front.
-fn harmless(text: &str) -> String {
+pub fn harmless(text: &str) -> String {
     if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{text}")
     } else {
