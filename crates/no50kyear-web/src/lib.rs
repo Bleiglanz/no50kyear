@@ -609,11 +609,10 @@ pub fn router(state: AppState) -> Router {
     // The REST API beside the pages: it has its own authentication (a key in
     // the request, no cookie), so it is outside the session and CSRF
     // middleware, and inside the request id and the log.
-    let api = no50kyear_api::router(no50kyear_api::ApiState::new(
-        state.db.clone(),
-        state.auth.clone(),
-        state.catalog.clone(),
-    ))
+    let api = no50kyear_api::router(
+        no50kyear_api::ApiState::new(state.db.clone(), state.auth.clone(), state.catalog.clone())
+            .with_files(state.files.clone()),
+    )
     .layer(axum::middleware::from_fn_with_state(
         state.clone(),
         api_client,

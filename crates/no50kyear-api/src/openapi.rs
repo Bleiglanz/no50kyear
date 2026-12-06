@@ -188,6 +188,42 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
                 }),
             );
             paths.insert(
+                format!("{base}/{{record}}/print/{{layout}}"),
+                json!({ "get": {
+                    "tags": tag, "summary": "A record through a print layout, as a PDF",
+                    "parameters": [
+                        { "name": "record", "in": "path", "required": true, "schema": { "type": "integer" } },
+                        { "name": "layout", "in": "path", "required": true, "schema": { "type": "string" } },
+                        { "name": "attach", "in": "query", "schema": { "type": "boolean" }, "description": "The PDFs the record holds after the document." },
+                    ],
+                    "responses": { "200": { "description": "The PDF", "content": { "application/pdf": { "schema": { "type": "string", "format": "binary" } } } }, "default": error },
+                } }),
+            );
+            let tables = format!(
+                "/api/v1/workspace/{ws}/modules/{}/tables/{}",
+                app.internal_name, table.internal_name
+            );
+            paths.insert(
+                format!("{tables}/views"),
+                json!({ "get": {
+                    "tags": tag, "summary": format!("The saved views of {}", table.name),
+                    "responses": { "200": answer(json!({ "type": "object" })), "default": error },
+                } }),
+            );
+            paths.insert(
+                format!("{tables}/views/{{view}}/records"),
+                json!({ "get": {
+                    "tags": tag, "summary": "The records a view shows: its filter, order and columns",
+                    "parameters": [
+                        { "name": "view", "in": "path", "required": true, "schema": { "type": "string" } },
+                        { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 500, "default": 50 } },
+                        { "name": "after", "in": "query", "schema": { "type": "string" }, "description": "'next' of the page before." },
+                    ],
+                    "responses": { "200": answer(json!({ "type": "object", "properties": {
+                        "records": { "type": "array", "items": record }, "next": { "type": "string", "nullable": true } } })), "default": error },
+                } }),
+            );
+            paths.insert(
                 format!("{base}/{{record}}/restore"),
                 json!({ "parameters": id, "post": {
                     "tags": tag, "summary": "Bring a deleted record back as a new record",
@@ -233,6 +269,24 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
             );
         }
     }
+    // Files (release 1.2): an upload, then its number in a file field.
+    paths.insert(
+        format!("/api/v1/workspace/{ws}/files"),
+        json!({ "post": {
+            "tags": ["Files"], "summary": "Upload a file",
+            "parameters": [{ "name": "name", "in": "query", "required": true, "schema": { "type": "string" } }],
+            "requestBody": { "required": true, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+            "responses": { "201": { "description": "Its number, name, type and size", "content": { "application/json": { "schema": { "type": "object" } } } }, "default": error },
+        } }),
+    );
+    paths.insert(
+        format!("/api/v1/workspace/{ws}/files/{{file}}"),
+        json!({ "get": {
+            "tags": ["Files"], "summary": "Download a file the key may have",
+            "parameters": [{ "name": "file", "in": "path", "required": true, "schema": { "type": "integer" } }],
+            "responses": { "200": { "description": "The content" }, "default": error },
+        } }),
+    );
     // The structure API (plan 6.6), for a key that may use it.
     if caller.scopes.iter().any(|s| s == "structure") {
         let tag = json!(["Structure"]);

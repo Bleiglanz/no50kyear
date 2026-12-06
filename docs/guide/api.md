@@ -347,6 +347,42 @@ The answer has the shape of the upsert answer. Status:
 - `413` (`import.too_many_rows`) for more than 20 000 rows; larger files
   are imported in the pages, by a job.
 
+## Views, printing and files (since 1.2)
+
+### `GET …/tables/{table}/views` — the saved views
+
+`{"views": [{"name", "label", "kind", "default"}]}` in their order.
+
+### `GET …/tables/{table}/views/{view}/records` — what a view shows
+
+The records the view's filter lets through, in its order, with its
+columns (of those the key may read), in pages like the list:
+`?limit=` (at most 500, 50 if not given) and `?after=` with `next` of the
+page before. The table's rules decide as for `GET …/records`; a filter or
+order of the address is not taken (that is what the list is for).
+
+### `GET …/records/{record}/print/{layout}` — a record as a PDF
+
+The record through one of the table's print layouts the key may use, as
+`application/pdf`; `?attach=true` puts the PDFs the record holds after
+it. The same document the pages print.
+
+### `POST /api/v1/workspace/{ws}/files?name=…` — upload a file
+
+The content is the body (any type; what it is is found out from the
+content, not taken from the request). `201` with
+`{"id", "name", "type", "size", "created_at"}` and the address in
+`Location`. The number goes into a file field of a record like any value
+(`"papers": [17]`) — by the key that uploaded it or a key of an
+administrator; a file nothing holds is removed by the nightly cleanup.
+
+### `GET /api/v1/workspace/{ws}/files/{file}` — download a file
+
+The content, as an attachment, for a key that uploaded it, administers
+the workspace, or reads a record that holds it (or a folder of the
+documents area it is in); `404` (`file.not_found`) for everyone else,
+whether it exists or not.
+
 ## Values
 
 Values travel in one JSON form per field type, the same in requests and

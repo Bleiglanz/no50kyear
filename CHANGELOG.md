@@ -21,6 +21,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   fields. Migration 46.
 - **A deleted record comes back** from its history as a new record
   (administrators; pages and `POST …/records/{record}/restore`).
+- **REST API**: file upload and download (`/files`), the saved views of
+  a table and the records a view shows, a record as a PDF through a print
+  layout.
 
 ## 1.1.1 — 2026-12-06
 

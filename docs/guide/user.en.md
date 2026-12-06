@@ -1114,8 +1114,8 @@ hold it). Where it does something differently or not at all:
   PDFs with a password.
 - Ready-made connectors (accounting, ERP, spreadsheets), connections of
   an organization or of a person; synced tables do not carry deletions.
-- REST endpoints for views, reports, pages, global functions, file
-  upload and running a script; offset paging.
+- REST endpoints for reports, pages, global functions and running a
+  script; offset paging.
 - Scripts that give or take roles, XML validation, device functions
   (location, phone call); `nx.http` and `nx.connection` in server scripts.
 - An interactive installer and an MSI package for Windows.

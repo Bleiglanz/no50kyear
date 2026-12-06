@@ -1272,8 +1272,8 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer
   Organisation oder einer Person; synchronisierte Tabellen übertragen
   keine Löschungen.
-- REST-Endpunkte für Ansichten, Berichte, Seiten, globale Funktionen,
-  Datei-Uploads und das Ausführen eines Skripts; Blättern mit Offset.
+- REST-Endpunkte für Berichte, Seiten, globale Funktionen und das
+  Ausführen eines Skripts; Blättern mit Offset.
 - Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
   (Standort, Anruf); `nx.http` und `nx.connection` in Server-Skripten.
 - Ein interaktives Installationsprogramm und ein MSI-Paket für Windows.

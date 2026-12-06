@@ -19,12 +19,15 @@
 
 mod ai;
 mod connections;
+mod files;
 mod http;
 mod inbound;
 mod mcp;
 mod openapi;
+pub mod print;
 mod records;
 mod structure;
+mod views;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -66,6 +69,9 @@ pub struct ApiState {
     pub key: Option<Arc<no50kyear_core::seal::Key>>,
     /// The language model of `nx.ai` (plan 5.9 e), if the instance has one.
     pub ai: Option<Arc<no50kyear_script::ai::Provider>>,
+    /// The store of uploaded files (release 1.2: uploads, downloads and
+    /// printing through the API); None: those answer `file.no_store`.
+    pub files: Option<Arc<no50kyear_files::Files>>,
     limiter: Arc<DefaultKeyedRateLimiter<uuid::Uuid>>,
     /// Calls of each inbound webhook (plan 6.4c).
     pub(crate) hooks: Arc<DefaultKeyedRateLimiter<i64>>,
@@ -83,6 +89,7 @@ impl ApiState {
             outbound: Arc::new(no50kyear_script::http::Outbound::none()),
             key: None,
             ai: None,
+            files: None,
             limiter: Arc::new(RateLimiter::keyed(quota)),
             hooks: Arc::new(RateLimiter::keyed(
                 Quota::per_minute(NonZeroU32::new(HOOK_PER_MINUTE).expect("above zero"))
@@ -94,6 +101,12 @@ impl ApiState {
     /// The instance key (`instance.key_file`).
     pub fn with_key(mut self, key: Option<Arc<no50kyear_core::seal::Key>>) -> ApiState {
         self.key = key;
+        self
+    }
+
+    /// The store of uploaded files.
+    pub fn with_files(mut self, files: Arc<no50kyear_files::Files>) -> ApiState {
+        self.files = Some(files);
         self
     }
 
@@ -178,6 +191,17 @@ pub fn router(state: ApiState) -> Router {
             &format!("{table}/records/{{record}}/restore"),
             post(records::restore_deleted),
         )
+        .route(
+            &format!("{table}/records/{{record}}/print/{{layout}}"),
+            get(views::print),
+        )
+        .route(&format!("{table}/views"), get(views::list))
+        .route(
+            &format!("{table}/views/{{view}}/records"),
+            get(views::records),
+        )
+        .route("/api/v1/workspace/{ws}/files", post(files::upload))
+        .route("/api/v1/workspace/{ws}/files/{file}", get(files::download))
         .with_state(state)
 }
 
