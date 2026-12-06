@@ -77,6 +77,12 @@ They describe the `nx` of page scripts; the editor of a server script
 asks for `nx.d.ts?kind=server`, the same file with `nx` as the server
 offers it (see “Server scripts” below).
 
+With the AI functions on (since 1.1), “Write with AI” under the editor
+sends the saved draft, your request and these declarations to the
+language model; the script it answers becomes the draft — never a
+published version. Save what you typed first: the draft is replaced (a
+draft saved elsewhere meanwhile is not, the request is then refused).
+
 ## Values
 
 Records are read and written in the form the REST API has, by the

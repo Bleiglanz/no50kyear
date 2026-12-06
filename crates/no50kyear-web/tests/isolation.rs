@@ -507,6 +507,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/scripts/{script}/ai",
+        "POST",
+        "/w/4/a/lab/scripts/check/ai",
+        "prompt=Hello&rev=1",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/settings/ai",
         "GET",
         "/w/4/settings/ai",

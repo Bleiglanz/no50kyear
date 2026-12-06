@@ -22,6 +22,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   the administrator picks, and what is picked is made in one batch.
 - **AI, part 3**: a filter from a sentence — the filter builder of a view
   is filled with conditions the visitor reads and applies.
+- **AI, part 4**: “Write with AI” in the script editor — the draft is
+  written anew from a request with the app's `nx.d.ts`, never published.
 
 ## 1.0.0 — 2026-12-05
 

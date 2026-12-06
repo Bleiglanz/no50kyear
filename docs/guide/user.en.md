@@ -1032,6 +1032,10 @@ and goes through the same permissions.
   values you can see and change. Nothing is filtered until you choose
   “Apply”. The model sees the names and types of the fields you may read,
   the labels of their options and today's date, no records.
+- **Write a script** (the script editor, for administrators): “Write with
+  AI” writes the script anew from its draft and your request, knowing
+  what `nx` offers this app. The result is the draft, checked by the
+  editor like your own typing, and is published only when you publish it.
 
 ## For other programs
 

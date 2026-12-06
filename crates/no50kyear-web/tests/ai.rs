@@ -556,3 +556,96 @@ async fn with_a_real_model_a_sentence_becomes_a_visible_filter() {
     assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
     assert!(shown.body.contains("id=\"nx-filter-builder\""));
 }
+
+#[tokio::test]
+async fn a_script_is_written_into_its_draft_and_not_published() {
+    let model = fake_model().await;
+    let site = site_with_ai(&model.url, 100).await;
+    let mut olga = lab(&site).await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+    olga.post(&site, "/w/4/a/lab/tables", "name=Items").await;
+    olga.post(&site, "/w/4/a/lab/t/items/fields", "name=Stock&type=number")
+        .await;
+    olga.post(&site, "/w/4/a/lab/scripts", "name=Restock&kind=button")
+        .await;
+    let editor = "/w/4/a/lab/scripts/restock";
+    assert!(!olga.get(&site, editor).await.body.contains("nx-ai-script"));
+    olga.patch(&site, SETTINGS, "on=1").await;
+    let page = olga.get(&site, editor).await;
+    assert!(page.body.contains("id=\"nx-ai-script\""), "{}", page.body);
+    let rev = page
+        .body
+        .split("name=\"rev\" value=\"")
+        .nth(1)
+        .and_then(|r| r.split('"').next())
+        .unwrap()
+        .to_string();
+
+    model.answer("Sure:\n```js\nexport default async function (ctx) {\n  await nx.toast('restocked');\n}\n```\nThat is all.");
+    let written = olga
+        .post(
+            &site,
+            &format!("{editor}/ai"),
+            &format!("prompt=Say+restocked&rev={rev}"),
+        )
+        .await;
+    assert_eq!(written.status, StatusCode::NO_CONTENT, "{}", written.body);
+    // The model was told what nx offers this app, and the draft so far.
+    let sent = &model.asked()[0]["messages"];
+    let system = sent[0]["content"].as_str().unwrap();
+    assert!(
+        system.contains("declare namespace nx") || system.contains("namespace nx"),
+        "{system}"
+    );
+    assert!(system.contains("stock"), "{system}");
+    assert!(
+        sent[1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("@param {nx.ButtonContext} ctx")
+    );
+    // In the draft, not published.
+    let page = olga.get(&site, editor).await;
+    assert!(
+        page.body.contains("await nx.toast(&#39;restocked&#39;);")
+            || page.body.contains("await nx.toast('restocked');"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("not published"), "{}", page.body);
+    assert_eq!(
+        site.t.count("SELECT count(*) FROM meta.js_version").await,
+        0
+    );
+
+    // With a revision that is stale, nothing is overwritten.
+    model.answer("```js\nwrong();\n```");
+    let stale = olga
+        .post(
+            &site,
+            &format!("{editor}/ai"),
+            &format!("prompt=Again&rev={rev}"),
+        )
+        .await;
+    assert_eq!(stale.status, StatusCode::CONFLICT, "{}", stale.body);
+    assert!(!olga.get(&site, editor).await.body.contains("wrong();"));
+    assert_eq!(model.asked().len(), 1, "a stale draft is not asked about");
+
+    // Editors may not; a stranger finds nothing.
+    let mut alice = Browser::of(&site, "alice").await.htmx(&site, None).await;
+    assert_eq!(
+        alice
+            .post(&site, &format!("{editor}/ai"), "prompt=x&rev=1")
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let mut carol = Browser::of(&site, "carol").await.htmx(&site, None).await;
+    assert_eq!(
+        carol
+            .post(&site, &format!("{editor}/ai"), "prompt=x&rev=1")
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

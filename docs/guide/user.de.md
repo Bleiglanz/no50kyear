@@ -1177,6 +1177,11 @@ eingeben, und geht durch dieselben Berechtigungen.
   „Anwenden“ wählen. Das Modell sieht Namen und Typen der Felder, die Sie
   lesen dürfen, die Bezeichnungen ihrer Optionen und das heutige Datum,
   keine Datensätze.
+- **Ein Skript schreiben** (der Skript-Editor, für Administratoren): „Mit
+  KI schreiben“ schreibt das Skript aus seinem Entwurf und Ihrer Anfrage
+  neu und kennt dabei, was `nx` dieser App bietet. Das Ergebnis ist der
+  Entwurf, vom Editor geprüft wie Ihre eigene Eingabe, und wird erst
+  veröffentlicht, wenn Sie es veröffentlichen.
 
 ## Für andere Programme
 

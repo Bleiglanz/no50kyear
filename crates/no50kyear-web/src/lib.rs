@@ -281,6 +281,10 @@ pub fn router(state: AppState) -> Router {
                 .delete(scripts::delete),
         )
         .route(
+            "/w/{ws}/a/{app}/scripts/{script}/ai",
+            post(scripts::draft_with_ai),
+        )
+        .route(
             "/w/{ws}/a/{app}/scripts/{script}/publish",
             post(scripts::publish),
         )

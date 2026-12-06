@@ -230,6 +230,20 @@ pub fn json_object(text: &str) -> Option<String> {
         .map(|_| inner.to_string())
 }
 
+/// The code in an answer: the first fenced block (```js … ```), or the
+/// whole answer if it has none.
+pub fn code_block(text: &str) -> String {
+    let text = text.trim();
+    if let Some(start) = text.find("```") {
+        let rest = &text[start + 3..];
+        // The language after the fence, up to the end of its line.
+        let body = rest.find('\n').map_or("", |at| &rest[at + 1..]);
+        let end = body.find("```").unwrap_or(body.len());
+        return body[..end].trim_end().to_string() + "\n";
+    }
+    text.to_string() + "\n"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,5 +262,15 @@ mod tests {
             "{\"x\":1}"
         );
         assert_eq!(without_thinking("  plain "), "plain");
+    }
+
+    #[test]
+    fn the_code_is_taken_out_of_its_fence() {
+        assert_eq!(
+            code_block("Here it is:\n```js\nnx.toast('hi');\n```\nDone."),
+            "nx.toast('hi');\n"
+        );
+        assert_eq!(code_block("nx.toast('hi');"), "nx.toast('hi');\n");
+        assert_eq!(code_block("```\na();\nb();"), "a();\nb();\n");
     }
 }

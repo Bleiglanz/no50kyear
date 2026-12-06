@@ -411,6 +411,9 @@ pub async fn show(
                 p { a href=(base(&inside, &app)) { (i18n::t(l, "script.all")) } }
                 h1 { (title(&inside, &app, &module)) }
                 (markup)
+                @if inside.membership.workspace.settings.ai.on {
+                    (ai_form(&inside, &app, &module))
+                }
             };
             inside.page(
                 &title(&inside, &app, &module),
@@ -711,6 +714,29 @@ pub async fn declarations(
         Ok(app) => app.clone(),
         Err(answer) => return *answer,
     };
+    let text = match app_declarations(&inside, &mut tx, &app, server).await {
+        Ok(text) => text,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let mut response = (StatusCode::OK, text).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    response
+}
+
+/// `nx.d.ts` of an app for the visitor: the tables they read, the fields
+/// they read and write (`server`: for a server script).
+pub(crate) async fn app_declarations(
+    inside: &Inside,
+    tx: &mut sqlx::PgConnection,
+    app: &App,
+    server: bool,
+) -> Result<String, Error> {
     // Internal names, as scripts use them; the names as loaded for the comments.
     let catalog = inside.plain.clone();
     let tables: Vec<_> = catalog
@@ -720,9 +746,9 @@ pub async fn declarations(
         .collect();
     let mut types = Vec::new();
     for table in tables {
-        let records = match Records::open(&mut tx, &catalog, &table.internal_name).await {
+        let records = match Records::open(&mut *tx, &catalog, &table.internal_name).await {
             Ok(records) => records,
-            Err(e) => return respond(&e, &inside.visitor),
+            Err(e) => return Err(e),
         };
         if !records.may(no50kyear_core::catalog::Action::Read) {
             continue;
@@ -738,14 +764,148 @@ pub async fn declarations(
             .collect();
         types.push(script::TableTypes { table, fields });
     }
-    let text = script::declarations_for(&catalog, &types, server);
-    let mut response = (StatusCode::OK, text).into_response();
-    let headers = response.headers_mut();
-    headers.insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    response
+    Ok(script::declarations_for(&catalog, &types, server))
+}
+
+fn kind_for_model(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Globals => {
+            "the module of shared functions of the app: other scripts import what it exports from './globals.js'"
+        }
+        Kind::OnOpen => "a script that runs in the browser when a page of the app is opened",
+        Kind::Button => "a script that runs in the browser when a button that names it is pressed",
+        Kind::Server => {
+            "a script that runs on the server (an automation, a schedule or an inbound webhook), \
+             with the nx of nx.ServerApi"
+        }
+        Kind::Component => "the module of a custom component of a page or a form",
+    }
+}
+
+/// `POST …/scripts/{script}/ai` — the draft written anew by the language
+/// model from a request, with `nx.d.ts` of the app as what it may call
+/// (plan 5.9 d). The answer is saved as the draft — with the revision the
+/// editor had, so nothing saved meanwhile is lost — and never published:
+/// the administrator reads it in the editor, which checks it, and
+/// publishes it or not.
+pub async fn draft_with_ai(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, name)): Path<(String, String, String)>,
+    axum::Form(pairs): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    let (inside, mut tx, app) = match opened(&state, session, &ws, &app).await {
+        Ok(opened) => opened,
+        Err(answer) => return *answer,
+    };
+    let given = |name: &str| {
+        pairs
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or("", |(_, v)| v.as_str())
+    };
+    let prompt: String = given("prompt")
+        .trim()
+        .chars()
+        .take(no50kyear_records::ai::PROMPT_MAX)
+        .collect();
+    if prompt.is_empty() {
+        return respond(
+            &Error::new(
+                no50kyear_core::error::ErrorKind::BadRequest,
+                "ai.prompt_needed",
+            ),
+            &inside.visitor,
+        );
+    }
+    let rev: i64 = given("rev").parse().unwrap_or(-1);
+    let prepared = async {
+        let module = script::find(&mut tx, app.id, &name).await?;
+        let draft = script::draft(&mut tx, inside.ws(), &module).await?;
+        // A draft saved since the editor was opened is not asked about.
+        if draft.rev != rev {
+            return Err(
+                Error::new(no50kyear_core::error::ErrorKind::Conflict, "script.stale")
+                    .param("rev", draft.rev),
+            );
+        }
+        let types = app_declarations(&inside, &mut tx, &app, module.kind == Kind::Server).await?;
+        Ok::<_, Error>((module, draft, types))
+    }
+    .await;
+    let (module, draft, types) = match prepared {
+        Ok(prepared) => prepared,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let messages = [
+        no50kyear_script::ai::Message::system(format!(
+            "You write JavaScript (ES modules, async/await) for a low-code application. The script is {}. \
+             It reaches the application only through the global object nx, declared here:\n\
+             ```ts\n{types}\n```\n\
+             Use only what is declared there; there is no other API, no DOM access outside what nx gives, \
+             no network but nx.http. Answer with the whole new script in one ```js code block, \
+             and nothing after it.",
+            kind_for_model(module.kind)
+        )),
+        no50kyear_script::ai::Message::user(format!(
+            "The script so far:\n```js\n{}\n```\n\n{prompt}",
+            draft.source
+        )),
+    ];
+    let said = match crate::ai::ask(
+        &state,
+        &inside,
+        tx,
+        no50kyear_records::ai::Purpose::Script,
+        &prompt,
+        &messages,
+        false,
+    )
+    .await
+    {
+        Ok(said) => said,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let source = no50kyear_script::ai::code_block(&said);
+    let saved = async {
+        let mut tx = inside.principal.begin(&state.db).await?;
+        script::save(
+            &mut tx,
+            inside.ws(),
+            &module,
+            rev,
+            &module.name,
+            "",
+            &source,
+            &draft.parts,
+        )
+        .await?;
+        tx.commit().await.map_err(Error::internal)
+    }
+    .await;
+    match saved {
+        Ok(()) => page::go(
+            &inside.visitor,
+            &format!("{}/{}", base(&inside, &app), module.internal_name),
+        ),
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}
+
+/// The form of [`draft_with_ai`] under the editor.
+fn ai_form(inside: &Inside, app: &App, module: &Module) -> Markup {
+    let l = inside.visitor.locale;
+    let address = format!("{}/{}/ai", base(inside, app), module.internal_name);
+    html! {
+        form.nx-form #nx-ai-script hx-post=(address) hx-include="#nx-script [name=rev]" hx-target="#nx-content" {
+            input type="hidden" name="_csrf" value=(inside.principal.csrf());
+            h2 { (i18n::t(l, "ai.script_title")) }
+            label.nx-field {
+                span.nx-field-label { (i18n::t(l, "ai.script_prompt")) }
+                textarea name="prompt" rows="3" maxlength="4000" required {}
+            }
+            p.nx-note { (i18n::t(l, "ai.script_hint")) }
+            button type="submit" { (i18n::t(l, "ai.script_ask")) }
+        }
+    }
 }
