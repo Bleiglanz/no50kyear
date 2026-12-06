@@ -1559,6 +1559,8 @@ where_not_supported = "Records cannot be found by a value of this field with “
 
 [api_key]
 scope_structure = "May change the structure (tables and fields) — administrator keys only"
+scope_mcp = "May be used by an AI assistant (MCP server at …/mcp), with the records of its role — every call in the security log"
+mcp = "MCP"
 structure = "structure"
 list = "API keys"
 hint = "A key lets a program read and change the records of this workspace under {address}, with the rights of its role. Its description is at {address}/openapi.json."
@@ -2180,3 +2182,6 @@ filter_unknown_test = "The language model named a test “{test}” there is not
 prompt_too_long = "A request to the language model may be at most {max} characters."
 schema_not_valid = "The schema must be a JSON object."
 object_not_fitting = "The language model answered an object that does not fit the schema ({name})."
+
+[error.mcp]
+confirm_needed = "Deleting needs confirm true, after the person agreed: it cannot be undone."

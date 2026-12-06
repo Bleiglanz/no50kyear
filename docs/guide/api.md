@@ -34,7 +34,7 @@ A key is made on the page **API keys** of the workspace's settings
 (`/w/{ws}/settings/api-keys`), by those who manage the workspace. It has
 a name (at most 100 characters), a base role — viewer, editor or
 administrator — and, for a key with the role administrator only, the
-scope `structure`. The key is shown once, in the answer that makes it; only
+scope `structure`; any key may have the scope `mcp` (see “MCP server”). The key is shown once, in the answer that makes it; only
 its hash is stored. The page lists the keys with their role and when each
 was last used, and **End** revokes one: from then on it gets `401`.
 
@@ -486,6 +486,45 @@ The answer is `200` with what became of the call:
 | `413` | `inbound.too_large` | The body is larger than 1 MB. |
 | `429` | `inbound.too_many_calls` | More than 60 calls a minute (20 at once) for this hook. |
 | `422` and others | the refusal | The record was refused; the call is logged with the reason. |
+
+## MCP server
+
+`POST /api/v1/workspace/{ws}/mcp` (since 1.1) speaks the Model Context
+Protocol over its streamable HTTP transport, so that an AI assistant
+(Claude, ChatGPT, an editor's agent, …) can work with the workspace: one
+JSON-RPC 2.0 request per POST, answered as JSON; a notification answers
+`202`; `GET` answers `405` (the server offers no stream). The protocol
+versions `2025-06-18`, `2025-03-26` and `2024-11-05` are spoken. The
+caller is an API key with the scope `mcp` — without it, `403`
+`api.scope_needed` — and acts as that key's member: what its role may not
+read or do, the tools do not either.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `list_tables` | — | The apps and the tables the key reads, with whether it may create, edit, delete |
+| `describe_table` | `app`, `table` | The fields it reads, as `GET …/tables/{table}` describes them |
+| `search_records` | `app`, `table`, `q`, `where`, `filter`, `sort`, `limit` (≤ 200), `after` | As `GET …/records` |
+| `get_record` | `app`, `table`, `id` | As `GET …/records/{record}` |
+| `create_record` | `app`, `table`, `fields` | As `POST …/records` |
+| `update_record` | `app`, `table`, `id`, `fields`, `rev` | As `PATCH …/records/{record}`; without `rev` the last writer wins |
+| `delete_record` | `app`, `table`, `id`, `confirm`, `rev` | As `DELETE …/records/{record}`, only with `"confirm": true` |
+
+A refusal is a tool result with `isError: true` and the message (in
+English, with its code) as text; a JSON-RPC error is only for a request
+that is not one (`-32600`), an unknown method (`-32601`) or tool
+(`-32602`). Every tool call, done or refused, is in the security event log
+(`mcp.call`, with the tool, the table and the record — never values).
+Requests count against the key's rate limit like any other.
+
+An assistant is configured with the address and the key as a header, for
+example:
+
+```json
+{ "mcpServers": { "inventory": {
+    "type": "http",
+    "url": "https://data.example.org/api/v1/workspace/4/mcp",
+    "headers": { "Authorization": "Bearer nx_…" } } } }
+```
 
 ## Errors
 

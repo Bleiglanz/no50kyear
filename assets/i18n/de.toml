@@ -1559,6 +1559,8 @@ where_not_supported = "Nach einem Wert dieses Feldes kann mit „where“ nicht 
 
 [api_key]
 scope_structure = "Darf die Struktur ändern (Tabellen und Felder) — nur Administrator-Schlüssel"
+scope_mcp = "Darf von einem KI-Assistenten genutzt werden (MCP-Server unter …/mcp), mit den Datensätzen seiner Rolle – jeder Aufruf im Sicherheitsprotokoll"
+mcp = "MCP"
 structure = "Struktur"
 list = "API-Schlüssel"
 hint = "Ein Schlüssel lässt ein Programm die Datensätze dieses Arbeitsbereichs unter {address} lesen und ändern, mit den Rechten seiner Rolle. Die Beschreibung steht unter {address}/openapi.json."
@@ -2180,3 +2182,6 @@ filter_unknown_test = "Das Sprachmodell nannte einen Vergleich „{test}“, den
 prompt_too_long = "Eine Anfrage an das Sprachmodell darf höchstens {max} Zeichen lang sein."
 schema_not_valid = "Das Schema muss ein JSON-Objekt sein."
 object_not_fitting = "Das Sprachmodell antwortete mit einem Objekt, das nicht zum Schema passt ({name})."
+
+[error.mcp]
+confirm_needed = "Löschen braucht confirm true, nachdem die Person zugestimmt hat: Es kann nicht rückgängig gemacht werden."

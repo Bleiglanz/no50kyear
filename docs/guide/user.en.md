@@ -1048,6 +1048,12 @@ release keeps stable is in [versions and compatibility](../versioning.md).
 - **“API keys”** (workspace settings): a key with a role, for the REST
   API under `/api/v1/workspace/<n>`. The page of the key's API
   description (OpenAPI) lists what it can do.
+- **An AI assistant** (since 1.1): a key with “May be used by an AI
+  assistant” lets an assistant that speaks MCP (Model Context Protocol)
+  read and write the records the key's role may, at
+  `/api/v1/workspace/<n>/mcp` ([API reference](api.md#mcp-server)).
+  Deleting needs its explicit confirmation; every call is in the security
+  log.
 - **The structure API:** a key with the role Administrator can also get
   the scope “structure”. It then makes and changes modules, tables and
   fields through the API (`POST …/modules/<app>/tables`,

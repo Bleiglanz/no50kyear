@@ -316,6 +316,22 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
             ),
         );
     }
+    // The MCP server (plan 5.9 f), for a key that may use it.
+    if caller.scopes.iter().any(|s| s == "mcp") {
+        paths.insert(
+            format!("/api/v1/workspace/{ws}/mcp"),
+            json!({ "post": {
+                "tags": ["MCP"],
+                "summary": "Model Context Protocol (streamable HTTP, JSON-RPC 2.0): initialize, tools/list, tools/call",
+                "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+                "responses": {
+                    "200": { "description": "The JSON-RPC answer", "content": { "application/json": { "schema": { "type": "object" } } } },
+                    "202": { "description": "A notification was taken" },
+                    "default": error,
+                },
+            } }),
+        );
+    }
     let document = json!({
         "openapi": "3.0.3",
         "info": { "title": catalog.workspace.name, "version": catalog.workspace.structure_rev.to_string() },

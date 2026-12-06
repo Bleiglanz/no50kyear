@@ -155,6 +155,16 @@ pub(crate) async fn audit(
     Ok(())
 }
 
+/// A call of a tool of the MCP server (plan 5.9 f) in the security event
+/// log: the tool, the table, the record, whether it was done — no values.
+pub async fn audit_mcp(
+    conn: &mut PgConnection,
+    workspace: i64,
+    detail: serde_json::Value,
+) -> Result<(), Error> {
+    audit(conn, workspace, "mcp.call", detail).await
+}
+
 fn internal(e: sqlx::Error) -> Error {
     Error::internal(e)
 }

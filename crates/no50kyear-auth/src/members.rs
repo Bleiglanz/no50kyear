@@ -1037,7 +1037,7 @@ pub struct ApiKey {
 }
 
 /// The scopes a key can have.
-pub const SCOPES: [&str; 1] = ["structure"];
+pub const SCOPES: [&str; 2] = ["structure", "mcp"];
 
 /// The longest name of a key, in characters.
 const KEY_NAME_MAX: usize = 100;

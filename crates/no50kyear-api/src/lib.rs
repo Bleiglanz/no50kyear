@@ -21,6 +21,7 @@ mod ai;
 mod connections;
 mod http;
 mod inbound;
+mod mcp;
 mod openapi;
 mod records;
 mod structure;
@@ -117,6 +118,10 @@ pub fn router(state: ApiState) -> Router {
         .route(
             "/api/v1/workspace/{ws}",
             get(workspace).patch(structure::update_workspace),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/mcp",
+            get(mcp::no_stream).post(mcp::call),
         )
         .route(
             "/api/v1/workspace/{ws}/openapi.json",

@@ -33,7 +33,7 @@ const LIMIT_MAX: u32 = 500;
 const BATCH_MAX: usize = 500;
 
 /// A record as the API shows it: the fields the key may read.
-fn shown(records: &Records, record: &Record, only: Option<&[String]>) -> Json {
+pub(crate) fn shown(records: &Records, record: &Record, only: Option<&[String]>) -> Json {
     let mut fields = Map::new();
     for field in records.readable() {
         if only.is_some_and(|names| !names.contains(&field.internal_name)) {
@@ -54,7 +54,10 @@ fn shown(records: &Records, record: &Record, only: Option<&[String]>) -> Json {
 }
 
 /// The fields of a request body as values of their types.
-fn values(records: &Records, given: Option<&Json>) -> Result<Vec<(String, Value)>, Error> {
+pub(crate) fn values(
+    records: &Records,
+    given: Option<&Json>,
+) -> Result<Vec<(String, Value)>, Error> {
     let Some(object) = given.and_then(Json::as_object) else {
         return Err(Error::new(ErrorKind::BadRequest, "api.fields_needed"));
     };
@@ -80,7 +83,7 @@ fn values(records: &Records, given: Option<&Json>) -> Result<Vec<(String, Value)
 
 /// The tests of `where`: each field equal to its value, or empty for
 /// `null`, as expressions of the AST — the same the simple filter makes.
-fn equal_to(records: &Records, text: &str) -> Result<Vec<Json>, Error> {
+pub(crate) fn equal_to(records: &Records, text: &str) -> Result<Vec<Json>, Error> {
     use no50kyear_query::{Filter, Test};
     let bad = || Error::new(ErrorKind::BadRequest, "request.not_valid");
     let given: Json = serde_json::from_str(text).map_err(|_| bad())?;
@@ -125,7 +128,7 @@ fn equal_to(records: &Records, text: &str) -> Result<Vec<Json>, Error> {
     }
 }
 
-async fn open<'c>(
+pub(crate) async fn open<'c>(
     caller: &mut Caller,
     catalog: &'c no50kyear_core::catalog::WorkspaceCatalog,
     app: &str,
@@ -135,7 +138,7 @@ async fn open<'c>(
     Records::open(&mut caller.tx, catalog, table).await
 }
 
-fn record_id(text: &str) -> Result<i64, Error> {
+pub(crate) fn record_id(text: &str) -> Result<i64, Error> {
     text.parse()
         .map_err(|_| Error::new(ErrorKind::NotFound, "record.not_found").param("record", text))
 }

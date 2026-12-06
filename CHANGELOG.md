@@ -27,6 +27,10 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **AI, part 5**: `nx.ai.text(prompt, { system })` and
   `nx.ai.object(prompt, schema)` in page scripts (`POST
   /_nx/w/{ws}/a/{app}/ai`), within the workspace's switch, limit and log.
+- **AI, part 6: an MCP server** at `/api/v1/workspace/{ws}/mcp` for API
+  keys with the new scope `mcp` — tables and fields, search, get, create,
+  update, delete (with `confirm`) as the key's member, every call in the
+  security event log.
 
 ## 1.0.0 — 2026-12-05
 

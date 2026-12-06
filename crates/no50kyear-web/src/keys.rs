@@ -65,6 +65,9 @@ fn content(
                 @if key.scopes.iter().any(|s| s == "structure") {
                     span.nx-tag { (i18n::t(l, "api_key.structure")) }
                 }
+                @if key.scopes.iter().any(|s| s == "mcp") {
+                    span.nx-tag { (i18n::t(l, "api_key.mcp")) }
+                }
                 span.nx-note {
                     (role(&key.base_role)) " · " (format::instant(l, key.created_at, zone)) " · "
                     @match key.last_used_at {
@@ -85,6 +88,10 @@ fn content(
             label.nx-check {
                 input type="checkbox" name="scope" value="structure" checked[given(typed, "scope") == "structure"];
                 span { (i18n::t(l, "api_key.scope_structure")) }
+            }
+            label.nx-check {
+                input type="checkbox" name="scope" value="mcp" checked[typed.iter().any(|(n, v)| n == "scope" && v == "mcp")];
+                span { (i18n::t(l, "api_key.scope_mcp")) }
             }
             @if let Some(problem) = problems.field("scopes") {
                 span.nx-field-error role="alert" { (problem) }

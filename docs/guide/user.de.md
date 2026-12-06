@@ -1192,6 +1192,12 @@ der Skripte die [Skript-Referenz](scripting.md); was eine Version stabil
 hält, steht unter [Versionen und Kompatibilität](../versioning.md). Diese
 drei Dokumente gibt es nur auf Englisch.
 
+- **Ein KI-Assistent** (ab 1.1): Ein Schlüssel mit „Darf von einem
+  KI-Assistenten genutzt werden“ lässt einen Assistenten, der MCP (Model
+  Context Protocol) spricht, die Datensätze lesen und schreiben, die die
+  Rolle des Schlüssels darf, unter `/api/v1/workspace/<n>/mcp`
+  ([API-Referenz](api.md#mcp-server)). Löschen braucht seine ausdrückliche
+  Bestätigung; jeder Aufruf steht im Sicherheitsprotokoll.
 - **API-Schlüssel** (Einstellungen des Arbeitsbereichs): ein Schlüssel
   mit einer Rolle für die REST-API unter `/api/v1/workspace/<n>`. Die
   API-Beschreibung des Schlüssels (OpenAPI) listet, was er kann.
