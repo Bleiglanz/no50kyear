@@ -410,6 +410,13 @@ whose history an administrator switched off; nothing is rewritten, and
 the history kept so far stays. The release files now include Windows,
 macOS and Linux on aarch64, all with S3 support.
 
+### From 1.2 to 1.3
+
+The steps are the same; there is no migration. New for operators:
+`no50kyear setup` installs by questions (“Install”), and server scripts
+can make HTTP requests (`nx.http`, through the queue and
+`http.allow` like page scripts).
+
 ## Backup
 
 There are two kinds, and you want both.

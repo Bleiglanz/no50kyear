@@ -24,11 +24,11 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 infer = "0.22.0"
 lopdf = { version = "0.47.0", default-features = false }
 mime_guess = "2.0.5"
-no50kyear-auth = { version = "1.2.0", path = "../no50kyear-auth" }
-no50kyear-catalog = { version = "1.2.0", path = "../no50kyear-catalog" }
-no50kyear-core = { version = "1.2.0", path = "../no50kyear-core" }
-no50kyear-ddl = { version = "1.2.0", path = "../no50kyear-ddl" }
-no50kyear-jobs = { version = "1.2.0", path = "../no50kyear-jobs" }
+no50kyear-auth = { version = "1.3.0", path = "../no50kyear-auth" }
+no50kyear-catalog = { version = "1.3.0", path = "../no50kyear-catalog" }
+no50kyear-core = { version = "1.3.0", path = "../no50kyear-core" }
+no50kyear-ddl = { version = "1.3.0", path = "../no50kyear-ddl" }
+no50kyear-jobs = { version = "1.3.0", path = "../no50kyear-jobs" }
 object_store = { version = "0.14.2", default-features = false, features = ["fs"] }
 # Only with the feature `s3`. TLS for the S3 client is rustls with ring, as for
 # the database: object_store's own TLS features bring aws-lc-rs (ADR 10).

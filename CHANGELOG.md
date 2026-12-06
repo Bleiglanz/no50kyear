@@ -4,7 +4,7 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 1.3.0 — 2026-12-06
 
 - **Public view links as Excel**: a link made to give its records as
   data answers at `/p/{token}/data/records.xlsx` too.
