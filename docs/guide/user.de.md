@@ -1182,6 +1182,8 @@ eingeben, und geht durch dieselben Berechtigungen.
   neu und kennt dabei, was `nx` dieser App bietet. Das Ergebnis ist der
   Entwurf, vom Editor geprüft wie Ihre eigene Eingabe, und wird erst
   veröffentlicht, wenn Sie es veröffentlichen.
+- **In Seitenskripten**: `nx.ai.text` und `nx.ai.object` fragen das Modell
+  für die Person, für die das Skript läuft ([Skript-Referenz](scripting.md)).
 
 ## Für andere Programme
 

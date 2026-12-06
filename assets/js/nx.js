@@ -264,11 +264,34 @@ function connection(name) {
   });
 }
 
+// `nx.ai`: the language model of the installation, asked through this
+// server where the workspace has switched the AI functions on (plan 5.9).
+const ai = Object.freeze({
+  text: async (prompt, options = {}) => {
+    if (!ws || !app) throw new Error('nx: this page is not inside an app');
+    const answer = await call('POST', `/_nx/w/${ws}/a/${app}/ai`, {
+      prompt: String(prompt),
+      system: options.system == null ? null : String(options.system),
+    });
+    return answer.text;
+  },
+  object: async (prompt, schema, options = {}) => {
+    if (!ws || !app) throw new Error('nx: this page is not inside an app');
+    const answer = await call('POST', `/_nx/w/${ws}/a/${app}/ai`, {
+      prompt: String(prompt),
+      system: options.system == null ? null : String(options.system),
+      schema: schema ?? { type: 'object' },
+    });
+    return answer.value;
+  },
+});
+
 const nx = {
   table: (name) => new Query(name),
   record: (table, id) => new Query(table).get(id),
   http,
   connection,
+  ai,
   ui: {
     alert: (text) => dialog(text, false).then(() => undefined),
     confirm: (text) => dialog(text, true),

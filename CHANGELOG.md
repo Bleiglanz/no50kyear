@@ -24,6 +24,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   is filled with conditions the visitor reads and applies.
 - **AI, part 4**: “Write with AI” in the script editor — the draft is
   written anew from a request with the app's `nx.d.ts`, never published.
+- **AI, part 5**: `nx.ai.text(prompt, { system })` and
+  `nx.ai.object(prompt, schema)` in page scripts (`POST
+  /_nx/w/{ws}/a/{app}/ai`), within the workspace's switch, limit and log.
 
 ## 1.0.0 — 2026-12-05
 

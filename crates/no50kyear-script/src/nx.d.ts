@@ -122,6 +122,26 @@ declare namespace nx {
     invoke(action: string, input?: { [name: string]: unknown }): Promise<ConnectionAnswer>;
   }
 
+  interface AiOptions {
+    /** What the model is told before the prompt. */
+    system?: string;
+  }
+
+  interface Ai {
+    /** The model's answer as text. */
+    text(prompt: string, options?: AiOptions): Promise<string>;
+    /**
+     * A JSON object that fits `schema` (a JSON schema; checked are its
+     * `required` names and the types of its `properties`, one level). An
+     * answer that does not fit is an `nx.Failure` with status 503.
+     */
+    object<T = { [name: string]: unknown }>(
+      prompt: string,
+      schema: { [key: string]: unknown },
+      options?: AiOptions,
+    ): Promise<T>;
+  }
+
   interface Api {
     table<K extends Name>(name: K): Query<K>;
     record<K extends Name>(table: K, id: number): Promise<Record<K>>;
@@ -137,6 +157,12 @@ declare namespace nx {
      * the server.
      */
     connection(name: string): Connection;
+    /**
+     * The language model of the installation (in page scripts, where the
+     * workspace has switched the AI functions on; every request is in its
+     * log and counts against its hourly limit).
+     */
+    ai: Ai;
     ui: {
       alert(text: string): Promise<void>;
       confirm(text: string): Promise<boolean>;

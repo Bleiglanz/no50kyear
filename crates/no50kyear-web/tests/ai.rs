@@ -649,3 +649,122 @@ async fn a_script_is_written_into_its_draft_and_not_published() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn nx_ai_answers_a_page_script_as_text_or_as_an_object_that_fits() {
+    use axum::http::Method;
+    let model = fake_model().await;
+    let site = site_with_ai(&model.url, 3).await;
+    let mut olga = lab(&site).await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+    let ai = "/_nx/w/4/a/lab/ai";
+    // Alice is an editor: page scripts run as whoever opened the page.
+    let mut alice = Browser::of(&site, "alice").await.htmx(&site, None).await;
+
+    // Off: refused, the model is not asked.
+    let off = alice
+        .json(&site, Method::POST, ai, r#"{"prompt": "Hi"}"#)
+        .await;
+    assert_eq!(off.status, StatusCode::FORBIDDEN, "{}", off.body);
+    assert!(off.body.contains("\"code\":\"ai.off\""), "{}", off.body);
+    olga.patch(&site, SETTINGS, "on=1").await;
+
+    // Text: the system message and the prompt go to the model.
+    model.answer("Bonjour");
+    let said = alice
+        .json(
+            &site,
+            Method::POST,
+            ai,
+            r#"{"prompt": "Hello", "system": "Translate to French."}"#,
+        )
+        .await;
+    assert_eq!(said.status, StatusCode::OK, "{}", said.body);
+    let json: serde_json::Value = serde_json::from_str(&said.body).unwrap();
+    assert_eq!(json["text"], "Bonjour");
+    let sent = &model.asked()[0];
+    assert_eq!(sent["messages"][0]["content"], "Translate to French.");
+    assert_eq!(sent["messages"][1]["content"], "Hello");
+    assert!(sent.get("response_format").is_none());
+
+    // An object: asked for JSON with the schema; one that fits comes back.
+    let schema =
+        r#"{"type": "object", "required": ["city"], "properties": {"city": {"type": "string"}}}"#;
+    model.answer(r#"{"city": "Graz"}"#);
+    let said = alice
+        .json(
+            &site,
+            Method::POST,
+            ai,
+            &format!(r#"{{"prompt": "Where?", "schema": {schema}}}"#),
+        )
+        .await;
+    assert_eq!(said.status, StatusCode::OK, "{}", said.body);
+    let json: serde_json::Value = serde_json::from_str(&said.body).unwrap();
+    assert_eq!(json["value"]["city"], "Graz");
+    assert_eq!(model.asked()[1]["response_format"]["type"], "json_object");
+    assert!(
+        model.asked()[1]["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("\"required\"")
+    );
+
+    // One that does not fit is a failure; it still counts.
+    model.answer(r#"{"town": "Graz"}"#);
+    let unfit = alice
+        .json(
+            &site,
+            Method::POST,
+            ai,
+            &format!(r#"{{"prompt": "Where?", "schema": {schema}}}"#),
+        )
+        .await;
+    assert_eq!(
+        unfit.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        unfit.body
+    );
+    assert!(
+        unfit.body.contains("ai.object_not_fitting"),
+        "{}",
+        unfit.body
+    );
+
+    // The workspace's hour (3 at the instance) is used up.
+    let busy = alice
+        .json(&site, Method::POST, ai, r#"{"prompt": "Again"}"#)
+        .await;
+    assert_eq!(busy.status, StatusCode::TOO_MANY_REQUESTS, "{}", busy.body);
+    assert_eq!(model.asked().len(), 3);
+    // Logged as Alice's, read by administrators.
+    assert_eq!(
+        site.t
+            .count(
+                "SELECT count(*) FROM meta.ai_request r JOIN meta.usr u ON u.id = r.created_by \
+                    WHERE r.purpose = 'nx' AND u.email = 'alice@example.org'"
+            )
+            .await,
+        3
+    );
+
+    // Without the CSRF token, without a session, as a stranger: nothing.
+    let mut plain = Browser::of(&site, "alice").await;
+    assert_eq!(
+        plain
+            .json(&site, Method::POST, ai, r#"{"prompt": "x"}"#)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let mut carol = Browser::of(&site, "carol").await.htmx(&site, None).await;
+    assert_eq!(
+        carol
+            .json(&site, Method::POST, ai, r#"{"prompt": "x"}"#)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(model.asked().len(), 3);
+}

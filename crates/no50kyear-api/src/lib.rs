@@ -17,6 +17,7 @@
 //! Answers are JSON. An error is `{"error": {"message", "code", …}}` with
 //! the status ADR 9 gives its kind.
 
+mod ai;
 mod connections;
 mod http;
 mod inbound;
@@ -62,6 +63,8 @@ pub struct ApiState {
     pub outbound: Arc<no50kyear_script::http::Outbound>,
     /// The instance key that opens connector credentials (plan 8.1).
     pub key: Option<Arc<no50kyear_core::seal::Key>>,
+    /// The language model of `nx.ai` (plan 5.9 e), if the instance has one.
+    pub ai: Option<Arc<no50kyear_script::ai::Provider>>,
     limiter: Arc<DefaultKeyedRateLimiter<uuid::Uuid>>,
     /// Calls of each inbound webhook (plan 6.4c).
     pub(crate) hooks: Arc<DefaultKeyedRateLimiter<i64>>,
@@ -78,6 +81,7 @@ impl ApiState {
             catalog,
             outbound: Arc::new(no50kyear_script::http::Outbound::none()),
             key: None,
+            ai: None,
             limiter: Arc::new(RateLimiter::keyed(quota)),
             hooks: Arc::new(RateLimiter::keyed(
                 Quota::per_minute(NonZeroU32::new(HOOK_PER_MINUTE).expect("above zero"))
@@ -89,6 +93,12 @@ impl ApiState {
     /// The instance key (`instance.key_file`).
     pub fn with_key(mut self, key: Option<Arc<no50kyear_core::seal::Key>>) -> ApiState {
         self.key = key;
+        self
+    }
+
+    /// The language model of `nx.ai`.
+    pub fn with_ai(mut self, ai: Option<Arc<no50kyear_script::ai::Provider>>) -> ApiState {
+        self.ai = ai;
         self
     }
 
@@ -187,6 +197,7 @@ pub fn browser_router(state: ApiState) -> Router {
                 no50kyear_script::http::MAX_BYTES + 64 * 1024,
             )),
         )
+        .route("/_nx/w/{ws}/a/{app}/ai", post(ai::call))
         .route(
             "/_nx/w/{ws}/a/{app}/http",
             post(http::call).layer(axum::extract::DefaultBodyLimit::max(

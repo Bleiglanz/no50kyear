@@ -151,6 +151,7 @@ try {
 | `nx.files`, `nx.share`, `nx.export`, `nx.print` | yes | no | no |
 | `nx.user` | yes | no | no |
 | `nx.http`, `nx.connection` | yes | no | no |
+| `nx.ai` (since 1.1) | yes | no | no |
 | `nx.mail.send` | no | no | yes |
 | `nx.log` | yes | yes | yes |
 | `nx.Failure` | yes | yes | yes |
@@ -498,6 +499,42 @@ export default async function (ctx) {
   await nx.ui.alert(`Available at the supplier: ${answer.body.available}`);
 }
 ```
+
+### `nx.ai`
+
+The language model of the installation, where the workspace has switched
+the AI functions on (operator guide, “AI”; user guide, “AI”). Every
+request counts against the workspace's hourly limit and is in its log
+under the name of the person the script runs for.
+
+```js
+// Text.
+const summary = await nx.ai.text(`Summarise in one sentence: ${note}`, {
+  system: 'You write short, plain English.',
+});
+
+// An object that fits a JSON schema.
+const order = await nx.ai.object(`Read this order: ${mail}`, {
+  type: 'object',
+  required: ['item', 'quantity'],
+  properties: { item: { type: 'string' }, quantity: { type: 'integer' } },
+});
+await nx.table('stock_movements').create({ item: order.item, quantity: order.quantity });
+```
+
+- What the script sends goes to the model — records too, if the script
+  puts them in the prompt. Prompt and system message together at most
+  32 000 characters.
+- `object` checks the answer against the schema's `required` names and
+  the `type` of each of its `properties` (one level, no more of JSON
+  Schema); an answer that does not fit, or no usable answer at all, is an
+  `nx.Failure` with status 503 (`ai.object_not_fitting`, `ai.failed`).
+  The AI functions switched off: 403 (`ai.off`); the hour used up: 429.
+- What the model answers is data like any other: written into a record
+  it goes through `create` / `update`, with the rules and checks of the
+  table.
+- Not in server scripts: they run inside a write, which must not wait for
+  a model.
 
 ### `nx.log`
 

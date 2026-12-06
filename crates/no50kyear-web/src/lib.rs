@@ -618,7 +618,8 @@ pub fn router(state: AppState) -> Router {
     let browser = no50kyear_api::browser_router(
         no50kyear_api::ApiState::new(state.db.clone(), state.auth.clone(), state.catalog.clone())
             .with_outbound(state.outbound.clone())
-            .with_key(state.key.clone()),
+            .with_key(state.key.clone())
+            .with_ai(state.ai.clone()),
     )
     .layer(axum::middleware::from_fn(session::browser_caller))
     .layer(axum::middleware::from_fn(session::csrf))

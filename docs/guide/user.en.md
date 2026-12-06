@@ -1036,6 +1036,8 @@ and goes through the same permissions.
   AI” writes the script anew from its draft and your request, knowing
   what `nx` offers this app. The result is the draft, checked by the
   editor like your own typing, and is published only when you publish it.
+- **In page scripts**: `nx.ai.text` and `nx.ai.object` ask the model for
+  the person the script runs for ([scripting reference](scripting.md)).
 
 ## For other programs
 
