@@ -15,6 +15,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   the published scripts of a module with their source, and its pages
   with their components; `POST …/scripts/{script}/run` runs a server
   script as the key.
+- **`nx.http` in server scripts**: through the queue like a connection —
+  made once after the change is saved, the answer to the script `then`.
 
 ## 1.2.0 — 2026-12-06
 

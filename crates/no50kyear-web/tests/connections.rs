@@ -1134,3 +1134,118 @@ async fn a_server_script_calls_a_connection_through_the_queue_and_gets_the_answe
         "done script"
     );
 }
+
+/// Release 1.3 (PROGRESS Q167 (4)): `nx.http` in a server script goes
+/// through the queue like a connection — nothing goes out in the write, the
+/// request is made once it is saved, only to an allowed address, and the
+/// answer goes to the script `then`, as whoever wrote.
+#[tokio::test]
+async fn a_server_script_makes_a_request_through_the_queue() {
+    no50kyear_records::scripts::configure(Arc::new(
+        no50kyear_script::server::Pool::new(2, no50kyear_script::server::Limits::default())
+            .await
+            .unwrap(),
+    ));
+    let (port, seen) = service().await;
+    let allow = format!("http://127.0.0.1:{port}/api");
+    let site = site_with_outbound(std::slice::from_ref(&allow)).await;
+    let mut olga = lab(&site).await;
+    server_script(
+        &site,
+        &mut olga,
+        "Fetch",
+        "export default async function (input) {
+  const where = input.record.fields.name === 'Elsewhere' ? 'http://127.0.0.1:1/x' : `http://127.0.0.1:PORT/api/items/${input.record.id}`;
+  const queued = await nx.http(where, { headers: { Authorization: 'Bearer plain' }, then: 'fetched' });
+  if (typeof queued.queued !== 'number') throw new Error('not queued');
+}"
+        .replace("PORT", &port.to_string())
+        .as_str(),
+    )
+    .await;
+    server_script(
+        &site,
+        &mut olga,
+        "Fetched",
+        "export default async function (answer) {
+  if (!answer.ok) {
+    const all = await nx.table('items').where({ name: 'Elsewhere' }).all();
+    await all[0].update({ name: `Elsewhere / ${answer.error}` });
+    return;
+  }
+  const body = JSON.parse(answer.body);
+  const item = await nx.record('items', Number(body.id));
+  await item.update({ name: `${item.fields.name} / ${answer.status} ${body.auth}` });
+}",
+    )
+    .await;
+    let made = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/automations",
+            "name=Fetch&ev.create=1&a.0.do=run_script&a.0.script=fetch",
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    for name in ["Bolt", "Elsewhere"] {
+        let record = olga
+            .post(
+                &site,
+                "/w/4/a/lab/t/items/records?view=all",
+                &format!("_form=1&back=&f.name={name}"),
+            )
+            .await;
+        assert_eq!(record.status, StatusCode::NO_CONTENT, "{}", record.body);
+    }
+    // In the write: queued, nothing sent.
+    assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.job WHERE kind = 'scripts.http' AND max_attempts = 1")
+            .await,
+        2
+    );
+
+    let outbound = Arc::new(no50kyear_script::http::Outbound::new(&[allow]).unwrap());
+    let worker = Worker::new(
+        site.t.db.clone(),
+        Registry::new()
+            .register(
+                no50kyear_records::scripts::HTTP_JOB,
+                no50kyear_web::connections::http_job(outbound),
+            )
+            .register(
+                no50kyear_records::scripts::ANSWER_JOB,
+                no50kyear_web::connections::answer_job(no50kyear_catalog::CatalogCache::new()),
+            ),
+        Options {
+            poll: std::time::Duration::from_millis(20),
+            ..Options::default()
+        },
+    );
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let running = tokio::spawn(worker.run(stopped));
+    for _ in 0..500 {
+        if site
+            .t
+            .count("SELECT count(*) FROM ws_4_v.items WHERE name LIKE '%/%'")
+            .await
+            > 1
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stop.send(true).unwrap();
+    running.await.unwrap().unwrap();
+    // Only the allowed address was asked.
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT string_agg(name, ' | ' ORDER BY id) FROM ws_4_v.items"
+        )
+        .await,
+        "Bolt / 200 Bearer plain | Elsewhere / script.http_not_allowed"
+    );
+}

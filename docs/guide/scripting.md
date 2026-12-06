@@ -150,7 +150,7 @@ try {
 | rest of `nx.ui` | yes | no | no |
 | `nx.files`, `nx.share`, `nx.export`, `nx.print` | yes | no | no |
 | `nx.user` | yes | no | no |
-| `nx.http` | yes | no | no |
+| `nx.http` | yes | no | queued (since 1.3) |
 | `nx.connection` | yes | no | queued (since 1.2) |
 | `nx.ai` (since 1.1) | yes | no | no |
 | `nx.mail.send` | no | no | yes |
@@ -689,6 +689,8 @@ nx.table(name).where(…).filter(…).search(…).orderBy(…).limit(…).all() 
 nx.record(table, id)
 record.update(changes), record.delete(), record.reload()
 nx.mail.send({ to: string, subject: string, text: string, html?: string }): Promise<void>
+nx.connection(name).invoke(action, input, { then }): Promise<{ call: number }>
+nx.http(url, { method, headers, body, then }): Promise<{ queued: number }>
 nx.log(...values)
 nx.Failure
 ```
@@ -706,10 +708,10 @@ Records work as in page scripts, with these differences:
   cleaned like rich text. It counts against the workspace's mails an
   hour.
 
-There is no `nx.ui`, `nx.user`, `nx.files`, `nx.export`, `nx.print` or
-`nx.http` on the server: a request to another server must not hold the
-transaction while it waits. A connection is called through the queue
-instead (since 1.2):
+There is no `nx.ui`, `nx.user`, `nx.files`, `nx.export` or `nx.print`
+on the server. A request to another server must not hold the
+transaction while it waits, so a connection (since 1.2) and `nx.http`
+(since 1.3) go through the queue:
 
 ```js
 const { call } = await nx.connection('suppliers_api')
@@ -723,11 +725,26 @@ same app), which runs in a job of its own as the person whose change
 queued the call, with `{call, connection, action, ok, status, body}`
 (`error` instead of a status when the other system did not answer at
 all; a body over 256 KB is `null` with `truncated`). Without `then` the
-answer is only in the connection's log. The automation actions “Call a
-webhook” and “Call a connection” remain for calls that need no script.
+answer is only in the connection's log.
+
+```js
+const { queued } = await nx.http('https://rates.example.org/today', {
+  headers: { Accept: 'application/json' }, then: 'rates_answered' });
+```
+
+`nx.http(url, {method, headers, body, then})` takes what it takes in
+page scripts (a body that is not text is sent as JSON) and gives the
+number of the queued request. The request is made once after the change
+is saved — never again, even if the program stops meanwhile — only to
+the addresses of `scripts.http_allow`, like a page script's. The script
+`then` gets `{url, ok, status, headers, body}` with the body as text
+(`error` instead of a status when no answer came or the address is not
+allowed; over 256 KB the body is `null` with `truncated`). The body
+sent is at most 256 KB. The automation actions “Call a webhook” and
+“Call a connection” remain for calls that need no script.
 
 The editor checks a server script against these: it underlines
-`nx.ui`, `nx.http` and the others the server does not have.
+`nx.ui` and the others the server does not have.
 
 ### Limits of server scripts
 

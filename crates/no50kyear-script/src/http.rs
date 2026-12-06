@@ -73,6 +73,57 @@ pub struct Request {
     pub timeout: Option<Duration>,
 }
 
+impl Request {
+    /// A request as a script gives it: `{url, method?, headers?: {name:
+    /// text}, body?: text}`. None if it is not of that shape.
+    pub fn from_json(json: &serde_json::Value) -> Option<Request> {
+        use serde_json::Value as Json;
+        let object = json.as_object()?;
+        let text = |key: &str| -> Option<Option<String>> {
+            match object.get(key) {
+                None | Some(Json::Null) => Some(None),
+                Some(Json::String(s)) => Some(Some(s.clone())),
+                Some(_) => None,
+            }
+        };
+        let url = text("url")??;
+        let method = text("method")?.unwrap_or_default();
+        let body = text("body")?;
+        let mut headers = Vec::new();
+        match object.get("headers") {
+            None | Some(Json::Null) => {}
+            Some(Json::Object(given)) => {
+                for (name, value) in given {
+                    headers.push((name.clone(), value.as_str()?.to_string()));
+                }
+            }
+            Some(_) => return None,
+        }
+        Some(Request {
+            method,
+            url,
+            headers,
+            body,
+            timeout: None,
+        })
+    }
+
+    /// The request as `from_json` reads it.
+    pub fn to_json(&self) -> serde_json::Value {
+        let headers: serde_json::Map<String, serde_json::Value> = self
+            .headers
+            .iter()
+            .map(|(n, v)| (n.clone(), serde_json::Value::String(v.clone())))
+            .collect();
+        serde_json::json!({
+            "method": self.method,
+            "url": self.url,
+            "headers": headers,
+            "body": self.body,
+        })
+    }
+}
+
 /// What the other server answered: status, headers but cookies, the body as
 /// text.
 #[derive(Debug, Clone)]

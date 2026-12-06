@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // `nx` of server scripts (plan 6.3b): the shape of the browser's
 // (assets/js/nx.js) for records, served by the host in the transaction
-// of whatever set the script going. No `ui`, no `http`; a connection is
+// of whatever set the script going. No `ui`; a connection and `http` are
 // called through the queue.
 // What a refused call throws, of the same shape as in the browser
 // (assets/js/nx.js); there is no HTTP status on the server (0).
@@ -119,6 +119,23 @@ globalThis.nx = Object.freeze({
       invoke: (action, input, options) =>
         call('connection.queue', { connection: name, action, input: input ?? {}, then: options?.then ?? null }),
     }),
+  // Put in the queue, made after the change is saved, never while it is
+  // being made; the answer goes to the server script `then` (release 1.3).
+  http: (url, options) => {
+    const o = options ?? {};
+    const headers = { ...(o.headers ?? {}) };
+    let body = o.body;
+    if (body !== undefined && body !== null && typeof body !== 'string') {
+      body = JSON.stringify(body);
+      if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) {
+        headers['Content-Type'] = 'application/json';
+      }
+    }
+    return call('http.queue', {
+      request: { method: o.method ?? 'GET', url: String(url), headers, body: body ?? null },
+      then: o.then ?? null,
+    });
+  },
   // Into the server's log, as `console.info` is the browser's.
   log: (...values) => call('log', values.map(shown).join(' ')),
   Failure,

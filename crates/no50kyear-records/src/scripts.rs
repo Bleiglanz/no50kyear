@@ -252,6 +252,59 @@ impl ScriptHost<'_, '_> {
     }
 }
 
+impl ScriptHost<'_, '_> {
+    /// `nx.http(url, {…, then})` on the server (release 1.3, PROGRESS Q167
+    /// (4)): like a connection, the request is put in the queue in the
+    /// caller's transaction and made by the job [`HTTP_JOB`] once that is
+    /// saved, with no transaction held, through the outbound client and
+    /// `http.allow`; its answer goes to the server script `then`.
+    async fn queue_http(&mut self, a: &Json) -> Result<Json, Error> {
+        let request = no50kyear_script::http::Request::from_json(&a["request"])
+            .ok_or_else(|| Error::new(ErrorKind::BadRequest, "script.http_not_valid"))?;
+        if request
+            .body
+            .as_ref()
+            .is_some_and(|b| b.len() > HTTP_BODY_MAX)
+        {
+            return Err(Error::new(ErrorKind::BadRequest, "script.http_not_valid"));
+        }
+        let then = match a["then"].as_str().filter(|t| !t.is_empty()) {
+            Some(then) => {
+                if load(self.conn, self.app, then).await?.is_none() {
+                    return Err(Error::new(ErrorKind::NotValid, "script.server_not_found")
+                        .param("script", then));
+                }
+                Some(json!({ "app": self.app, "script": then }))
+            }
+            None => None,
+        };
+        if let Some(chain) = self.chain.as_deref_mut() {
+            chain.spend()?;
+        }
+        let mut payload = json!({ "request": request.to_json() });
+        if let Some(then) = then {
+            payload["then"] = then;
+        }
+        // Once: a request is not made again because a worker died after it.
+        let job = no50kyear_jobs::enqueue(
+            self.conn,
+            &no50kyear_jobs::NewJob::new(Some(self.catalog.workspace.id), HTTP_JOB, payload)
+                .attempts(1),
+        )
+        .await
+        .map_err(internal)?;
+        Ok(json!({ "queued": job }))
+    }
+}
+
+/// The job of a request a server script put in the queue: payload
+/// `{request, then?}`, run as whoever queued it; handled in the web crate
+/// (it holds the outbound client).
+pub const HTTP_JOB: &str = "scripts.http";
+
+/// The largest body a server script sends through the queue.
+pub const HTTP_BODY_MAX: usize = 256 * 1024;
+
 /// Runs the server script a queued call named with what the connection
 /// answered, on the transaction of the job (as whoever queued the call).
 pub async fn answer(
@@ -365,6 +418,9 @@ impl ScriptHost<'_, '_> {
         }
         if op == "connection.queue" {
             return self.queue_call(a).await;
+        }
+        if op == "http.queue" {
+            return self.queue_http(a).await;
         }
         let table = a["table"].as_str().ok_or_else(|| bad("table"))?;
         let records = Records::open(self.conn, self.catalog, table).await?;

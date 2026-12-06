@@ -1156,8 +1156,7 @@ hold it). Where it does something differently or not at all:
 - Ready-made connectors (accounting, ERP, spreadsheets), connections of
   an organization or of a person.
 - Scripts that give or take roles, XML validation, device functions
-  (location, phone call); `nx.http` in server scripts (`nx.connection`
-  there goes through the queue).
+  (location, phone call).
 - An interactive installer and an MSI package for Windows.
 
 **Beyond the product:** single sign-on, a second sign-in step, comments

@@ -69,33 +69,5 @@ pub async fn call(
 
 /// The request as the script wrote it; None if it is not one.
 fn read(body: &[u8]) -> Option<Request> {
-    let json: Json = serde_json::from_slice(body).ok()?;
-    let object = json.as_object()?;
-    let text = |key: &str| -> Option<Option<String>> {
-        match object.get(key) {
-            None | Some(Json::Null) => Some(None),
-            Some(Json::String(s)) => Some(Some(s.clone())),
-            Some(_) => None,
-        }
-    };
-    let url = text("url")??;
-    let method = text("method")?.unwrap_or_default();
-    let body = text("body")?;
-    let mut headers = Vec::new();
-    match object.get("headers") {
-        None | Some(Json::Null) => {}
-        Some(Json::Object(given)) => {
-            for (name, value) in given {
-                headers.push((name.clone(), value.as_str()?.to_string()));
-            }
-        }
-        Some(_) => return None,
-    }
-    Some(Request {
-        method,
-        url,
-        headers,
-        body,
-        timeout: None,
-    })
+    Request::from_json(&serde_json::from_slice(body).ok()?)
 }

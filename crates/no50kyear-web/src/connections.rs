@@ -1202,3 +1202,61 @@ async fn answered(cache: &no50kyear_catalog::CatalogCache, job: Job, ctx: Contex
         }
     }
 }
+
+/// The handler of [`no50kyear_records::scripts::HTTP_JOB`] (release 1.3):
+/// the request a server script put in the queue, made with no transaction
+/// held through the outbound client (`http.allow`); its answer goes to the
+/// script `then`, in a job of its own, as whoever queued it. Tried once: a
+/// request is not made twice.
+pub fn http_job(
+    outbound: Arc<Outbound>,
+) -> impl Fn(Job, Context) -> Pin<Box<dyn Future<Output = JobOutcome> + Send>> + Send + Sync + 'static
+{
+    move |job, ctx| {
+        let outbound = outbound.clone();
+        Box::pin(async move { requested(&outbound, job, ctx).await })
+    }
+}
+
+async fn requested(outbound: &Outbound, job: Job, ctx: Context) -> JobOutcome {
+    let Some(request) = no50kyear_script::http::Request::from_json(&job.payload["request"]) else {
+        return Err(Failure::permanent("the payload holds no request"));
+    };
+    let url = request.url.clone();
+    let mut handed = match outbound.send(request).await {
+        Ok(answer) => {
+            let headers: serde_json::Map<String, Value> = answer
+                .headers
+                .into_iter()
+                .map(|(name, value)| (name, Value::String(value)))
+                .collect();
+            let ok = (200..300).contains(&answer.status);
+            if answer.body.len() > no50kyear_records::scripts::ANSWER_MAX {
+                serde_json::json!({ "ok": ok, "status": answer.status, "headers": headers, "body": null, "truncated": true })
+            } else {
+                serde_json::json!({ "ok": ok, "status": answer.status, "headers": headers, "body": answer.body })
+            }
+        }
+        Err(e) => {
+            serde_json::json!({ "ok": false, "status": null, "headers": {}, "body": null, "error": e.code })
+        }
+    };
+    handed["url"] = Value::String(url);
+    let then = &job.payload["then"];
+    if then.is_null() {
+        return Ok(());
+    }
+    let mut tx = ctx.begin().await?;
+    no50kyear_jobs::enqueue(
+        &mut tx,
+        &no50kyear_jobs::NewJob::new(
+            job.workspace_id,
+            no50kyear_records::scripts::ANSWER_JOB,
+            serde_json::json!({ "app": then["app"], "script": then["script"], "answer": handed }),
+        )
+        .key(format!("http-{}", job.id)),
+    )
+    .await
+    .map_err(Failure::retry)?;
+    tx.commit().await.map_err(Failure::retry)
+}

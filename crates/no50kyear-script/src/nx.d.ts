@@ -234,6 +234,20 @@ declare namespace nx {
    * no dialogs, no requests, no files (they run in the write).
    */
   /** What a queued call hands to the script named by `then`. */
+  interface QueuedHttpAnswer {
+    readonly url: string;
+    /** The status is 2xx. */
+    readonly ok: boolean;
+    /** null when no answer came. */
+    readonly status: number | null;
+    readonly headers: { readonly [name: string]: string };
+    /** The body as text; null if larger than 256 KB (`truncated`). */
+    readonly body: string | null;
+    readonly truncated?: boolean;
+    /** The error code when there was no answer. */
+    readonly error?: string;
+  }
+
   interface QueuedAnswer {
     readonly call: number;
     readonly connection: string;
@@ -268,6 +282,12 @@ declare namespace nx {
     mail: { send(mail: Mail): Promise<void> };
     /** A connection of the workspace, called through the queue (since 1.2). */
     connection(name: string): QueuedConnection;
+    /**
+     * A request put in the queue (since 1.3): made once after the change is
+     * saved, only to the addresses the operator allows; the answer goes to
+     * the server script `then` of the same app, as a `QueuedHttpAnswer`.
+     */
+    http(url: string, options?: HttpOptions & { then?: string }): Promise<{ queued: number }>;
     /** Writes to the server's log. */
     log(...values: unknown[]): void;
     Failure: FailureClass;

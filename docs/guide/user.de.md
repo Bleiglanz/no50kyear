@@ -1323,8 +1323,7 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer
   Organisation oder einer Person.
 - Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
-  (Standort, Anruf); `nx.http` in Server-Skripten (`nx.connection` geht
-  dort über die Warteschlange).
+  (Standort, Anruf).
 - Ein interaktives Installationsprogramm und ein MSI-Paket für Windows.
 
 **Über das Produkt hinaus:** Single Sign-on, ein zweiter Anmeldeschritt,
