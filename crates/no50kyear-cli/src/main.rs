@@ -1124,6 +1124,26 @@ async fn doctor(config: &Config, origin: &str) -> bool {
             n => format!("{n} s"),
         }
     );
+    println!(
+        "  ai                       {}",
+        match &config.ai {
+            None => "off".to_string(),
+            Some(ai) => format!(
+                "{}, model {} at {}, key {}{}",
+                ai.provider.name(),
+                ai.model,
+                ai.base_url,
+                if ai.api_key.is_some() {
+                    "set (not shown)"
+                } else {
+                    "none"
+                },
+                ai.reasoning_effort
+                    .as_ref()
+                    .map_or(String::new(), |e| format!(", effort {e}"))
+            ),
+        }
+    );
     let db = match connect(d).await {
         Ok(db) => db,
         Err(Failure(_, message)) => {

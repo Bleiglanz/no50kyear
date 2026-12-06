@@ -151,6 +151,83 @@ const PROPOSED: &str = r#"Here is the design:
  "fields": [{"table": "items", "name": "Supplier", "type": "link_one", "link": {"table": "Suppliers"}}]}
 ```"#;
 
+/// Claude (Q165): the Messages API with its version, the key as
+/// `x-api-key`, the system prompt apart, no sampling settings; a refusal is
+/// no usable answer.
+#[tokio::test]
+async fn claude_is_asked_through_the_messages_api() {
+    let model = fake_model().await;
+    let site = site_with_language_model(no50kyear_core::config::Ai {
+        provider: no50kyear_core::config::AiProvider::Anthropic,
+        base_url: model.url.trim_end_matches("/v1").to_string(),
+        model: "claude-opus-5-5".into(),
+        api_key: Some(no50kyear_core::config::Secret::new("sk-ant-test")),
+        timeout_s: 10,
+        max_output_tokens: 16_000,
+        reasoning_effort: Some("low".into()),
+        per_hour: 100,
+    })
+    .await;
+    let mut olga = lab(&site).await;
+    olga.patch(&site, SETTINGS, "on=1").await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+
+    model.answer("Hi there");
+    let asked = olga
+        .post(&site, &format!("{SETTINGS}/test"), "prompt=Hello")
+        .await;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    assert!(asked.body.contains(">Hi there</pre>"), "{}", asked.body);
+    let sent = &model.asked()[0];
+    assert_eq!(sent["model"], "claude-opus-5-5");
+    assert_eq!(
+        sent["messages"][0],
+        serde_json::json!({"role": "user", "content": "Hello"})
+    );
+    assert_eq!(sent["_headers"]["anthropic-version"], "2026-10-21");
+    assert_eq!(sent["_headers"]["x-api-key"], "sk-ant-test");
+    assert!(sent["_headers"]["authorization"].is_null());
+    assert!(sent.get("temperature").is_none() && sent.get("response_format").is_none());
+    assert_eq!(sent["output_config"]["effort"], "low");
+    assert_eq!(sent["max_tokens"], 16_000);
+    // Not Anthropic's own address: no fallbacks asked for.
+    assert!(sent.get("fallbacks").is_none());
+
+    // A request with instructions: they are `system`, not a message.
+    model.answer("{\"tables\": [], \"fields\": []}");
+    olga.post(&site, "/w/4/a/lab/ai/structure", "prompt=Suppliers")
+        .await;
+    let sent = &model.asked()[1];
+    assert!(
+        sent["system"].as_str().is_some_and(|s| !s.is_empty()),
+        "{sent}"
+    );
+    assert!(
+        sent["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["role"] != "system"),
+        "{sent}"
+    );
+
+    model.answer("!refuse");
+    let refused = olga
+        .post(&site, &format!("{SETTINGS}/test"), "prompt=Again")
+        .await;
+    assert!(
+        refused.body.contains("no usable answer"),
+        "{}",
+        refused.body
+    );
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.ai_request WHERE state = 'failed' AND error LIKE '%declined%'")
+            .await,
+        1
+    );
+}
+
 #[tokio::test]
 async fn a_proposal_is_checked_shown_and_only_what_is_picked_is_made() {
     let model = fake_model().await;

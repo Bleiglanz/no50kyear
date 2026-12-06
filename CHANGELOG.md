@@ -4,6 +4,15 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Claude as the language model** of the AI module: with
+  `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment the server
+  asks Claude (`claude-opus-5-5` unless `ai.model` says otherwise) through
+  Anthropic's Messages API; `ai.provider = "anthropic"` does the same from
+  the file. The systemd unit reads `/etc/no50kyear/no50kyear.env` if it is
+  there; `doctor` shows the model that is asked.
+
 ## 1.1.0 — 2026-12-06
 
 - **Windows service**: `no50kyear service install` registers the program

@@ -591,6 +591,7 @@ pub async fn fake_model() -> Model {
     ));
     let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (a, k) = (answers.clone(), asked.clone());
+    let (a2, k2) = (answers.clone(), asked.clone());
     let app = axum::Router::new().route(
         "/v1/chat/completions",
         post(move |body: String| {
@@ -610,6 +611,34 @@ pub async fn fake_model() -> Model {
                     "choices": [{"message": {"role": "assistant", "content": next}}],
                     "usage": {"prompt_tokens": 12, "completion_tokens": 3},
                 });
+                (axum::http::StatusCode::OK, answer.to_string())
+            }
+        }),
+    );
+    // Anthropic's Messages API (Q165): the same queue, its shape; "!refuse"
+    // is a refusal.
+    let app = app.route(
+        "/v1/messages",
+        post(move |headers: axum::http::HeaderMap, body: String| {
+            let (a, k) = (a2.clone(), k2.clone());
+            async move {
+                let mut read = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+                read["_headers"] = serde_json::json!({
+                    "anthropic-version": headers.get("anthropic-version").and_then(|v| v.to_str().ok()),
+                    "x-api-key": headers.get("x-api-key").and_then(|v| v.to_str().ok()),
+                    "authorization": headers.get("authorization").and_then(|v| v.to_str().ok()),
+                });
+                k.lock().unwrap().push(read);
+                let next = a.lock().unwrap().pop_front().unwrap_or_else(|| "OK".into());
+                let answer = if next == "!refuse" {
+                    serde_json::json!({"type": "message", "content": [], "stop_reason": "refusal",
+                                       "usage": {"input_tokens": 12, "output_tokens": 0}})
+                } else {
+                    serde_json::json!({"type": "message", "stop_reason": "end_turn",
+                                       "content": [{"type": "thinking", "thinking": ""},
+                                                   {"type": "text", "text": next}],
+                                       "usage": {"input_tokens": 12, "output_tokens": 3}})
+                };
                 (axum::http::StatusCode::OK, answer.to_string())
             }
         }),
@@ -635,8 +664,8 @@ pub async fn site_with_ai(url: &str, per_hour: u32) -> Site {
 /// The sample site with the language model `model` at `url`.
 #[allow(dead_code)]
 pub async fn site_with_model(url: &str, model: &str, timeout_s: u32, per_hour: u32) -> Site {
-    let site = site().await;
-    let provider = no50kyear_script::ai::Provider::new(&no50kyear_core::config::Ai {
+    site_with_language_model(no50kyear_core::config::Ai {
+        provider: no50kyear_core::config::AiProvider::OpenAi,
         base_url: url.to_string(),
         model: model.into(),
         api_key: None,
@@ -645,7 +674,14 @@ pub async fn site_with_model(url: &str, model: &str, timeout_s: u32, per_hour: u
         reasoning_effort: std::env::var("NO50KYEAR_TEST_AI_REASONING_EFFORT").ok(),
         per_hour,
     })
-    .unwrap();
+    .await
+}
+
+/// The sample site with the language model `[ai]` describes.
+#[allow(dead_code)]
+pub async fn site_with_language_model(ai: no50kyear_core::config::Ai) -> Site {
+    let site = site().await;
+    let provider = no50kyear_script::ai::Provider::new(&ai).unwrap();
     let state = AppState {
         db: site.t.db.clone(),
         auth: Arc::new(Auth::new(

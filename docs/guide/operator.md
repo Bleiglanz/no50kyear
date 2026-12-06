@@ -835,6 +835,45 @@ took 8 minutes with thinking and 10 seconds without, and was the same.
 Left out, nothing is sent and the endpoint decides. The address is yours, so it may be a private one;
 the server goes there directly, never through a proxy of the environment.
 
+### Claude
+
+With Anthropic's Claude (since 1.1) the key is enough: when the variable
+`ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) is set and no other endpoint is
+configured, the server asks Claude through Anthropic's own Messages API at
+`https://api.anthropic.com`, with the model `claude-opus-5-5`. Under
+systemd the variable goes into `/etc/no50kyear/no50kyear.env`, which the
+unit reads if it is there (one `KEY=value` a line; any `NO50KYEAR_…`
+setting may stand there too):
+
+```sh
+printf 'ANTHROPIC_API_KEY=%s\n' 'sk-ant-…' | sudo tee /etc/no50kyear/no50kyear.env >/dev/null
+sudo chown root:no50kyear /etc/no50kyear/no50kyear.env && sudo chmod 640 /etc/no50kyear/no50kyear.env
+sudo systemctl restart no50kyear
+sudo -u no50kyear sh -c 'set -a; . /etc/no50kyear/no50kyear.env; no50kyear doctor' | grep '  ai'
+```
+
+Running it by hand (`no50kyear serve` in a shell), the same file is read
+with `set -a; . ./.env; set +a` first. The same in the file, with the rest
+as for any endpoint:
+
+```toml
+[ai]
+provider = "anthropic"
+api_key_file = "/etc/no50kyear/claude.key"
+# model = "claude-opus-5-5"        # or claude-sonnet-5-5, claude-haiku-5-5
+# reasoning_effort = "low"          # low | medium | high | xhigh | max
+# max_output_tokens = 16000         # its thinking counts within this
+```
+
+Claude always thinks a little before it answers; `reasoning_effort`
+(Anthropic's `effort`) says how much — left out, the model's own default
+(`medium` for Opus 5.5), `low` answers faster. When Claude declines a
+request, Anthropic's API lets another Claude model answer it in the same
+call; if that declines too, the request is a failed one in the log.
+`doctor` shows which model is asked (`ai` line), never the key. Requests
+are billed to the key's Anthropic account; the per-workspace limit
+(`per_hour`) is the brake on that.
+
 Even then the functions are **off** in every workspace until one of its
 administrators switches them on (settings, “AI”), and may set fewer
 requests an hour there. That page also lists the workspace's requests:

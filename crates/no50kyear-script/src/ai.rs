@@ -3,7 +3,8 @@
 //! The language model of the AI module (plan 5.9, PROGRESS Q164): one
 //! client for the endpoint the operator configured (`[ai]`), speaking the
 //! OpenAI chat completions API — which hosted services and local servers
-//! (Ollama, llama.cpp, vLLM) all offer. Its address is the operator's, so
+//! (Ollama, llama.cpp, vLLM) all offer — or Anthropic's Messages API for
+//! Claude (Q165). Its address is the operator's, so
 //! the client is its own and may reach a private address; it is used for
 //! nothing else. No redirects, no proxy from the environment, a time
 //! limit, an answer of at most 2 MB.
@@ -15,8 +16,21 @@
 
 use std::time::{Duration, Instant};
 
-use no50kyear_core::config::Ai;
+use no50kyear_core::config::{Ai, AiProvider};
 use serde_json::{Value as Json, json};
+
+/// The version of Anthropic's API the requests are written for.
+const ANTHROPIC_VERSION: &str = "2026-10-21";
+
+/// Claude models whose refusals the API can hand to another model in the
+/// same call (`fallbacks`); on Anthropic's own address only.
+const WITH_FALLBACKS: [&str; 5] = [
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+];
 
 /// The most an answer of the endpoint may be.
 const ANSWER_MAX: usize = 2 * 1024 * 1024;
@@ -65,6 +79,7 @@ pub struct Failed {
 /// The configured endpoint.
 pub struct Provider {
     client: reqwest::Client,
+    kind: AiProvider,
     url: String,
     model: String,
     key: Option<String>,
@@ -79,6 +94,7 @@ impl std::fmt::Debug for Provider {
         f.debug_struct("Provider")
             .field("url", &self.url)
             .field("model", &self.model)
+            .field("kind", &self.kind)
             .finish_non_exhaustive()
     }
 }
@@ -96,7 +112,11 @@ impl Provider {
             .map_err(|e| format!("the HTTP client for the language model: {e}"))?;
         Ok(Provider {
             client,
-            url: format!("{}/chat/completions", config.base_url),
+            kind: config.provider,
+            url: match config.provider {
+                AiProvider::OpenAi => format!("{}/chat/completions", config.base_url),
+                AiProvider::Anthropic => format!("{}/v1/messages", config.base_url),
+            },
             model: config.model.clone(),
             key: config.api_key.as_ref().map(|k| k.expose().to_string()),
             max_tokens: config.max_output_tokens,
@@ -118,30 +138,10 @@ impl Provider {
             reason,
             duration: started.elapsed(),
         };
-        let mut body = json!({
-            "model": self.model,
-            "messages": messages
-                .iter()
-                .map(|m| json!({"role": m.role, "content": m.content}))
-                .collect::<Vec<_>>(),
-            "max_tokens": self.max_tokens,
-            "temperature": 0.2,
-            "stream": false,
-        });
-        if let Some(effort) = &self.effort {
-            body["reasoning_effort"] = json!(effort);
-        }
-        if json {
-            body["response_format"] = json!({"type": "json_object"});
-        }
-        let mut request = self
-            .client
-            .post(&self.url)
-            .header("content-type", "application/json")
-            .body(body.to_string());
-        if let Some(key) = &self.key {
-            request = request.bearer_auth(key);
-        }
+        let request = match self.kind {
+            AiProvider::OpenAi => self.openai_request(messages, json),
+            AiProvider::Anthropic => self.anthropic_request(messages),
+        };
         let mut response = request.send().await.map_err(|e| {
             failed(if e.is_timeout() {
                 "the language model did not answer in time".into()
@@ -174,11 +174,25 @@ impl Provider {
         }
         let read: Json = serde_json::from_str(&text)
             .map_err(|_| failed("the language model answered something that is not JSON".into()))?;
-        let content = read
-            .pointer("/choices/0/message/content")
-            .and_then(Json::as_str)
-            .ok_or_else(|| failed("the answer of the language model has no message".into()))?;
-        let mut content = without_thinking(content);
+        let (content, tokens_in, tokens_out) = match self.kind {
+            AiProvider::OpenAi => (
+                read.pointer("/choices/0/message/content")
+                    .and_then(Json::as_str)
+                    .ok_or_else(|| {
+                        failed("the answer of the language model has no message".into())
+                    })?
+                    .to_string(),
+                read.pointer("/usage/prompt_tokens").and_then(Json::as_i64),
+                read.pointer("/usage/completion_tokens")
+                    .and_then(Json::as_i64),
+            ),
+            AiProvider::Anthropic => (
+                anthropic_text(&read).map_err(failed)?,
+                read.pointer("/usage/input_tokens").and_then(Json::as_i64),
+                read.pointer("/usage/output_tokens").and_then(Json::as_i64),
+            ),
+        };
+        let mut content = without_thinking(&content);
         if json {
             content = json_object(&content).ok_or_else(|| {
                 failed("the language model did not answer with a JSON object".into())
@@ -186,12 +200,107 @@ impl Provider {
         }
         Ok(Answer {
             text: content,
-            tokens_in: read.pointer("/usage/prompt_tokens").and_then(Json::as_i64),
-            tokens_out: read
-                .pointer("/usage/completion_tokens")
-                .and_then(Json::as_i64),
+            tokens_in,
+            tokens_out,
             duration: started.elapsed(),
         })
+    }
+
+    /// A request of the OpenAI chat completions API.
+    fn openai_request(&self, messages: &[Message], json: bool) -> reqwest::RequestBuilder {
+        let mut body = json!({
+            "model": self.model,
+            "messages": messages
+                .iter()
+                .map(|m| json!({"role": m.role, "content": m.content}))
+                .collect::<Vec<_>>(),
+            "max_tokens": self.max_tokens,
+            "temperature": 0.2,
+            "stream": false,
+        });
+        if let Some(effort) = &self.effort {
+            body["reasoning_effort"] = json!(effort);
+        }
+        if json {
+            body["response_format"] = json!({"type": "json_object"});
+        }
+        let mut request = self
+            .client
+            .post(&self.url)
+            .header("content-type", "application/json")
+            .body(body.to_string());
+        if let Some(key) = &self.key {
+            request = request.bearer_auth(key);
+        }
+        request
+    }
+
+    /// A request of Anthropic's Messages API: the system messages as
+    /// `system`, the effort as `output_config.effort` (Claude always thinks
+    /// first; no sampling settings, which the API refuses). A JSON answer is
+    /// asked for by the prompts and cut out of the text like any other.
+    fn anthropic_request(&self, messages: &[Message]) -> reqwest::RequestBuilder {
+        let system: Vec<&str> = messages
+            .iter()
+            .filter(|m| m.role == "system")
+            .map(|m| m.content.as_str())
+            .collect();
+        let mut body = json!({
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            "messages": messages
+                .iter()
+                .filter(|m| m.role != "system")
+                .map(|m| json!({"role": m.role, "content": m.content}))
+                .collect::<Vec<_>>(),
+        });
+        if !system.is_empty() {
+            body["system"] = json!(system.join("\n\n"));
+        }
+        if let Some(effort) = &self.effort {
+            body["output_config"] = json!({ "effort": effort });
+        }
+        let mut request = self
+            .client
+            .post(&self.url)
+            .header("content-type", "application/json")
+            .header("anthropic-version", ANTHROPIC_VERSION);
+        // A refusal is answered by another model in the same call.
+        if self.url.starts_with("https://api.anthropic.com/")
+            && WITH_FALLBACKS.contains(&self.model.as_str())
+        {
+            body["fallbacks"] = json!("default");
+            request = request.header("anthropic-beta", "server-side-fallback-2026-07-01");
+        }
+        if let Some(key) = &self.key {
+            request = request.header("x-api-key", key);
+        }
+        request.body(body.to_string())
+    }
+}
+
+/// The text of an answer of the Messages API: its text blocks, or why
+/// there is none.
+fn anthropic_text(read: &Json) -> Result<String, String> {
+    match read.get("stop_reason").and_then(Json::as_str) {
+        Some("refusal") => return Err("the language model declined to answer".into()),
+        Some("max_tokens") => {
+            return Err("the answer was cut off: raise ai.max_output_tokens".into());
+        }
+        _ => {}
+    }
+    let text: String = read
+        .get("content")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|block| block.get("type").and_then(Json::as_str) == Some("text"))
+        .filter_map(|block| block.get("text").and_then(Json::as_str))
+        .collect();
+    if text.trim().is_empty() {
+        Err("the answer of the language model has no text".into())
+    } else {
+        Ok(text)
     }
 }
 

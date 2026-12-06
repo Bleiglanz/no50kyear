@@ -29,6 +29,9 @@ RestartSec=5
 StateDirectory=no50kyear
 StateDirectoryMode=0700
 Environment=NO50KYEAR_DATA_DIR=/var/lib/no50kyear
+# Optional: variables such as ANTHROPIC_API_KEY=… (the AI module, Q165) or
+# any NO50KYEAR_… setting, one KEY=value a line; root:no50kyear 0640.
+EnvironmentFile=-/etc/no50kyear/no50kyear.env
 
 # Hardening: the service needs the network, its state directory and nothing else.
 NoNewPrivileges=yes

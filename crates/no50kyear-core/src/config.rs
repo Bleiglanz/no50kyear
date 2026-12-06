@@ -20,6 +20,11 @@ pub trait Source {
 pub struct Secret(String);
 
 impl Secret {
+    /// A secret from elsewhere than the configuration (a test harness).
+    pub fn new(value: impl Into<String>) -> Secret {
+        Secret(value.into())
+    }
+
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -61,8 +66,11 @@ pub struct Config {
 /// internet. The address is the operator's, so it may be private.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ai {
-    /// The base address, up to and with `/v1`: requests go to
-    /// `<base_url>/chat/completions`.
+    /// Which API the endpoint speaks.
+    pub provider: AiProvider,
+    /// The base address. OpenAI: up to and with `/v1`, requests go to
+    /// `<base_url>/chat/completions`; Anthropic: `https://api.anthropic.com`
+    /// unless set, requests go to `<base_url>/v1/messages`.
     pub base_url: String,
     pub model: String,
     /// Sent as `Authorization: Bearer`; None for an endpoint without one.
@@ -73,11 +81,34 @@ pub struct Ai {
     pub max_output_tokens: u32,
     /// Requests of one workspace in an hour; a workspace may set fewer.
     pub per_hour: u32,
-    /// `reasoning_effort` of the request (`none`, `minimal`, `low`,
-    /// `medium`, `high`), for models that think before they answer; None:
-    /// not sent, the endpoint decides.
+    /// How hard the model thinks before it answers. OpenAI:
+    /// `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`);
+    /// Anthropic: `output_config.effort` (`low`, `medium`, `high`, `xhigh`,
+    /// `max`). None: not sent, the endpoint decides.
     pub reasoning_effort: Option<String>,
 }
+
+/// The API a language model endpoint speaks (PROGRESS Q165).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiProvider {
+    /// The OpenAI chat completions API: hosted services and local servers
+    /// (Ollama, llama.cpp, vLLM).
+    OpenAi,
+    /// Anthropic's Messages API (Claude).
+    Anthropic,
+}
+
+impl AiProvider {
+    pub fn name(self) -> &'static str {
+        match self {
+            AiProvider::OpenAi => "openai",
+            AiProvider::Anthropic => "anthropic",
+        }
+    }
+}
+
+/// The model asked when Claude is configured without one.
+pub const ANTHROPIC_MODEL: &str = "claude-opus-5-5";
 
 /// The OpenID Connect provider people log in with (plan 8.4, PROGRESS Q157).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -439,6 +470,7 @@ struct RawFile {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct RawAi {
+    provider: Option<String>,
     base_url: Option<String>,
     model: Option<String>,
     api_key: Option<String>,
@@ -1143,7 +1175,13 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
     );
 
     // The language model (plan 5.9): an address and a model, or nothing.
+    // Claude (Q165): `provider = "anthropic"`, or just the key in the usual
+    // variable of its tools (`ANTHROPIC_API_KEY`, also `CLAUDE_API_KEY`),
+    // which switches it on with its address and a default model.
     let a = raw.ai;
+    let ai_provider = l
+        .plain("NO50KYEAR_AI_PROVIDER", a.provider)
+        .map(|p| p.trim().to_ascii_lowercase());
     let ai_url = l
         .plain("NO50KYEAR_AI_BASE_URL", a.base_url)
         .map(|u| u.trim().trim_end_matches('/').to_string());
@@ -1156,6 +1194,29 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
         a.api_key_file,
         "ai.api_key",
     );
+    let claude_key = ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"]
+        .iter()
+        .find_map(|name| {
+            l.src
+                .var(name)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        })
+        .map(Secret);
+    let provider = match ai_provider.as_deref() {
+        Some("anthropic" | "claude") => Some(AiProvider::Anthropic),
+        Some("openai") => Some(AiProvider::OpenAi),
+        Some(other) => {
+            l.problems.push(format!(
+                "ai.provider (NO50KYEAR_AI_PROVIDER): \"{other}\" is neither openai nor anthropic"
+            ));
+            None
+        }
+        // A key of Claude and no other endpoint: Claude.
+        None if claude_key.is_some() && ai_url.is_none() => Some(AiProvider::Anthropic),
+        None => Some(AiProvider::OpenAi),
+    };
+    let claude = provider == Some(AiProvider::Anthropic);
     let ai_timeout = l.number(
         "NO50KYEAR_AI_TIMEOUT_S",
         a.timeout_s,
@@ -1164,11 +1225,12 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
         5,
         600,
     );
+    // Claude thinks before it answers, within the same limit.
     let ai_tokens = l.number(
         "NO50KYEAR_AI_MAX_OUTPUT_TOKENS",
         a.max_output_tokens,
         "ai.max_output_tokens",
-        4000,
+        if claude { 16_000 } else { 4000 },
         100,
         100_000,
     );
@@ -1184,15 +1246,49 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
         .plain("NO50KYEAR_AI_REASONING_EFFORT", a.reasoning_effort)
         .map(|e| e.trim().to_string())
         .filter(|e| !e.is_empty());
+    let efforts: &[&str] = if claude {
+        &["low", "medium", "high", "xhigh", "max"]
+    } else {
+        &["none", "minimal", "low", "medium", "high"]
+    };
     if let Some(effort) = &ai_effort
-        && !["none", "minimal", "low", "medium", "high"].contains(&effort.as_str())
+        && !efforts.contains(&effort.as_str())
     {
         l.problems.push(format!(
-            "ai.reasoning_effort: \"{effort}\" is none of none, minimal, low, medium, high"
+            "ai.reasoning_effort: \"{effort}\" is none of {}",
+            efforts.join(", ")
         ));
     }
     let mut ai = None;
-    if ai_url.is_some() || ai_model.is_some() || ai_key.is_some() {
+    if claude {
+        let url = ai_url.unwrap_or_else(|| "https://api.anthropic.com".into());
+        let model = ai_model
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| ANTHROPIC_MODEL.into());
+        let key = ai_key.or(claude_key);
+        if !(url.starts_with("http://") || url.starts_with("https://"))
+            || url.contains(char::is_whitespace)
+        {
+            l.problems.push(
+                "ai.base_url (NO50KYEAR_AI_BASE_URL) must be an address, like https://api.anthropic.com".into(),
+            );
+        } else if key.is_none() {
+            l.problems.push(
+                "ai.provider is anthropic, but there is no key (ai.api_key, NO50KYEAR_AI_API_KEY or ANTHROPIC_API_KEY)".into(),
+            );
+        } else {
+            ai = Some(Ai {
+                provider: AiProvider::Anthropic,
+                base_url: url,
+                model,
+                api_key: key,
+                timeout_s: ai_timeout,
+                max_output_tokens: ai_tokens,
+                per_hour: ai_per_hour,
+                reasoning_effort: ai_effort,
+            });
+        }
+    } else if provider.is_some() && (ai_url.is_some() || ai_model.is_some() || ai_key.is_some()) {
         match (ai_url, ai_model) {
             (Some(url), Some(model))
                 if (url.starts_with("http://") || url.starts_with("https://"))
@@ -1200,6 +1296,7 @@ pub fn load(file: Option<&str>, src: &dyn Source) -> Result<Config, ConfigError>
                     && !model.is_empty() =>
             {
                 ai = Some(Ai {
+                    provider: AiProvider::OpenAi,
                     base_url: url,
                     model,
                     api_key: ai_key,
@@ -2283,6 +2380,75 @@ mod tests {
             text.contains("ai.base_url") && text.contains("ai.model"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_key_of_claude_switches_it_on_with_its_address_and_a_model() {
+        for name in ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"] {
+            let ai = load(None, &env(&[(name, "sk-ant-x")])).unwrap().ai.unwrap();
+            assert_eq!(ai.provider, AiProvider::Anthropic);
+            assert_eq!(ai.base_url, "https://api.anthropic.com");
+            assert_eq!(ai.model, ANTHROPIC_MODEL);
+            assert_eq!(ai.api_key.as_ref().map(Secret::expose), Some("sk-ant-x"));
+            assert_eq!(ai.max_output_tokens, 16_000);
+        }
+        // Model and effort as for any endpoint; Claude's own efforts.
+        let ai = load(
+            None,
+            &env(&[
+                ("ANTHROPIC_API_KEY", "k"),
+                ("NO50KYEAR_AI_MODEL", "claude-sonnet-5-5"),
+                ("NO50KYEAR_AI_REASONING_EFFORT", "low"),
+            ]),
+        )
+        .unwrap()
+        .ai
+        .unwrap();
+        assert_eq!(
+            (ai.model.as_str(), ai.reasoning_effort.as_deref()),
+            ("claude-sonnet-5-5", Some("low"))
+        );
+        let text = load(
+            None,
+            &env(&[
+                ("ANTHROPIC_API_KEY", "k"),
+                ("NO50KYEAR_AI_REASONING_EFFORT", "none"),
+            ]),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            text.contains("ai.reasoning_effort") && text.contains("xhigh"),
+            "{text}"
+        );
+        // Another endpoint that is configured stays the one asked.
+        let file = "[ai]\nbase_url = \"http://127.0.0.1:11434/v1\"\nmodel = \"qwen3:4b\"\n";
+        let ai = load(Some(file), &env(&[("ANTHROPIC_API_KEY", "k")]))
+            .unwrap()
+            .ai
+            .unwrap();
+        assert_eq!(ai.provider, AiProvider::OpenAi);
+        assert_eq!(ai.api_key, None);
+        // Named in the file, with the key there.
+        let ai = load(
+            Some("[ai]\nprovider = \"anthropic\"\napi_key = \"f\"\n"),
+            &Fake::default(),
+        )
+        .unwrap()
+        .ai
+        .unwrap();
+        assert_eq!(
+            (ai.provider, ai.base_url.as_str()),
+            (AiProvider::Anthropic, "https://api.anthropic.com")
+        );
+        let text = load(Some("[ai]\nprovider = \"anthropic\"\n"), &Fake::default())
+            .unwrap_err()
+            .to_string();
+        assert!(text.contains("no key"), "{text}");
+        let text = load(Some("[ai]\nprovider = \"gemini\"\n"), &Fake::default())
+            .unwrap_err()
+            .to_string();
+        assert!(text.contains("ai.provider"), "{text}");
     }
 
     #[test]
