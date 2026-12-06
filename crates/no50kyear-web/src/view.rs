@@ -2093,6 +2093,18 @@ pub async fn filter(
     }
 }
 
+/// `POST …/v/{view}/filter/ai` — a filter from a sentence (plan 5.9 c).
+pub async fn filter_from_words(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, view)): ViewPath,
+    axum::Form(sent): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    grid!(state, session, ws, app, table, view => inside, tx, grid);
+    let _ = &inside;
+    builder::from_words(&state, &grid, tx, &sent).await
+}
+
 pub use settings::{create_view, delete_view, save_view};
 
 // ---------------------------------------------------------------- writing

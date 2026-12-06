@@ -20,6 +20,8 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 - **AI, part 2**: “Propose tables” on the page of an app — the model
   proposes new tables and fields as data, the engine checks every item,
   the administrator picks, and what is picked is made in one batch.
+- **AI, part 3**: a filter from a sentence — the filter builder of a view
+  is filled with conditions the visitor reads and applies.
 
 ## 1.0.0 — 2026-12-05
 

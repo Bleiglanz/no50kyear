@@ -390,6 +390,22 @@ fn panel(
                 }
                 a.nx-panel-close href=(close) { (i18n::t(l, "form.close")) }
             }
+            @if *purpose == Purpose::View && grid.inside().membership.workspace.settings.ai.on {
+                form.nx-form #nx-ai-filter hx-post={ (address) "/ai" } hx-target="#nx-filter-builder" hx-swap="outerHTML" {
+                    input type="hidden" name="_csrf" value=(grid.inside().principal.csrf());
+                    @if let Some(sort) = query.sort.as_deref() {
+                        input type="hidden" name="sort" value=(sort);
+                    }
+                    @if let Some(group) = query.group.as_deref() {
+                        input type="hidden" name="group" value=(group);
+                    }
+                    label.nx-field {
+                        span.nx-field-label { (i18n::t(l, "ai.filter_prompt")) }
+                        input type="text" name="prompt" maxlength="4000" required;
+                    }
+                    button type="submit" { (i18n::t(l, "ai.filter_ask")) }
+                }
+            }
             form.nx-form method="get" action=(address) hx-get=(address)
               hx-target="#nx-filter-builder" hx-swap="outerHTML" {
                 @if let Some(problem) = problem {
@@ -530,4 +546,200 @@ fn name_roles(node: &mut Node, roles: &[(String, String)]) {
         }
         _ => {}
     }
+}
+
+// ---------------------------------------------------------------- from words (plan 5.9 c)
+
+/// What the model is told: the fields it may name (readable, with a
+/// column), their types and option labels, the tests, today — no records.
+fn filter_instructions(grid: &Grid, today: chrono::NaiveDate) -> String {
+    let mut fields = String::new();
+    for f in grid
+        .records
+        .readable()
+        .into_iter()
+        .filter(|f| f.physical_column.is_some())
+    {
+        fields.push_str(&format!(
+            "- {} \"{}\" [{}]",
+            f.internal_name,
+            f.name,
+            f.ty.as_str()
+        ));
+        let options = grid.options(f);
+        if !options.is_empty() {
+            let labels: Vec<&str> = options.iter().map(|o| o.label.as_str()).collect();
+            fields.push_str(&format!(" options: {}", labels.join("; ")));
+        }
+        fields.push('\n');
+    }
+    let tests: Vec<&str> = TESTS.iter().map(|(_, name)| *name).collect();
+    format!(
+        "You turn a request into a filter of the records of the table \"{}\". Answer with one JSON object \
+         and nothing else, a group of conditions: {{\"any\": false, \"items\": [{{\"field\": \"status\", \"test\": \"eq\", \
+         \"value\": \"Open\"}}, {{\"any\": true, \"items\": [...]}}]}} — \"any\": false means all items must hold, \
+         true that one is enough; groups may stand in groups, at most three deep. \"field\" is the internal name \
+         of one of these fields:\n{fields}\
+         Tests: {}; is_me and not_me (a user field is the person asking). is_empty and not_empty take no value. \
+         in, has_any, has_all, has_none take several values separated by \"; \". Values: numbers with a dot \
+         (12.5), dates YYYY-MM-DD, date and time YYYY-MM-DDTHH:MM, true or false, options by their label. \
+         Today is {}.",
+        grid.place.table.name,
+        tests.join(", "),
+        today.format("%Y-%m-%d"),
+    )
+}
+
+/// A value as the model wrote it (canonical), as the visitor would type
+/// it: the builder reads values as typed.
+fn as_typed(grid: &Grid, field: &no50kyear_core::catalog::Field, value: &str) -> String {
+    use no50kyear_core::catalog::FieldType as T;
+    if !matches!(
+        field.ty,
+        T::Number | T::Date | T::Time | T::Datetime | T::Bool | T::Duration
+    ) {
+        return value.to_string();
+    }
+    let mut json = serde_json::Value::String(value.to_string());
+    if field.ty == T::Bool {
+        json = serde_json::Value::Bool(value == "true");
+    }
+    if field.ty == T::Datetime && value.len() == 16 {
+        // A time of day without seconds and zone: in the visitor's zone.
+        if let Ok(local) = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M") {
+            return no50kyear_core::format::date_time(grid.l(), local);
+        }
+    }
+    match Value::from_json(field.ty, &json) {
+        Ok(read) => grid.text(field, &read),
+        Err(_) => value.to_string(),
+    }
+}
+
+/// The model's group as the controls of the builder (`r.m`, `r.0.f`, …).
+fn as_controls(
+    grid: &Grid,
+    node: &serde_json::Value,
+    path: &str,
+    depth: usize,
+    count: &mut usize,
+    into: &mut Vec<(String, String)>,
+) -> Result<(), Error> {
+    *count += 1;
+    if *count > NODES_MAX || depth > DEPTH_MAX {
+        return Err(Error::new(ErrorKind::BadRequest, "view.filter_too_large"));
+    }
+    if let Some(items) = node.get("items").and_then(|i| i.as_array()) {
+        let any = node.get("any").and_then(|a| a.as_bool()).unwrap_or(false);
+        into.push((format!("{path}.m"), if any { "any" } else { "all" }.into()));
+        for (index, item) in items.iter().enumerate() {
+            as_controls(
+                grid,
+                item,
+                &format!("{path}.{index}"),
+                depth + 1,
+                count,
+                into,
+            )?;
+        }
+        return Ok(());
+    }
+    let text = |name: &str| {
+        node.get(name).and_then(|v| match v {
+            serde_json::Value::String(s) => Some(s.clone()),
+            serde_json::Value::Number(n) => Some(n.to_string()),
+            serde_json::Value::Bool(b) => Some(b.to_string()),
+            _ => None,
+        })
+    };
+    let (Some(name), Some(test)) = (text("field"), text("test")) else {
+        return Err(Error::new(ErrorKind::BadRequest, "ai.filter_not_valid"));
+    };
+    let Some(field) = grid
+        .records
+        .readable()
+        .into_iter()
+        .find(|f| f.physical_column.is_some() && f.internal_name == name)
+    else {
+        return Err(
+            Error::new(ErrorKind::BadRequest, "ai.filter_unknown_field").param("field", name)
+        );
+    };
+    if !TESTS.iter().any(|(_, t)| *t == test) && test != "is_me" && test != "not_me" {
+        return Err(Error::new(ErrorKind::BadRequest, "ai.filter_unknown_test").param("test", test));
+    }
+    let value = text("value").unwrap_or_default();
+    let value = value
+        .split("; ")
+        .map(|v| as_typed(grid, field, v))
+        .collect::<Vec<_>>()
+        .join("; ");
+    into.push((format!("{path}.f"), field.internal_name.clone()));
+    into.push((format!("{path}.t"), test));
+    into.push((format!("{path}.v"), value));
+    Ok(())
+}
+
+/// `POST …/v/{view}/filter/ai`: a sentence, asked of the model, answered
+/// with the builder holding the conditions it made — not applied: the
+/// visitor reads them and applies them there, through the same path as
+/// conditions they put together themselves.
+pub(super) async fn from_words(
+    state: &AppState,
+    grid: &Grid<'_>,
+    tx: Transaction<'static, Postgres>,
+    sent: &[(String, String)],
+) -> Response {
+    let inside = grid.inside();
+    let prompt: String = lookup(sent, "prompt")
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(no50kyear_records::ai::PROMPT_MAX)
+        .collect();
+    if prompt.is_empty() {
+        return respond(
+            &Error::new(ErrorKind::BadRequest, "ai.prompt_needed"),
+            &inside.visitor,
+        );
+    }
+    let today = chrono::Utc::now().with_timezone(&zone(inside)).date_naive();
+    let messages = [
+        no50kyear_script::ai::Message::system(filter_instructions(grid, today)),
+        no50kyear_script::ai::Message::user(prompt.clone()),
+    ];
+    let said = match crate::ai::ask(
+        state,
+        inside,
+        tx,
+        no50kyear_records::ai::Purpose::Filter,
+        &prompt,
+        &messages,
+        true,
+    )
+    .await
+    {
+        Ok(answer) => answer,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let read: serde_json::Value = serde_json::from_str(&said).unwrap_or_default();
+    // A single condition is a group of one.
+    let read = if read.get("items").is_some() {
+        read
+    } else {
+        serde_json::json!({ "any": false, "items": [read] })
+    };
+    let mut controls: Vec<(String, String)> = ["sort", "group"]
+        .iter()
+        .filter_map(|name| lookup(sent, name).map(|v| (name.to_string(), v.to_string())))
+        .collect();
+    if let Err(e) = as_controls(grid, &read, "r", 0, &mut 0, &mut controls) {
+        return respond(&e, &inside.visitor);
+    }
+    let mut tx = match inside.principal.begin(&state.db).await {
+        Ok(tx) => tx,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let roles = crate::members::role_choices(state, inside).await;
+    answer(grid, &mut tx, &roles, &controls).await
 }

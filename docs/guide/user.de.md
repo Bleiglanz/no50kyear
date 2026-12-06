@@ -1170,6 +1170,13 @@ eingeben, und geht durch dieselben Berechtigungen.
   angelegt oder – scheitert ein Punkt – nichts. Mit „Vorgeschlagene
   Tabellen und Felder ohne Prüfung anlegen“ in den KI-Einstellungen wird
   ein Vorschlag, der als Ganzes angelegt werden kann, sofort angelegt.
+- **Ein Filter aus einem Satz** (der Filter-Baukasten einer Ansicht, für
+  alle, die die Ansicht lesen): „Schrauben billiger als 5, gekauft seit
+  November“ wird zu Bedingungen im Baukasten – Felder, Vergleiche und
+  Werte, die Sie sehen und ändern können. Gefiltert wird erst, wenn Sie
+  „Anwenden“ wählen. Das Modell sieht Namen und Typen der Felder, die Sie
+  lesen dürfen, die Bezeichnungen ihrer Optionen und das heutige Datum,
+  keine Datensätze.
 
 ## Für andere Programme
 

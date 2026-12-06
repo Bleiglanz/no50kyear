@@ -387,3 +387,172 @@ async fn with_a_real_model_a_table_is_proposed_reviewed_and_made() {
     .await;
     eprintln!("made: {fields}");
 }
+
+#[tokio::test]
+async fn a_sentence_becomes_conditions_in_the_builder_not_yet_applied() {
+    let model = fake_model().await;
+    let site = site_with_ai(&model.url, 100).await;
+    let mut olga = lab(&site).await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+    olga.post(&site, "/w/4/a/lab/tables", "name=Items").await;
+    for (name, ty) in [("Name", "text"), ("Price", "number"), ("Bought", "date")] {
+        olga.post(
+            &site,
+            "/w/4/a/lab/t/items/fields",
+            &format!("name={name}&type={ty}"),
+        )
+        .await;
+    }
+    let builder = "/w/4/a/lab/t/items/v/all/filter";
+    let asked = format!("{builder}/ai");
+
+    // The builder offers it once the module is on.
+    assert!(!olga.get(&site, builder).await.body.contains("nx-ai-filter"));
+    olga.patch(&site, SETTINGS, "on=1").await;
+    assert!(
+        olga.get(&site, builder)
+            .await
+            .body
+            .contains("id=\"nx-ai-filter\"")
+    );
+
+    model.answer(
+        r#"{"any": false, "items": [
+            {"field": "price", "test": "lt", "value": 12.5},
+            {"any": true, "items": [
+                {"field": "name", "test": "contains", "value": "screw"},
+                {"field": "bought", "test": "ge", "value": "2026-11-01"}]}]}"#,
+    );
+    let shown = olga
+        .post(
+            &site,
+            &asked,
+            "prompt=cheap+screws+or+bought+since+November&sort=name",
+        )
+        .await;
+    assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
+    // The model was told the fields, the tests and today; nothing of records.
+    let told = model.asked()[0]["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(told.contains("- price \"Price\" [number]"), "{told}");
+    assert!(told.contains("Today is "), "{told}");
+    // The builder, holding the conditions, not applied: the view's address
+    // has no filter yet, and the sort came along.
+    assert!(
+        shown.body.contains("id=\"nx-filter-builder\""),
+        "{}",
+        shown.body
+    );
+    assert!(
+        shown.body.contains("name=\"r.0.v\" value=\"12.5\""),
+        "{}",
+        shown.body
+    );
+    assert!(
+        shown.body.contains("<option value=\"price\" selected>"),
+        "{}",
+        shown.body
+    );
+    assert!(shown.body.contains("name=\"r.1.m\""), "{}", shown.body);
+    assert!(
+        shown.body.contains("name=\"r.1.0.v\" value=\"screw\""),
+        "{}",
+        shown.body
+    );
+    assert!(
+        shown.body.contains("name=\"sort\" value=\"name\""),
+        "{}",
+        shown.body
+    );
+    let date = shown
+        .body
+        .split("name=\"r.1.1.v\" value=\"")
+        .nth(1)
+        .unwrap();
+    assert!(
+        date.starts_with("2026-11-01")
+            || date.starts_with("11/1/2026")
+            || date.starts_with("01.11.2026"),
+        "{date}"
+    );
+
+    // Applied as a person would: the builder makes the filter itself.
+    let applied = olga
+        .get(
+            &site,
+            &format!("{builder}?r.m=all&r.0.f=price&r.0.t=lt&r.0.v=12.5&do=apply"),
+        )
+        .await;
+    assert!(
+        applied.status.is_redirection() || applied.status == StatusCode::NO_CONTENT,
+        "{}",
+        applied.body
+    );
+
+    // A field the view does not have, a test there is not: refused.
+    model.answer(r#"{"items": [{"field": "secret_cost", "test": "eq", "value": "1"}]}"#);
+    let wrong = olga.post(&site, &asked, "prompt=x").await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST, "{}", wrong.body);
+    assert!(wrong.body.contains("secret_cost"), "{}", wrong.body);
+    model.answer(r#"{"field": "price", "test": "around", "value": "1"}"#);
+    let wrong = olga.post(&site, &asked, "prompt=x").await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST, "{}", wrong.body);
+
+    // A stranger finds nothing, and asks nothing.
+    let before = model.asked().len();
+    let mut carol = Browser::of(&site, "carol").await.htmx(&site, None).await;
+    assert_eq!(
+        carol.post(&site, &asked, "prompt=x").await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(model.asked().len(), before);
+}
+
+/// The other half of the exit criterion, against a real model (see above).
+#[tokio::test]
+#[ignore]
+async fn with_a_real_model_a_sentence_becomes_a_visible_filter() {
+    let (Ok(url), Ok(model)) = (
+        std::env::var("NO50KYEAR_TEST_AI_URL"),
+        std::env::var("NO50KYEAR_TEST_AI_MODEL"),
+    ) else {
+        eprintln!("NO50KYEAR_TEST_AI_URL and NO50KYEAR_TEST_AI_MODEL are not set");
+        return;
+    };
+    let site = site_with_model(&url, &model, 300, 100).await;
+    let mut olga = lab(&site).await;
+    olga.post(&site, "/w/4/apps", "name=Lab").await;
+    olga.post(&site, "/w/4/a/lab/tables", "name=Items").await;
+    for (name, ty) in [("Name", "text"), ("Price", "number"), ("Bought", "date")] {
+        olga.post(
+            &site,
+            "/w/4/a/lab/t/items/fields",
+            &format!("name={name}&type={ty}"),
+        )
+        .await;
+    }
+    olga.patch(&site, SETTINGS, "on=1").await;
+    let shown = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/v/all/filter/ai",
+            "prompt=screws+cheaper+than+5+bought+after+1+November+2026",
+        )
+        .await;
+    let controls: Vec<&str> = shown
+        .body
+        .match_indices("name=\"r.")
+        .map(|(at, _)| &shown.body[at..at + shown.body[at..].find('>').unwrap()])
+        .collect();
+    eprintln!("{}", controls.join("\n"));
+    for (at, _) in shown.body.match_indices("selected>") {
+        eprintln!(
+            "selected: {}",
+            &shown.body[at + 9..at + 9 + shown.body[at + 9..].find('<').unwrap()]
+        );
+    }
+    assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
+    assert!(shown.body.contains("id=\"nx-filter-builder\""));
+}

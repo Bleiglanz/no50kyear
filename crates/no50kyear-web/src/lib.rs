@@ -548,6 +548,10 @@ pub fn router(state: AppState) -> Router {
             get(view::filter),
         )
         .route(
+            "/w/{ws}/a/{app}/t/{table}/v/{view}/filter/ai",
+            post(view::filter_from_words),
+        )
+        .route(
             "/w/{ws}/a/{app}/t/{table}/records",
             post(view::add)
                 .patch(view::batch)

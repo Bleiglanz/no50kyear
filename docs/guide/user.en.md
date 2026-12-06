@@ -1026,6 +1026,12 @@ and goes through the same permissions.
   “Make what is picked”: all of it is made, or — if one item fails —
   nothing. With “Apply proposed tables and fields without review” in the
   AI settings, a proposal that can be made as a whole is made at once.
+- **A filter from a sentence** (the filter builder of a view, for
+  everyone who reads the view): “screws cheaper than 5 bought since
+  November” is turned into conditions in the builder — fields, tests and
+  values you can see and change. Nothing is filtered until you choose
+  “Apply”. The model sees the names and types of the fields you may read,
+  the labels of their options and today's date, no records.
 
 ## For other programs
 
