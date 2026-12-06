@@ -19,6 +19,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   head's edge and move it by its head; saved in the view at once.
 - **Subtables in the list of tables**: a table whose records are deleted
   with a linked record is listed under that table on the app's page.
+- **Changing linked records in place**: a linked record shown in a form
+  and the rows of a linked grid turn into a small editor saved with their
+  own revision.
 - **Calculated columns of a view**: up to five per view, made in the
   formula builder, worked out for each row from what the visitor reads.
 - **`nx.http` in server scripts**: through the queue like a connection —

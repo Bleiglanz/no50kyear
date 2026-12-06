@@ -458,6 +458,12 @@ viele“ macht auf beiden Seiten eine Liste.
 - Das Formular eines Datensatzes zeigt die Datensätze, die auf ihn
   verweisen, als kleines Raster, und „Datensatz in … anlegen …“ beginnt
   einen neuen mit ausgefüllter Verknüpfung.
+- **An Ort und Stelle ändern** (seit 1.3): „✎“ an einer Zeile dieses
+  Rasters und „Hier ändern“ an einem verknüpften Datensatz, den ein
+  Formularlayout zeigt, machen daraus einen kleinen Editor seiner
+  einfachen Felder (Texte, Zahlen, Daten, Auswahlen, Ja / Nein), der für
+  sich mit der Revision dieses Datensatzes speichert — das Formular darum
+  wird dabei nicht gespeichert. Nur für wen diesen Datensatz ändern darf.
 - Die Einstellungen einer Verknüpfung sagen, was geschieht, wenn der
   verknüpfte Datensatz gelöscht wird: nicht, solange Datensätze auf ihn
   verweisen; die Verknüpfung leeren; oder die verweisenden Datensätze
@@ -1323,9 +1329,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Das KI-Modul (Apps im Chat bauen, vorgeschlagene Felder und
   Beispieldaten, KI-Funktionen in Skripten).
 - Der Import aus der generischen Low-Code-Datenbank (kommt zuletzt).
-- Einen verknüpften Datensatz im Formular eines anderen bearbeiten (er
-  wird gezeigt und zum Ändern geöffnet); im Formular bearbeitbare
-  Tabellen.
 - Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
   vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für
   Sie verschoben).

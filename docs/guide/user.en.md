@@ -397,6 +397,11 @@ automatically. “Many to many” makes a list on both sides.
 - The form of a record shows the records that link to it as a small
   grid, and “Add a record to …” starts a new one with the link filled
   in.
+- **Changing in place** (since 1.3): “✎” on a row of that grid, and
+  “Change here” on a linked record a form layout shows, turn it into a
+  small editor of its simple fields (texts, numbers, dates, choices,
+  yes / no), saved on its own with that record's revision — the form
+  around it is not saved with it. Only for whoever may change that record.
 - The settings of a link say what happens when the linked record is
   deleted: not while records link to it; empty the link; or delete the
   linking records too. The last happens only if you may delete all of
@@ -1157,8 +1162,6 @@ hold it). Where it does something differently or not at all:
 - The AI module (app building in a chat, proposed fields and sample
   data, AI functions in scripts).
 - The importer from the generic Low Code Database (comes last).
-- Editing a linked record inside the form of another (it is shown, and
-  opened to be changed); grids edited in place in a form.
 - Radar charts, tree maps and the other chart kinds beyond the nine
   there are; scheduling in the Gantt chart (dates are never moved for
   you).

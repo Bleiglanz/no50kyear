@@ -1275,6 +1275,8 @@ is_me = "ist der aktuelle Benutzer"
 not_me = "ist nicht der aktuelle Benutzer"
 
 [record]
+edit_here = "Hier ändern"
+edit_cancel = "Abbrechen"
 open_linked = "Öffnen"
 new = "Neuer Datensatz"
 title = "Datensatz {id}"

@@ -1275,6 +1275,8 @@ is_me = "is the current user"
 not_me = "is not the current user"
 
 [record]
+edit_here = "Change here"
+edit_cancel = "Cancel"
 open_linked = "Open"
 new = "New record"
 title = "Record {id}"

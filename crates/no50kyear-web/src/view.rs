@@ -4083,6 +4083,11 @@ pub async fn linked_list(
         .take(LIST_FIELDS)
         .collect();
     let here = format!("{}/r/{}", grid.place.base(), record.id);
+    // Rows changed in place (release 1.3), through the card's editor.
+    let editable = linking.records.may(Action::Edit)
+        && card_columns(&linking)
+            .iter()
+            .any(|f| card_editable(&linking, f));
     let add =
         (linking.records.may(Action::Create) && linking.records.may_write(holder)).then(|| {
             format!(
@@ -4101,12 +4106,20 @@ pub async fn linked_list(
             } @else {
                 table.nx-linked-grid {
                     thead { tr {
+                        @if editable { th.nx-linked-tools {} }
                         @for column in &columns { th { (column.name) } }
                     } }
                     tbody {
                         @for linked in &page.records {
                             @let address = grid.record_address(target, linked.id);
                             tr data-id=(linked.id) {
+                                @if editable {
+                                    td.nx-linked-tools {
+                                        @let card = format!("{}/r/{}/card?edit=1&row=1", linking.place.base(), linked.id);
+                                        button.nx-card-edit type="button" hx-get=(card) hx-target="closest tr" hx-swap="outerHTML"
+                                          aria-label=(i18n::t(l, "record.edit_here")) title=(i18n::t(l, "record.edit_here")) { "✎" }
+                                    }
+                                }
                                 @for (at, column) in columns.iter().enumerate() {
                                     @let text = linking.text(column, linked.value(column.id));
                                     td data-f=(column.internal_name) {
@@ -4608,31 +4621,20 @@ pub async fn restore(
     }
 }
 
-/// `GET …/t/{table}/r/{record}/card` (release 1.2): a record of this table
-/// as a form shows it when a link leads to it — a few of its fields as the
-/// visitor reads them, and the way to open it. Not found for whoever may
-/// not read it.
-pub async fn card(
-    State(state): State<AppState>,
-    session: SessionTx,
-    Path((ws, app, table, record)): Path<(String, String, String, String)>,
-) -> Response {
-    grid!(state, session, ws, app, table, "all" => inside, tx, grid);
-    let l = grid.l();
-    let found = async {
-        let record = record_of(&grid, &mut tx, &record)
-            .await?
-            .ok_or_else(|| Error::new(ErrorKind::NotFound, "record.not_found"))?;
-        grid.name_links(&mut tx, &[&record]).await?;
-        Ok::<_, Error>(record)
-    }
-    .await;
-    let record = match found {
-        Ok(record) => record,
-        Err(e) => return respond(&e, &inside.visitor),
-    };
-    let columns: Vec<&Field> = grid
-        .columns
+#[derive(Deserialize, Default)]
+pub struct CardQuery {
+    /// The editor of the card's fields instead of the card (release 1.3).
+    #[serde(default)]
+    edit: Option<String>,
+    /// The editor as a row of the list of linking records.
+    #[serde(default)]
+    row: Option<String>,
+}
+
+/// The fields a card shows: those of the view `all` the visitor reads,
+/// without long texts, files and lists.
+fn card_columns<'a>(grid: &Grid<'a>) -> Vec<&'a Field> {
+    grid.columns
         .iter()
         .copied()
         .filter(|f| {
@@ -4647,20 +4649,228 @@ pub async fn card(
             )
         })
         .take(LIST_FIELDS * 2)
-        .collect();
+        .collect()
+}
+
+/// Whether a field is changed in the card's editor: a value typed or
+/// chosen in one control, which the visitor may write.
+fn card_editable(grid: &Grid, field: &Field) -> bool {
+    grid.may_edit(field)
+        && field.settings.formula.is_none()
+        && field.settings.rollup.is_none()
+        && matches!(
+            field.ty,
+            FieldType::Text
+                | FieldType::Email
+                | FieldType::Phone
+                | FieldType::Url
+                | FieldType::Number
+                | FieldType::Date
+                | FieldType::Time
+                | FieldType::Datetime
+                | FieldType::Choice
+                | FieldType::Bool
+        )
+}
+
+/// The name of a control of the card's editor: apart from the controls of
+/// the form around it, which do not read it.
+fn card_control(field: &Field) -> String {
+    format!("card.{}", control(field))
+}
+
+fn card_view(grid: &Grid, record: &Record, card: &str) -> Markup {
+    let l = grid.l();
+    let columns = card_columns(grid);
     let address = grid.record_address(grid.place.table, record.id);
-    fragment(
-        StatusCode::OK,
-        html! {
-            dl.nx-embedded-fields data-record=(record.id) {
-                @for column in &columns {
-                    dt { (column.name) }
-                    dd data-f=(column.internal_name) { (grid.text(column, record.value(column.id))) }
+    let editable = grid.records.may(Action::Edit) && columns.iter().any(|f| card_editable(grid, f));
+    html! {
+        dl.nx-embedded-fields data-record=(record.id) {
+            @for column in &columns {
+                dt { (column.name) }
+                dd data-f=(column.internal_name) { (grid.text(column, record.value(column.id))) }
+            }
+        }
+        @if let Some(address) = address {
+            a.nx-link href=(address) { (i18n::t(l, "record.open_linked")) }
+        }
+        @if editable {
+            " "
+            button.nx-card-edit type="button" hx-get={ (card) "?edit=1" } hx-target="closest .nx-embedded-card" hx-swap="innerHTML" {
+                (i18n::t(l, "record.edit_here"))
+            }
+        }
+    }
+}
+
+/// The editor of a card: the fields it may change, saved with the record's
+/// revision by `PATCH …/card` — nothing of it goes with the form around it.
+fn card_edit(
+    grid: &Grid,
+    record: &Record,
+    card: &str,
+    typed: &[(String, String)],
+    problems: &page::Problems,
+) -> Markup {
+    let l = grid.l();
+    let columns = card_columns(grid);
+    let shown = |field: &Field| {
+        typed_text(typed, &control(field))
+            .unwrap_or_else(|| control_value(grid, field, record.value(field.id)))
+    };
+    html! {
+        div.nx-embedded-edit data-record=(record.id) {
+            input type="hidden" name="card.rev" value=(record.rev);
+            @if let Some(general) = &problems.general {
+                p.nx-message-error role="alert" { (general) }
+            }
+            @for column in &columns {
+                @let name = card_control(column);
+                @let problem = problems.field(&column.internal_name);
+                label.nx-field data-f=(column.internal_name) {
+                    span.nx-field-label { (column.name) }
+                    @if !card_editable(grid, column) {
+                        span { (grid.text(column, record.value(column.id))) }
+                    } @else if column.ty == FieldType::Choice {
+                        @let now = shown(column);
+                        select name=(name) aria-invalid=[problem.map(|_| "true")] {
+                            option value="" {}
+                            @for option in grid.options(column).iter().filter(|o| !o.archived || o.label == now) {
+                                option value=(option.label) selected[option.label == now] { (option.label) }
+                            }
+                        }
+                    } @else if column.ty == FieldType::Bool {
+                        @let now = match record.value(column.id) { Value::Bool(b) => b.to_string(), _ => String::new() };
+                        @let now = typed_text(typed, &control(column)).unwrap_or(now);
+                        select name=(name) {
+                            option value="" {}
+                            option value="true" selected[now == "true"] { (i18n::t(l, "field.yes")) }
+                            option value="false" selected[now == "false"] { (i18n::t(l, "field.no")) }
+                        }
+                    } @else {
+                        input type="text" name=(name) value=(shown(column)) aria-invalid=[problem.map(|_| "true")];
+                    }
+                    @if let Some(problem) = problem {
+                        span.nx-field-error { (problem) }
+                    }
                 }
             }
-            @if let Some(address) = address {
-                a.nx-link href=(address) { (i18n::t(l, "record.open_linked")) }
+            button type="button" hx-patch=(card) hx-include="closest .nx-embedded-card"
+              hx-target="closest .nx-embedded-card" hx-swap="innerHTML" { (i18n::t(l, "form.save")) }
+            " "
+            button type="button" hx-get=(card) hx-target="closest .nx-embedded-card" hx-swap="innerHTML" {
+                (i18n::t(l, "record.edit_cancel"))
             }
-        },
-    )
+        }
+    }
+}
+
+/// `GET …/t/{table}/r/{record}/card` (release 1.2): a record of this table
+/// as a card, for the form of a record that links to it; `?edit=1` (1.3)
+/// its editor, `&row=1` as a row of the list of linking records.
+pub async fn card(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, record)): Path<(String, String, String, String)>,
+    Query(asked): Query<CardQuery>,
+) -> Response {
+    grid!(state, session, ws, app, table, "all" => inside, tx, grid);
+    let found = async {
+        let record = record_of(&grid, &mut tx, &record)
+            .await?
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "record.not_found"))?;
+        grid.name_links(&mut tx, &[&record]).await?;
+        Ok::<_, Error>(record)
+    }
+    .await;
+    let record = match found {
+        Ok(record) => record,
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    let card = format!("{}/r/{}/card", grid.place.base(), record.id);
+    if asked.edit.is_none() {
+        return fragment(StatusCode::OK, card_view(&grid, &record, &card));
+    }
+    if !grid.records.may(Action::Edit) {
+        return respond(
+            &Error::new(ErrorKind::Forbidden, "record.forbidden"),
+            &inside.visitor,
+        );
+    }
+    let edit = card_edit(&grid, &record, &card, &[], &page::Problems::none());
+    match asked.row {
+        // A row of its own under the grid's head: as wide as the grid.
+        Some(_) => fragment(
+            StatusCode::OK,
+            html! {
+                tr.nx-linked-edit data-id=(record.id) {
+                    td colspan="99" { div.nx-embedded-card { (edit) } }
+                }
+            },
+        ),
+        None => fragment(StatusCode::OK, edit),
+    }
+}
+
+/// `PATCH …/t/{table}/r/{record}/card` (release 1.3): the fields of the
+/// card's editor saved with the revision it was read with, through
+/// `Records::update` like the record's own form; the answer is the card,
+/// or the editor again with what was refused.
+pub async fn save_card(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, record)): Path<(String, String, String, String)>,
+    axum::Form(sent): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    grid!(state, session, ws, app, table, "all" => inside, tx, grid);
+    let current = match record_of(&grid, &mut tx, &record).await {
+        Ok(Some(current)) => current,
+        Ok(None) => {
+            return respond(
+                &Error::new(ErrorKind::NotFound, "record.not_found"),
+                &inside.visitor,
+            );
+        }
+        Err(e) => return respond(&e, &inside.visitor),
+    };
+    // Only what the card's editor sent, without its prefix.
+    let typed: Vec<(String, String)> = sent
+        .iter()
+        .filter_map(|(k, v)| k.strip_prefix("card.").map(|k| (k.to_string(), v.clone())))
+        .collect();
+    let card = format!("{}/r/{}/card", grid.place.base(), current.id);
+    let saved = async {
+        let rev: i64 = typed_value(&typed, "rev")
+            .parse()
+            .map_err(|_| bad_request())?;
+        let editable: Vec<String> = card_columns(&grid)
+            .into_iter()
+            .filter(|f| card_editable(&grid, f))
+            .map(|f| f.internal_name.clone())
+            .collect();
+        let values: Vec<(String, Value)> = form_values(&grid, &mut tx, &typed)
+            .await?
+            .into_iter()
+            .filter(|(name, _)| editable.contains(name))
+            .collect();
+        let saved = grid
+            .records
+            .update(&mut tx, current.id, rev, &values)
+            .await?;
+        grid.name_links(&mut tx, &[&saved]).await?;
+        tx.commit().await.map_err(Error::internal)?;
+        Ok::<_, Error>(saved)
+    }
+    .await;
+    match saved {
+        Ok(saved) => fragment(StatusCode::OK, card_view(&grid, &saved, &card)),
+        Err(e) if page::Problems::belongs_in_form(&e) => {
+            let problems = page::Problems::of(&e, &inside.visitor);
+            fragment(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                card_edit(&grid, &current, &card, &typed, &problems),
+            )
+        }
+        Err(e) => respond(&e, &inside.visitor),
+    }
 }

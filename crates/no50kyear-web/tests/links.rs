@@ -511,7 +511,7 @@ async fn a_deletion_takes_linked_records_along_only_if_the_visitor_could_delete_
         .await;
     assert_eq!(list.status, StatusCode::OK, "{}", list.body);
     assert!(
-        list.body.contains("<thead><tr><th>Name</th></tr></thead>")
+        list.body.contains("<th>Name</th></tr></thead>")
             && list.body.contains("href=\"/w/4/a/lab/t/items/r/1\">M8</a>")
             && list
                 .body
@@ -713,5 +713,130 @@ async fn a_subtable_stands_under_its_parent_in_the_list_of_tables() {
         body.contains("data-table=\"items\" data-depth=\"1\""),
         "{body}"
     );
-    assert!(tags > family + child, "tags stays at the top, after the family");
+    assert!(
+        tags > family + child,
+        "tags stays at the top, after the family"
+    );
+}
+
+/// Release 1.3 (PROGRESS Q167 (7)): a linked record is changed in the form
+/// of another — its card swaps to an editor saved with its own revision —
+/// and the rows of the records that link to one are changed in place, each
+/// only by whoever may change it.
+#[tokio::test]
+async fn a_linked_record_is_changed_in_the_form_of_another() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let made = olga
+        .post(
+            &site,
+            &format!("{ITEMS}/fields"),
+            "name=Category&type=link_one&target=categories",
+        )
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    add(&site, &mut olga, "categories", "f.name=Screws").await;
+    add(&site, &mut olga, "items", "f.name=Bolt&f.category=%231").await;
+    let card = format!("{CATEGORIES}/r/1/card");
+
+    let view = olga.get(&site, &card).await;
+    assert!(
+        view.body.contains(&format!("hx-get=\"{card}?edit=1\"")),
+        "{}",
+        view.body
+    );
+    let editor = olga.get(&site, &format!("{card}?edit=1")).await;
+    assert_eq!(editor.status, StatusCode::OK);
+    assert!(
+        editor
+            .body
+            .contains("name=\"card.f.name\" value=\"Screws\""),
+        "{}",
+        editor.body
+    );
+    assert!(editor.body.contains("name=\"card.rev\" value=\"1\""));
+    // The form around it sends other fields too; only the card's count.
+    let saved = olga
+        .patch(
+            &site,
+            &card,
+            "card.rev=1&card.f.name=Bolts+and+screws&f.name=Not+this",
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert!(saved.body.contains("Bolts and screws"), "{}", saved.body);
+    assert_eq!(
+        scalar_text(&site.t, "SELECT name || ' ' || rev FROM ws_4_v.categories").await,
+        "Bolts and screws 2"
+    );
+    // Changed meanwhile: a conflict, nothing saved.
+    // The editor again, with the message and the revision as it is now.
+    let stale = olga.patch(&site, &card, "card.rev=1&card.f.name=Old").await;
+    assert_eq!(
+        stale.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        stale.body
+    );
+    assert!(
+        stale.body.contains("changed this record in the meantime"),
+        "{}",
+        stale.body
+    );
+    assert!(stale.body.contains("name=\"card.rev\" value=\"2\""));
+    assert_eq!(
+        scalar_text(&site.t, "SELECT name FROM ws_4_v.categories").await,
+        "Bolts and screws"
+    );
+
+    // A viewer sees the card, not the editor, and cannot save.
+    let mut bob = Browser::of(&site, "bob").await;
+    let theirs = bob.get(&site, &card).await;
+    assert_eq!(theirs.status, StatusCode::OK);
+    assert!(!theirs.body.contains("edit=1"), "{}", theirs.body);
+    assert_eq!(
+        bob.get(&site, &format!("{card}?edit=1")).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let refused = bob.patch(&site, &card, "card.rev=2&card.f.name=Mine").await;
+    assert!(refused.status.is_client_error(), "{}", refused.body);
+    assert_eq!(
+        scalar_text(&site.t, "SELECT name FROM ws_4_v.categories").await,
+        "Bolts and screws"
+    );
+
+    // The list of the records that link to the category: a row to its editor.
+    let list = olga
+        .get(&site, &format!("{CATEGORIES}/r/1/list/items"))
+        .await;
+    let row = format!("{ITEMS}/r/1/card?edit=1&amp;row=1");
+    assert!(
+        list.body.contains(&format!("hx-get=\"{row}\"")),
+        "{}",
+        list.body
+    );
+    let editor = olga
+        .get(&site, &format!("{ITEMS}/r/1/card?edit=1&row=1"))
+        .await;
+    assert!(
+        editor.body.starts_with("<tr class=\"nx-linked-edit\""),
+        "{}",
+        editor.body
+    );
+    let saved = olga
+        .patch(
+            &site,
+            &format!("{ITEMS}/r/1/card"),
+            "card.rev=1&card.f.name=Bolt+M8",
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(
+        scalar_text(&site.t, "SELECT name FROM ws_4_v.items").await,
+        "Bolt M8"
+    );
+    let list = bob
+        .get(&site, &format!("{CATEGORIES}/r/1/list/items"))
+        .await;
+    assert!(!list.body.contains("edit=1"), "{}", list.body);
 }
