@@ -1005,3 +1005,88 @@ fn gantt_label(l: Locale, key: &str) -> String {
         _ => i18n::t(l, "gantt.color"),
     }
 }
+
+/// The narrowest and widest a column is dragged to, in pixels.
+const COLUMN_WIDTH: std::ops::RangeInclusive<u32> = 40..=2000;
+
+/// The columns of a view after a drag in its head (POST `…/v/{view}/columns`,
+/// release 1.3): `c` once per column in the new order, `name` or
+/// `name:width`. Only the columns change; the rest of the view stays as it
+/// is saved. Administrators only, like the settings.
+pub async fn save_columns(
+    State(state): State<AppState>,
+    session: SessionTx,
+    Path((ws, app, table, view)): ViewPath,
+    axum::Form(sent): axum::Form<Vec<(String, String)>>,
+) -> Response {
+    grid!(state, session, ws, app, table, view => inside, tx, grid);
+    let saved = async {
+        let rev: i64 = typed(&sent, "rev")
+            .and_then(|r| r.parse().ok())
+            .ok_or_else(bad_request)?;
+        let readable = grid.records.readable();
+        let mut columns: Vec<ViewColumn> = Vec::new();
+        for (key, value) in &sent {
+            if key != "c" {
+                continue;
+            }
+            let (name, width) = match value.split_once(':') {
+                Some((name, w)) => (
+                    name,
+                    Some(
+                        w.parse::<u32>()
+                            .ok()
+                            .filter(|w| COLUMN_WIDTH.contains(w))
+                            .ok_or_else(bad_request)?,
+                    ),
+                ),
+                None => (value.as_str(), None),
+            };
+            let known = readable.iter().any(|f| f.internal_name == name);
+            if !known || columns.iter().any(|c| c.field == name) {
+                return Err(bad_request());
+            }
+            columns.push(ViewColumn {
+                field: name.to_string(),
+                width,
+            });
+        }
+        if columns.is_empty() {
+            return Err(bad_request());
+        }
+        // Every field in the table's order and no width: said by listing none.
+        let plain = columns.len() == readable.len()
+            && columns
+                .iter()
+                .zip(&readable)
+                .all(|(c, f)| c.field == f.internal_name && c.width.is_none());
+        let mut def = grid.view.definition();
+        def.columns = if plain { Vec::new() } else { columns };
+        let name = inside
+            .plain
+            .view(grid.view.tbl_id, &grid.view.internal_name)
+            .map_or(grid.view.name.clone(), |v| v.name.clone());
+        let input = ViewInput {
+            name,
+            internal_name: grid.view.internal_name.clone(),
+            def,
+        };
+        let name = grid
+            .records
+            .update_view(&mut tx, &grid.view.internal_name, rev, &input)
+            .await?;
+        tx.commit().await.map_err(Error::internal)?;
+        Ok::<_, Error>(name)
+    }
+    .await;
+    match saved {
+        Ok(name) => {
+            let back = typed(&sent, "back")
+                .filter(|b| b.starts_with(&format!("{}/v/{name}", grid.place.base())))
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{}/v/{name}", grid.place.base()));
+            page::go(&inside.visitor, &back)
+        }
+        Err(e) => respond(&e, &inside.visitor),
+    }
+}

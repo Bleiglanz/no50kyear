@@ -314,3 +314,9 @@ fieldset.nx-signature > legend { padding: 0; }
 .nx-gbar-baseline { fill: var(--nx-muted); opacity: .55; }
 .nx-gbar.nx-gantt-critical .nx-gbar-box { stroke: #d93025; stroke-width: 2; opacity: .6; }
 .nx-gantt-arrow.nx-gantt-critical { stroke: #d93025; stroke-width: 2; }
+
+/* Dragging in the head (assets/js/columns.js): the edge and where a column goes. */
+#nx-grid th[draggable="true"] { cursor: grab; }
+#nx-grid th .nx-col-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
+#nx-grid th.nx-col-target { box-shadow: inset 3px 0 0 var(--nx-accent); }
+#nx-grid th.nx-col-target-after { box-shadow: inset -3px 0 0 var(--nx-accent); }

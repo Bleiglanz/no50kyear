@@ -1221,7 +1221,11 @@ fn head(grid: &Grid, query: &ViewQuery) -> Markup {
                     };
                     // With several keys the arrow says which one this is.
                     @let rank = at.filter(|_| keys.len() > 1).map(|at| (at + 1).to_string());
-                    th data-f=(name) data-kind=(kind(field.ty)) {
+                    // An administrator drags a head to move its column and
+                    // its edge to make it wider (assets/js/columns.js).
+                    th data-f=(name) data-kind=(kind(field.ty)) data-w=[width(field)]
+                      draggable=[admin.then_some("true")] {
+                        @if admin { span.nx-col-resize aria-hidden="true" {} }
                         @if sortable(field.ty) {
                             a.nx-sort href={ (grid.address()) (query.to(next.as_deref(), query.filter.as_deref(), None)) } {
                                 (field.name) (arrow) @if let Some(rank) = &rank { sup { (rank) } }
@@ -1370,6 +1374,13 @@ fn content(grid: &Grid, query: &ViewQuery, filter: Option<&Filter>, body: Body) 
             }
             // Hidden by the style sheet as soon as the grid has a row.
             p.nx-empty { (i18n::t(l, "view.no_records")) }
+            @if grid.inside().admin() {
+                // Sent by the head's script with the columns in their new order.
+                form #nx-columns hidden hx-post={ (grid.address()) "/columns" } {
+                    input type="hidden" name="rev" value=(grid.view.rev);
+                    input type="hidden" name="back" value={ (grid.address()) (state) };
+                }
+            }
         }
         details.nx-help.nx-grid-keys {
             summary { (i18n::t(l, "view.keys")) }
@@ -2110,7 +2121,7 @@ pub async fn filter_from_words(
     builder::from_words(&state, &grid, tx, &sent).await
 }
 
-pub use settings::{create_view, delete_view, save_view};
+pub use settings::{create_view, delete_view, save_columns, save_view};
 
 // ---------------------------------------------------------------- writing
 

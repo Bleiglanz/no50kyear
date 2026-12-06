@@ -247,6 +247,69 @@ async fn a_view_orders_groups_and_sums_and_is_saved_with_what_it_shows() {
         page.body
     );
     assert!(!page.body.contains("data-f=\"since\""));
+    // An administrator drags in the head (release 1.3): a hidden form takes
+    // the columns in their new order; only they change.
+    assert!(
+        page.body.contains("<span class=\"nx-col-resize\""),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("id=\"nx-columns\""));
+    assert!(page.body.contains("data-w=\"240\" draggable=\"true\""));
+    let rev = site
+        .t
+        .count("SELECT rev FROM meta.view WHERE internal_name = 'small'")
+        .await;
+    let dragged = olga
+        .post(
+            &site,
+            &format!("{small_view}/columns"),
+            &format!("rev={rev}&c=name%3A300&c=kind&c=stock&back={small_view}"),
+        )
+        .await;
+    assert_eq!(dragged.status, StatusCode::NO_CONTENT, "{}", dragged.body);
+    assert_eq!(hx_redirect(&dragged), small_view);
+    let def = scalar_text(
+        &site.t,
+        "SELECT def::text FROM meta.view WHERE internal_name = 'small'",
+    )
+    .await;
+    assert!(
+        def.contains("\"columns\": [{\"field\": \"name\", \"width\": 300}, \"kind\", \"stock\"]")
+            && def.contains("\"freeze\": 2")
+            && def.contains("\"group\": [\"kind\"]"),
+        "{def}"
+    );
+    for (sent, status) in [
+        (
+            format!("rev={}&c=name&c=nothing", rev + 1),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("rev={}&c=name%3A5", rev + 1),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("rev={}&c=name&c=name", rev + 1),
+            StatusCode::BAD_REQUEST,
+        ),
+        (format!("rev={rev}&c=name"), StatusCode::CONFLICT),
+    ] {
+        let refused = olga
+            .post(&site, &format!("{small_view}/columns"), &sent)
+            .await;
+        assert_eq!(refused.status, status, "{sent}: {}", refused.body);
+    }
+    // And back, as it was.
+    let back = olga
+        .post(
+            &site,
+            &format!("{small_view}/columns"),
+            &format!("rev={}&c=stock&c=name%3A240&c=kind", rev + 1),
+        )
+        .await;
+    assert_eq!(back.status, StatusCode::NO_CONTENT, "{}", back.body);
+    let page = plain.get(&site, small_view).await;
     // Two columns stay in place when the grid is scrolled sideways.
     assert!(page.body.contains(" data-freeze=\"2\""));
     assert!(

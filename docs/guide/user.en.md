@@ -92,6 +92,10 @@ Open an app, then a table. You see its first view as a grid.
 - **Saved views** are the tabs above the grid. What you sorted, filtered
   and grouped is in the address of the page: you can bookmark it or send
   it. Administrators save it as a view (“⚙”).
+- **Columns by dragging** (since 1.3, administrators): drag the right
+  edge of a column's head to make it narrower or wider, a head onto
+  another to move its column there. Either is saved in the view at once,
+  as its settings would save it.
 
 ## Boards
 
@@ -1147,7 +1151,7 @@ hold it). Where it does something differently or not at all:
 - Nesting a subtable under its parent in the list of tables.
 - Editing a linked record inside the form of another (it is shown, and
   opened to be changed); grids edited in place in a form.
-- View-local logic columns; resizing and reordering columns by dragging.
+- View-local logic columns.
 - Radar charts, tree maps and the other chart kinds beyond the nine
   there are; scheduling in the Gantt chart (dates are never moved for
   you).

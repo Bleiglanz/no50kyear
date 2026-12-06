@@ -872,6 +872,13 @@ const ROUTES: &[(&str, &str, &str, &str, For)] = &[
         For::Workspace,
     ),
     (
+        "/w/{ws}/a/{app}/t/{table}/v/{view}/columns",
+        "POST",
+        "/w/4/a/lab/t/items/v/all/columns",
+        "rev=1&c=name",
+        For::Workspace,
+    ),
+    (
         "/w/{ws}/a/{app}/t/{table}/v/{view}",
         "DELETE",
         "/w/4/a/lab/t/items/v/all",

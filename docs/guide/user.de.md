@@ -106,6 +106,11 @@ Raster.
   sortiert, gefiltert und gruppiert haben, steht in der Adresse der
   Seite: Sie können sie als Lesezeichen ablegen oder verschicken.
   Administratoren speichern sie als Ansicht („⚙“).
+- **Spalten durch Ziehen** (seit 1.3, Administratoren): Ziehen Sie den
+  rechten Rand eines Spaltenkopfs, um die Spalte schmaler oder breiter zu
+  machen, einen Kopf auf einen anderen, um die Spalte dorthin zu
+  verschieben. Beides wird sofort in der Ansicht gespeichert, wie es ihre
+  Einstellungen täten.
 
 ## Boards
 
@@ -1313,8 +1318,7 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Einen verknüpften Datensatz im Formular eines anderen bearbeiten (er
   wird gezeigt und zum Ändern geöffnet); im Formular bearbeitbare
   Tabellen.
-- Logik-Spalten nur in einer Ansicht; Spalten durch Ziehen verbreitern
-  und umordnen.
+- Logik-Spalten nur in einer Ansicht.
 - Netzdiagramme, Treemaps und die anderen Diagrammarten über die neun
   vorhandenen hinaus; Einplanen im Gantt-Diagramm (Daten werden nie für
   Sie verschoben).
