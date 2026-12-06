@@ -4,7 +4,7 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 1.1.0 — 2026-12-06
 
 - **Windows service**: `no50kyear service install` registers the program
   as a service (started at boot, restarted after a failure, running as

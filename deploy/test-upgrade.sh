@@ -72,6 +72,7 @@ case "$("$OLD" --version | awk '{print $2}')" in
   0.8.0|0.8.1) OLD_AT=35 ;;
   0.9.0) OLD_AT=36 ;;
   1.0.0) OLD_AT=43 ;;
+  1.1.0) OLD_AT=44 ;;
   *) echo "FAIL $OLD is not a release this test knows"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
@@ -166,7 +167,7 @@ check "a dump of the old database is taken" pg_dump -Fc -f "$STATE/before.dump" 
 check "migrate" "$NEW" migrate
 PRE=$(ls "$STATE"/data/backups/before-migration-*/ws_"$WS"-*.zip 2>/dev/null | head -1)
 check "migrate wrote a backup of the workspace first" test -s "$PRE"
-check "the database is at migration $NEW_AT" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = 43
+check "the database is at migration $NEW_AT" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = "$NEW_AT"
 check "doctor finds nothing wrong" "$NEW" doctor
 snapshot > "$STATE/after"
 if diff -u "$STATE/before" "$STATE/after"; then ok "records, views, forms, translations, history and rules are unchanged"; else bad "something changed in the upgrade"; fi
