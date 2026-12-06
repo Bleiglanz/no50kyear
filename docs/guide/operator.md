@@ -27,8 +27,12 @@ then serves. `deploy/test.sh` does the same and checks the result.
 
 ### From the archive or the Debian package
 
-A release has the program for Linux on x86_64 in two forms, with their
-SHA-256 checksums in `SHA256SUMS` (the files are not signed):
+A release (from 1.2 on GitHub, attached to the release of its tag) has
+the program for Linux on x86_64 and aarch64, Windows on x86_64 and macOS
+on Apple silicon, each able to keep files in a directory or an S3 bucket,
+with their SHA-256 checksums in `SHA256SUMS` (the files are not signed).
+`no50kyear doctor` names what a program was built with in its line
+`build`. For Linux on x86_64 (aarch64 alike, `arm64` for the package):
 
 - `no50kyear-<version>-x86_64-unknown-linux-musl.tar.gz`: the static
   program, which needs nothing installed, with the systemd unit, the
@@ -952,7 +956,6 @@ something is deprecated, is in [`docs/versioning.md`](../versioning.md).
 
 An interactive installer (the Debian package has `setup-local.sh`), an
 MSI package and the Windows Event Log (the service logs to a file),
-signed releases, files in an S3 bucket in the released
-binaries (build with `--features s3` for that), released binaries for
-Windows, macOS and Linux on aarch64 (built and, except aarch64, tested by
-the workflows; build them yourself).
+signed releases. The Windows and macOS programs are tested as services
+by the workflow `platforms.yml`; the one for Linux on aarch64 is built
+and checked to start, not tested as a service.

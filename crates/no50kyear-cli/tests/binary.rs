@@ -157,6 +157,7 @@ fn doctor_shows_the_configuration_without_secrets_and_the_database_state() {
         "structure follow-ups: ok",
         "disk space: ok",
         "server scripts: off",
+        concat!("build                    ", env!("CARGO_PKG_VERSION")),
     ] {
         assert!(out.contains(line), "{line} is missing in:\n{out}");
     }

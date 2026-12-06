@@ -1,0 +1,111 @@
+name: Release
+
+# The files of a release (plan 1.2 step 1): on a tag v*, the program for
+# Linux x86_64 and aarch64 (static, as an archive and a Debian package),
+# Windows x86_64 and macOS aarch64, each with S3 support, and their
+# checksums, attached to the GitHub release of the tag. deploy/release.sh
+# builds the same Linux x86_64 files locally.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag to build and attach to (it must exist)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Install musl tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }} -p no50kyear-cli --features s3
+        env:
+          # QuickJS is C; musl has no _FORTIFY_SOURCE functions (spike S4).
+          CFLAGS_x86_64_unknown_linux_musl: -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+          CFLAGS_aarch64_unknown_linux_musl: -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+      - name: Archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          name="no50kyear-$version-${{ matrix.target }}"
+          bin=target/${{ matrix.target }}/release/no50kyear
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="$bin.exe"; fi
+          "$bin" --version
+          built="$(NO50KYEAR_CONFIG= "$bin" doctor 2>/dev/null || true)"
+          echo "$built" | head -3
+          grep -q 'build .*, s3, server scripts' <<<"$built"
+          if [ "$RUNNER_OS" = "Linux" ]; then file "$bin" | grep -q static; fi
+          mkdir -p "dist/$name/guide"
+          cp "$bin" LICENSE-MIT LICENSE-APACHE CHANGELOG.md "dist/$name/"
+          cp deploy/README.md "dist/$name/README.md"
+          cp docs/guide/*.md "dist/$name/guide/"
+          case "$RUNNER_OS" in
+            Windows) (cd dist && 7z a -tzip "$name.zip" "$name" >/dev/null) ;;
+            macOS)
+              mkdir -p "dist/$name/launchd" && cp deploy/launchd/*.plist "dist/$name/launchd/"
+              tar -C dist -czf "dist/$name.tar.gz" "$name" ;;
+            Linux)
+              mkdir -p "dist/$name/systemd" && cp deploy/systemd/no50kyear.service "dist/$name/systemd/"
+              cp deploy/compose.yaml deploy/Containerfile "dist/$name/"
+              tar -C dist --owner=0 --group=0 -czf "dist/$name.tar.gz" "$name" ;;
+          esac
+          rm -rf "dist/$name"
+      - name: Debian package
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-deb --locked --version 3.8.0
+          cargo deb --no-build --no-strip --target ${{ matrix.target }} -p no50kyear-cli --output dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Attach to the release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+                 --notes "See CHANGELOG.md for what changed. Checksums are in SHA256SUMS."
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber

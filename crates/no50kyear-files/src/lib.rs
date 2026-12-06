@@ -46,6 +46,9 @@ const SNIFFED: usize = 8192;
 pub const UPLOAD_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 pub const UPLOAD_TIME_MAX: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
+/// Whether this build can keep files in an S3 bucket (the cargo feature `s3`).
+pub const S3: bool = cfg!(feature = "s3");
+
 /// The store, and how large a file may be.
 pub struct Files {
     store: Option<Arc<dyn ObjectStore>>,

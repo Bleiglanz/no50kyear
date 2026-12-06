@@ -980,9 +980,31 @@ fn shutdown() -> impl std::future::Future<Output = ()> {
     }
 }
 
+/// The optional parts compiled into this program, for `doctor`: a release
+/// has S3 and server scripts; a build from the sources may lack either.
+fn build_features() -> String {
+    let mut parts = vec![format!(
+        "{} {}-{}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    )];
+    parts.push(if no50kyear_files::S3 { "s3" } else { "no s3" }.to_string());
+    parts.push(
+        if no50kyear_script::SERVER_JS {
+            "server scripts"
+        } else {
+            "no server scripts"
+        }
+        .to_string(),
+    );
+    parts.join(", ")
+}
+
 /// Configuration, then what can be said about the database. Returns whether everything is in order.
 async fn doctor(config: &Config, origin: &str) -> bool {
     println!("configuration: ok ({origin})");
+    println!("  build                    {}", build_features());
     println!("  server.listen            {}", config.server.listen);
     println!(
         "  log.level / log.format   {:?} / {:?}",

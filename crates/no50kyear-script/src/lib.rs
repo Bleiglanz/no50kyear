@@ -40,6 +40,9 @@ use no50kyear_core::catalog::{internal_name_from, is_internal_name};
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use sqlx::{PgConnection, Row};
 
+/// Whether this build runs server scripts (the cargo feature `server-js`).
+pub const SERVER_JS: bool = cfg!(feature = "server-js");
+
 /// Longest source of a script, in bytes.
 pub const SOURCE_MAX: usize = 256 * 1024;
 /// Most props a custom component can declare.

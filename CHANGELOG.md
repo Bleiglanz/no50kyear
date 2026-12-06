@@ -4,6 +4,14 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+- **Release files for every platform**: a tag builds the program for
+  Linux x86_64 and aarch64 (archive and Debian package), Windows and
+  macOS and attaches them, with `SHA256SUMS`, to the GitHub release. All
+  of them, and `deploy/release.sh`, are built with S3 support; `doctor`
+  shows what a program was built with (`build`).
+
 ## 1.1.1 — 2026-12-06
 
 - **Claude as the language model** of the AI module: with
