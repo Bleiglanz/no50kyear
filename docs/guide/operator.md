@@ -67,9 +67,10 @@ else is fetched, neither while installing nor while it runs: the pages
 load their scripts, styles, fonts and the editor from the program itself.
 A map needs a tile source you name (“Maps”).
 
-For Windows, macOS and Linux on aarch64, build it yourself for now:
-`cargo build --release --locked -p no50kyear-cli` with the Rust version
-`rust-toolchain.toml` names.
+Releases before 1.2 have the Linux x86_64 files only; to build the
+program yourself: `cargo build --release --locked -p no50kyear-cli --features s3`
+(without the feature: no S3) with the
+Rust version `rust-toolchain.toml` names.
 
 #### macOS
 
@@ -384,6 +385,15 @@ the page needs the backup directory the nightly job uses
 (`backup.dir`). An organization's logo is kept in the database, at most
 200 KB, and is not in a workspace's backup. The pages look new (liquid
 glass); a proxy needs no change.
+
+### From 1.1 to 1.2
+
+The steps are the same. Migrations 45 to 47 add an icon to choice
+options, a switch to hide an app's navigation, a count of deletions to
+the runs of synced tables, and let the history trigger leave out tables
+whose history an administrator switched off; nothing is rewritten, and
+the history kept so far stays. The release files now include Windows,
+macOS and Linux on aarch64, all with S3 support.
 
 ## Backup
 
