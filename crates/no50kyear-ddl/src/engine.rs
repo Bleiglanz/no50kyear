@@ -209,6 +209,8 @@ pub struct OptionInput {
     pub color: Option<String>,
     /// Kept in the records that hold it, not offered for new ones.
     pub archived: bool,
+    /// Shown before the label (`catalog::is_icon`); None or empty: none.
+    pub icon: Option<String>,
 }
 
 impl OptionInput {
@@ -2028,6 +2030,14 @@ fn check_options(options: &[OptionInput], fields: &mut Vec<FieldError>) {
         {
             fields.push(FieldError::new("options", "structure.color_not_valid"));
         }
+        if option
+            .icon
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|i| !i.is_empty() && !no50kyear_core::catalog::is_icon(i))
+        {
+            fields.push(FieldError::new("options", "structure.icon_not_valid"));
+        }
     }
     fields.dedup_by(|a, b| a.field == b.field && a.code == b.code);
 }
@@ -2102,10 +2112,15 @@ async fn write_options(
     for (position, option) in options.iter().enumerate() {
         let label = option.label.trim();
         let color = option.color.as_deref().filter(|c| !c.is_empty());
+        let icon = option
+            .icon
+            .as_deref()
+            .map(str::trim)
+            .filter(|i| !i.is_empty());
         let id: i32 = match option.id {
             Some(id) => {
                 sqlx::query(
-                    "UPDATE meta.choice_option SET label = $3, color = $4, position = $5, archived = $6 \
+                    "UPDATE meta.choice_option SET label = $3, color = $4, position = $5, archived = $6, icon = $7 \
                      WHERE field_id = $1 AND id = $2",
                 )
                 .bind(field_id)
@@ -2114,14 +2129,15 @@ async fn write_options(
                 .bind(color)
                 .bind(position as i32 + 1)
                 .bind(option.archived)
+                .bind(icon)
                 .execute(&mut *work.tx)
                 .await
                 .map_err(internal)?;
                 id
             }
             None => sqlx::query_scalar(
-                "INSERT INTO meta.choice_option (workspace_id, field_id, label, color, position, archived) \
-                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+                "INSERT INTO meta.choice_option (workspace_id, field_id, label, color, position, archived, icon) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
             )
             .bind(work.workspace)
             .bind(field_id)
@@ -2129,6 +2145,7 @@ async fn write_options(
             .bind(color)
             .bind(position as i32 + 1)
             .bind(option.archived)
+            .bind(icon)
             .fetch_one(&mut *work.tx)
             .await
             .map_err(internal)?,

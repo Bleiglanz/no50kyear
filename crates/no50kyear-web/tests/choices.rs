@@ -168,7 +168,7 @@ async fn a_choice_gets_its_options_in_the_settings_of_the_field() {
     assert!(form.body.contains("<legend>Options</legend>"));
     assert!(form.body.contains("<th>Label (Deutsch)</th>"));
     assert_eq!(
-        form.body.matches("name=\"o.").count() / 5,
+        form.body.matches("name=\"o.").count() / 6,
         3,
         "{}",
         form.body
@@ -804,4 +804,79 @@ async fn options_addresses_and_users_are_shown_and_edited_in_grid_and_form() {
         .collect();
     assert_eq!(shown.join(","), by_name);
     assert!(by_name.contains(','), "{by_name}");
+}
+
+/// Release 1.2 (PROGRESS Q166 (2)): options entered several at once, one
+/// per line, and an icon before an option's label wherever it is shown.
+#[tokio::test]
+async fn options_are_added_one_per_line_and_carry_an_icon() {
+    let site = site().await;
+    let mut olga = lab(&site).await;
+    let settings = format!("{TABLE}/fields/status");
+    olga.post(&site, &format!("{TABLE}/fields"), "name=Status&type=choice")
+        .await;
+    let mut panel = olga.clone().with("hx-target", "nx-panel");
+    let form = panel.get(&site, &settings).await;
+    assert!(form.body.contains("name=\"options_bulk\""), "{}", form.body);
+    assert!(form.body.contains("name=\"o.0.icon\""), "{}", form.body);
+
+    // One row typed, three lines below it: an empty line and a label that
+    // is there already are left out; the lines come after the rows.
+    let saved = olga
+        .patch(
+            &site,
+            &settings,
+            "name=Status&internal_name=status&type=choice&o.0.id=&o.0.pos=1&o.0.label=Open&o.0.icon=%F0%9F%9F%A2\
+             &options_bulk=Waiting%0D%0A%0D%0A+Done+%0D%0Aopen%0D%0A",
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    assert_eq!(options(&site, "status").await, "Open,Waiting,Done");
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT coalesce(icon, '-') FROM meta.choice_option WHERE workspace_id = 4 AND label = 'Open'"
+        )
+        .await,
+        "\u{1F7E2}"
+    );
+
+    // An icon is short; a long one is refused and nothing changes.
+    let open = option(&site, "Open").await;
+    let refused = olga
+        .patch(
+            &site,
+            &settings,
+            &format!(
+                "name=Status&internal_name=status&type=choice&o.0.id={open}&o.0.pos=1&o.0.label=Open&o.0.icon=far+too+long+an+icon"
+            ),
+        )
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.body
+    );
+    assert!(
+        refused.body.contains("An icon has at most 8 characters."),
+        "{}",
+        refused.body
+    );
+    assert_eq!(options(&site, "status").await, "Open,Waiting,Done");
+
+    // The grid shows it before the label; the editor keeps it.
+    let made = olga
+        .post(&site, RECORDS, "_form=1&back=&f.name=Bolt&f.status=Open")
+        .await;
+    assert!(made.status.is_success(), "{}", made.body);
+    let grid = olga.get(&site, VIEW).await;
+    assert!(
+        grid.body
+            .contains("<span class=\"nx-option-icon\" aria-hidden=\"true\">\u{1F7E2}</span> Open"),
+        "{}",
+        grid.body
+    );
+    let form = panel.get(&site, &settings).await;
+    assert!(form.body.contains("value=\"\u{1F7E2}\""), "{}", form.body);
 }

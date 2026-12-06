@@ -494,7 +494,17 @@ pub(crate) fn fields_json(caller: &Caller, records: &no50kyear_records::Records)
                     .catalog
                     .choice_options(f.id)
                     .iter()
-                    .map(|o| json!({ "id": o.id, "label": o.label, "archived": o.archived }))
+                    .map(|o| {
+                        let mut option =
+                            json!({ "id": o.id, "label": o.label, "archived": o.archived });
+                        if let Some(color) = &o.color {
+                            option["color"] = json!(color);
+                        }
+                        if let Some(icon) = &o.icon {
+                            option["icon"] = json!(icon);
+                        }
+                        option
+                    })
                     .collect();
             }
             if let Some(target) = f

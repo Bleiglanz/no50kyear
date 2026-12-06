@@ -279,9 +279,10 @@ table, Several choices from a table, E-mail, Phone, Web address, User, Link to
 a record, List of linked records, File, Several files, Signature, Location, Colour,
 Icon.
 
-- A **choice** has options you name, order, colour and archive. An
-  archived option stays in the records that have it and is not offered
-  for new ones.
+- A **choice** has options you name, order, colour, give an icon (an
+  emoji, shown before the label) and archive. Several new options can be
+  typed at once, one per line, under "Add several". An archived option
+  stays in the records that have it and is not offered for new ones.
 - **E-mail, phone and web address** must look like one.
 - **Rich text** (since 0.2) is written in the record form with buttons
   for bold, italic, underlined, struck through, headings, paragraphs,

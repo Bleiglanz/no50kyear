@@ -910,6 +910,7 @@ async fn build(
                         translations: translations(&catalog, "choice_option", number(o, "id")),
                         color: o.get("color").and_then(Value::as_str).map(String::from),
                         archived: flag(o, "archived"),
+                        icon: o.get("icon").and_then(Value::as_str).map(String::from),
                     })
                     .collect()
             }),
@@ -2411,8 +2412,8 @@ pub async fn load<R: Read + Seek>(
         let name = text(field, "internal_name");
         // The options as they are now, so that the change keeps them; a
         // default that names options, by their new numbers.
-        let now: Vec<(i32, String, Option<String>, bool)> = sqlx::query_as(
-            "SELECT o.id, o.label, o.color, o.archived FROM meta.choice_option o JOIN meta.field f ON f.id = o.field_id \
+        let now: Vec<(i32, String, Option<String>, bool, Option<String>)> = sqlx::query_as(
+            "SELECT o.id, o.label, o.color, o.archived, o.icon FROM meta.choice_option o JOIN meta.field f ON f.id = o.field_id \
              WHERE f.tbl_id = $1 AND f.internal_name = $2 ORDER BY o.position, o.id",
         )
         .bind(table.new_id)
@@ -2445,12 +2446,13 @@ pub async fn load<R: Read + Seek>(
             default,
             options: ty.has_options().then(|| {
                 now.iter()
-                    .map(|(id, label, color, archived)| OptionInput {
+                    .map(|(id, label, color, archived, icon)| OptionInput {
                         id: Some(*id),
                         label: label.clone(),
                         translations: Vec::new(),
                         color: color.clone(),
                         archived: *archived,
+                        icon: icon.clone(),
                     })
                     .collect()
             }),

@@ -146,7 +146,7 @@ fn doctor_shows_the_configuration_without_secrets_and_the_database_state() {
     );
     assert!(out.contains(&format!("/ {}", t.name)), "{out}");
     assert!(
-        out.contains("database: ok") && out.contains("migrations: ok (at 44)"),
+        out.contains("database: ok") && out.contains("migrations: ok (at 45)"),
         "{out}"
     );
     // The installation itself: what a superuser provided, the roles, row-level security, disk.
@@ -194,7 +194,7 @@ fn doctor_reports_pending_migrations_and_an_unreachable_database() {
     assert!(
         out.contains("database: ok")
             && out.contains(
-                "migrations: 44 pending [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]; run `no50kyear migrate`"
+                "migrations: 45 pending [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]; run `no50kyear migrate`"
             ),
         "{out}"
     );
@@ -227,7 +227,7 @@ fn migrate_applies_once_and_check_reports_the_state() {
     assert_eq!(code, 6, "{out}{err}");
     assert!(
         out.contains(
-            "pending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]"
+            "pending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]"
         ),
         "{out}"
     );
@@ -236,18 +236,18 @@ fn migrate_applies_once_and_check_reports_the_state() {
     assert_eq!(code, 0, "{err}");
     assert_eq!(
         out.trim(),
-        "applied migration(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]"
+        "applied migration(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]"
     );
 
     let (code, out, _) = run(no50kyear_on(&t).arg("migrate"));
     assert_eq!(code, 0);
-    assert_eq!(out.trim(), "nothing to do: the database is at migration 44");
+    assert_eq!(out.trim(), "nothing to do: the database is at migration 45");
 
     let (code, out, _) = run(no50kyear_on(&t).arg("migrate").arg("--check"));
     assert_eq!(code, 0);
     assert!(
         out.contains(
-            "applied: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]"
+            "applied: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]"
         ) && out.contains("pending: []"),
         "{out}"
     );
@@ -275,7 +275,7 @@ fn serve_refuses_to_start_with_pending_migrations() {
     assert_eq!(code, 6, "{out}{err}");
     assert_eq!(
         err.trim(),
-        "error: 44 database migration(s) pending ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]); run `no50kyear migrate` first"
+        "error: 45 database migration(s) pending ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]); run `no50kyear migrate` first"
     );
 }
 
@@ -360,7 +360,7 @@ fn serve_answers_logs_json_runs_workers_and_stops_on_sigterm() {
     let start = until(&mut lines, "\"message\":\"listening\"");
     let listening = start.last().unwrap().clone();
     assert!(
-        listening.contains("\"migration\":44") && listening.contains("\"workers\":4"),
+        listening.contains("\"migration\":45") && listening.contains("\"workers\":4"),
         "{listening}"
     );
     let addr = listening
@@ -843,7 +843,7 @@ fn init_prepares_an_empty_database_creates_the_first_administrator_and_can_be_re
     assert!(out.contains(&format!("created database {name}")), "{out}");
     assert!(
         out.contains(
-            "applied migration(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]"
+            "applied migration(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]"
         ),
         "{out}"
     );
@@ -876,7 +876,7 @@ fn init_prepares_an_empty_database_creates_the_first_administrator_and_can_be_re
     // administrator exists, and the server starts without a superuser.
     let (code, out, _) = run(no50kyear_for_new_database(&t, &name).arg("doctor"));
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("migrations: ok (at 44)"), "{out}");
+    assert!(out.contains("migrations: ok (at 45)"), "{out}");
     let (code, _, err) = run(no50kyear_for_new_database(&t, &name).args([
         "admin",
         "create-user",

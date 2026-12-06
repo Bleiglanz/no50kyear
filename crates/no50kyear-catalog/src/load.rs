@@ -167,7 +167,7 @@ pub async fn load(
     }
 
     for r in sqlx::query(
-        "SELECT id, field_id, label, color, position, archived FROM meta.choice_option WHERE workspace_id = $1",
+        "SELECT id, field_id, label, color, icon, position, archived FROM meta.choice_option WHERE workspace_id = $1",
     )
     .bind(workspace_id)
     .fetch_all(&mut *conn)
@@ -178,6 +178,7 @@ pub async fn load(
             field_id: r.get("field_id"),
             label: r.get("label"),
             color: r.get("color"),
+            icon: r.get("icon"),
             position: r.get("position"),
             archived: r.get("archived"),
         });

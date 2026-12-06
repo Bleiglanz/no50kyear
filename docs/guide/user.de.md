@@ -321,9 +321,11 @@ Auswahl aus einer Tabelle, Mehrfachauswahl aus einer Tabelle, E-Mail, Telefon,
 Webadresse, Benutzer, Verknüpfung mit einem Datensatz, Liste verknüpfter
 Datensätze, Datei, Mehrere Dateien, Unterschrift, Ort, Farbe, Symbol.
 
-- Eine **Auswahl** hat Optionen, die Sie benennen, ordnen, einfärben und
-  archivieren. Eine archivierte Option bleibt in den Datensätzen, die
-  sie haben, und wird für neue nicht mehr angeboten.
+- Eine **Auswahl** hat Optionen, die Sie benennen, ordnen, einfärben, mit
+  einem Symbol versehen (ein Emoji vor der Bezeichnung) und archivieren.
+  Unter „Mehrere hinzufügen“ lassen sich mehrere neue Optionen auf einmal
+  eingeben, eine je Zeile. Eine archivierte Option bleibt in den
+  Datensätzen, die sie haben, und wird für neue nicht mehr angeboten.
 - **E-Mail, Telefon und Webadresse** müssen wie eine aussehen.
 - **Formatierter Text** (seit 0.2) wird im Formular des Datensatzes
   geschrieben, mit Knöpfen für fett, kursiv, unterstrichen,

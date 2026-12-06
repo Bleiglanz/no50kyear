@@ -854,6 +854,7 @@ pub struct OptionRow {
     /// (language, label) in the other languages.
     other: Vec<(String, String)>,
     color: String,
+    icon: String,
     archived: bool,
     delete: bool,
     /// Where the option stands among the others; rows are put in this order.
@@ -880,6 +881,8 @@ pub struct FieldForm {
     defaults: Vec<String>,
     /// Choice fields: the rows of the option editor.
     options: Vec<OptionRow>,
+    /// Choice fields: new options, one per line, after the rows.
+    options_bulk: String,
     /// `active`: take the field out of the trash.
     state: String,
     back: String,
@@ -955,6 +958,7 @@ impl FieldForm {
                 }
                 "rollup_aggregate" => form.rollup_aggregate = value.clone(),
                 "matching" => form.matching = value.clone(),
+                "options_bulk" => form.options_bulk = value.clone(),
                 other => {
                     // `o.<n>.<part>`: one control of row n of the option editor.
                     let mut parts = other.splitn(3, '.');
@@ -979,6 +983,7 @@ impl FieldForm {
                         "id" => row.id = value.clone(),
                         "label" => row.label = value.clone(),
                         "color" => row.color = value.clone(),
+                        "icon" => row.icon = value.clone(),
                         "archived" => row.archived = true,
                         "delete" => row.delete = true,
                         "pos" => row.position = value.clone(),
@@ -993,6 +998,29 @@ impl FieldForm {
         }
         rows.sort_by_key(|(n, _)| *n);
         form.options = rows.into_iter().map(|(_, row)| row).collect();
+        // Several new options at once: each line a row without a position,
+        // so after the others; a line that is a label already is left out.
+        let lines: Vec<String> = form
+            .options_bulk
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .take(engine::OPTIONS_MAX)
+            .collect();
+        for line in lines {
+            let known = form
+                .options
+                .iter()
+                .any(|o| !o.delete && o.label.trim().eq_ignore_ascii_case(&line));
+            if !known {
+                form.options.push(OptionRow {
+                    label: line,
+                    ..OptionRow::default()
+                });
+            }
+        }
+        form.options_bulk.clear();
         let controls = || pairs.iter().map(|(k, v)| (k.as_str(), v.as_str()));
         form.read_roles = crate::members::sent_roles(controls(), "read");
         form.write_roles = crate::members::sent_roles(controls(), "write");
@@ -1022,6 +1050,7 @@ impl FieldForm {
                     translations: row.other.clone(),
                     color: Some(row.color.clone()).filter(|c| !c.is_empty()),
                     archived: row.archived,
+                    icon: Some(row.icon.trim().to_string()).filter(|i| !i.is_empty()),
                 },
             ));
         }
@@ -1074,6 +1103,7 @@ fn option_editor(l: Locale, given: &FieldForm, others: &[Locale], problems: &Pro
                             th { (i18n::t_with(l, "field.option.label_in", &[("language", language(l, *other))])) }
                         }
                         th { (i18n::t(l, "field.option.color")) }
+                        th { (i18n::t(l, "field.option.icon")) }
                         th { (i18n::t(l, "field.option.archived")) }
                         th { (i18n::t(l, "field.option.delete")) }
                     }
@@ -1108,6 +1138,10 @@ fn option_editor(l: Locale, given: &FieldForm, others: &[Locale], problems: &Pro
                                 }
                             }
                             td {
+                                input.nx-option-icon type="text" name=(name("icon")) value=(row.icon) maxlength="32" size="3"
+                                  aria-label=(i18n::t(l, "field.option.icon"));
+                            }
+                            td {
                                 @if !row.id.is_empty() {
                                     input type="checkbox" name=(name("archived")) value="1" checked[row.archived]
                                       aria-label=(i18n::t(l, "field.option.archived"));
@@ -1124,6 +1158,11 @@ fn option_editor(l: Locale, given: &FieldForm, others: &[Locale], problems: &Pro
                 }
             }
             p.nx-note { (i18n::t(l, "field.option.hint")) }
+            label.nx-options-bulk {
+                span { (i18n::t(l, "field.option.bulk")) }
+                textarea name="options_bulk" rows="4" {}
+                small.nx-note { (i18n::t(l, "field.option.bulk_hint")) }
+            }
         }
     }
 }
@@ -1588,6 +1627,7 @@ fn option_rows(inside: &Inside, field: &Field) -> Vec<OptionRow> {
                 })
                 .collect(),
             color: o.color.clone().unwrap_or_default(),
+            icon: o.icon.clone().unwrap_or_default(),
             archived: o.archived,
             delete: false,
             position: String::new(),
@@ -1777,6 +1817,7 @@ pub async fn field_settings(
             _ => Vec::new(),
         },
         options: option_rows(&inside, found),
+        options_bulk: String::new(),
         state: String::new(),
         back: query.back.clone(),
         confirm: false,

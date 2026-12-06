@@ -11,6 +11,9 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   macOS and attaches them, with `SHA256SUMS`, to the GitHub release. All
   of them, and `deploy/release.sh`, are built with S3 support; `doctor`
   shows what a program was built with (`build`).
+- **Choice options** get an icon (an emoji before the label) and can be
+  added several at once, one per line. The REST schema shows an option's
+  colour and icon. Migration 45.
 
 ## 1.1.1 — 2026-12-06
 

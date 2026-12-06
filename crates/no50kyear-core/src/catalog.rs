@@ -562,6 +562,8 @@ pub struct ChoiceOption {
     pub field_id: i64,
     pub label: String,
     pub color: Option<String>,
+    /// Shown before the label; see [`is_icon`].
+    pub icon: Option<String>,
     pub position: i32,
     pub archived: bool,
 }
@@ -2031,6 +2033,7 @@ mod tests {
                     field_id: 3,
                     label: "gesperrt".into(),
                     color: None,
+                    icon: None,
                     position: 2,
                     archived: false,
                 },
@@ -2039,6 +2042,7 @@ mod tests {
                     field_id: 3,
                     label: "aktiv".into(),
                     color: None,
+                    icon: None,
                     position: 1,
                     archived: false,
                 },

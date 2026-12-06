@@ -861,7 +861,12 @@ impl<'a> Grid<'a> {
             let label = Value::Choice(*id).show(&self.reading(field));
             html! {
                 span.nx-option data-color=[known.and_then(|o| o.color.as_deref())]
-                  data-archived[known.is_some_and(|o| o.archived)] { (label) }
+                  data-archived[known.is_some_and(|o| o.archived)] {
+                    @if let Some(icon) = known.and_then(|o| o.icon.as_deref()) {
+                        span.nx-option-icon aria-hidden="true" { (icon) } " "
+                    }
+                    (label)
+                }
             }
         };
         match (field.ty, value) {
