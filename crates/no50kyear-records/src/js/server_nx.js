@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // `nx` of server scripts (plan 6.3b): the shape of the browser's
 // (assets/js/nx.js) for records, served by the host in the transaction
-// of whatever set the script going. No `ui`, no `http`.
+// of whatever set the script going. No `ui`, no `http`; a connection is
+// called through the queue.
 // What a refused call throws, of the same shape as in the browser
 // (assets/js/nx.js); there is no HTTP status on the server (0).
 class Failure extends Error {
@@ -111,6 +112,13 @@ globalThis.nx = Object.freeze({
   table: (name) => new Query(name),
   record: (table, id) => new Query(table).get(id),
   mail: Object.freeze({ send: (mail) => call('mail.send', mail) }),
+  // Put in the queue, made after the change is saved; the answer goes to
+  // the server script `then` (release 1.2).
+  connection: (name) =>
+    Object.freeze({
+      invoke: (action, input, options) =>
+        call('connection.queue', { connection: name, action, input: input ?? {}, then: options?.then ?? null }),
+    }),
   // Into the server's log, as `console.info` is the browser's.
   log: (...values) => call('log', values.map(shown).join(' ')),
   Failure,

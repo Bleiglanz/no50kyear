@@ -143,7 +143,18 @@ pub struct ScriptHost<'a, 'c> {
     pub chain: Option<&'c mut Chain>,
     /// The language of the messages a script gets.
     pub locale: Locale,
+    /// The app of the script: a script its answer goes to is one of it.
+    pub app: i64,
 }
+
+/// The job that hands what a connection answered to the server script a
+/// script named (release 1.2, PROGRESS Q166 (7)): payload `{app, script,
+/// answer}`, run as whoever queued the call.
+pub const ANSWER_JOB: &str = "scripts.answer";
+
+/// The largest answer body handed on; a larger one is `null` with
+/// `truncated`.
+pub const ANSWER_MAX: usize = 256 * 1024;
 
 impl Host for ScriptHost<'_, '_> {
     async fn call(&mut self, op: &str, argument: Json) -> Result<Json, Refused> {
@@ -168,6 +179,97 @@ impl Host for ScriptHost<'_, '_> {
             }
         })
     }
+}
+
+impl ScriptHost<'_, '_> {
+    /// `nx.connection(name).invoke(action, input, {then})` on the server:
+    /// the call is put in the queue in the caller's transaction — made
+    /// once it is saved, not at all if it is not — and nothing waits on
+    /// the network here. Its answer goes to the server script `then` of
+    /// the same app, in a job of its own.
+    async fn queue_call(&mut self, a: &Json) -> Result<Json, Error> {
+        let name = a["connection"].as_str().ok_or_else(|| bad("connection"))?;
+        let action = a["action"].as_str().ok_or_else(|| bad("action"))?;
+        let input = match &a["input"] {
+            Json::Null => json!({}),
+            object @ Json::Object(_) => object.clone(),
+            _ => return Err(bad("input")),
+        };
+        let found = self.catalog.connection(name).ok_or_else(|| {
+            Error::new(ErrorKind::NotFound, "connection.not_found").param("connection", name)
+        })?;
+        if found.def.action(action).is_none() {
+            return Err(
+                Error::new(ErrorKind::NotFound, "connection.action_not_found")
+                    .param("action", action),
+            );
+        }
+        let may: bool = sqlx::query_scalar("SELECT meta.connection_may_call($1)")
+            .bind(found.id)
+            .fetch_one(&mut *self.conn)
+            .await
+            .map_err(internal)?;
+        if !may {
+            return Err(Error::new(ErrorKind::Forbidden, "connection.forbidden"));
+        }
+        let then = match a["then"].as_str().filter(|t| !t.is_empty()) {
+            Some(then) => {
+                if load(self.conn, self.app, then).await?.is_none() {
+                    return Err(Error::new(ErrorKind::NotValid, "script.server_not_found")
+                        .param("script", then));
+                }
+                Some(json!({ "app": self.app, "script": then }))
+            }
+            None => None,
+        };
+        if let Some(chain) = self.chain.as_deref_mut() {
+            chain.spend()?;
+        }
+        let workspace = self.catalog.workspace.id;
+        let call: i64 = sqlx::query_scalar(
+            "INSERT INTO meta.connection_call (workspace_id, connection_id, action, source, input, created_by) \
+             VALUES ($1, $2, $3, 'script', $4, (SELECT meta.ctx_user())) RETURNING id",
+        )
+        .bind(workspace)
+        .bind(found.id)
+        .bind(action)
+        .bind(&input)
+        .fetch_one(&mut *self.conn)
+        .await
+        .map_err(internal)?;
+        let mut payload = json!({ "call": call, "connection": name });
+        if let Some(then) = then {
+            payload["then"] = then;
+        }
+        no50kyear_jobs::enqueue(
+            self.conn,
+            &no50kyear_jobs::NewJob::new(Some(workspace), crate::connections::CALL_JOB, payload)
+                .attempts(crate::connections::ATTEMPTS),
+        )
+        .await
+        .map_err(internal)?;
+        Ok(json!({ "call": call }))
+    }
+}
+
+/// Runs the server script a queued call named with what the connection
+/// answered, on the transaction of the job (as whoever queued the call).
+pub async fn answer(
+    conn: &mut PgConnection,
+    catalog: &WorkspaceCatalog,
+    app: i64,
+    script: &str,
+    input: Json,
+) -> Result<Json, Error> {
+    let locale = Locale::from_code(&catalog.workspace.settings.main_locale).unwrap_or(Locale::En);
+    let mut host = ScriptHost {
+        conn,
+        catalog,
+        chain: None,
+        locale,
+        app,
+    };
+    run(&mut host, app, script, script, input).await
 }
 
 fn bad(part: &str) -> Error {
@@ -260,6 +362,9 @@ impl ScriptHost<'_, '_> {
             .await
             .map_err(internal)?;
             return Ok(Json::Null);
+        }
+        if op == "connection.queue" {
+            return self.queue_call(a).await;
         }
         let table = a["table"].as_str().ok_or_else(|| bad("table"))?;
         let records = Records::open(self.conn, self.catalog, table).await?;

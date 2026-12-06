@@ -1074,6 +1074,41 @@ async fn call(outbound: &Outbound, key: Option<&Key>, job: Job, ctx: Context) ->
         }
         Err(e) => Err(Failure::permanent(e.code)),
     };
+    // A server script's call hands its answer on (release 1.2), as whoever
+    // queued it; once, however often this runs.
+    if let Some(then) = job.payload.get("then").filter(|t| t.is_object()) {
+        let mut handed = match &answer {
+            Ok(a) => {
+                let size = a.body.to_string().len();
+                let fits = size <= no50kyear_records::scripts::ANSWER_MAX;
+                serde_json::json!({
+                    "ok": a.ok(),
+                    "status": a.status,
+                    "body": if fits { a.body.clone() } else { Value::Null },
+                    "truncated": !fits,
+                })
+            }
+            Err(e) => {
+                serde_json::json!({ "ok": false, "status": null, "body": null, "error": e.code })
+            }
+        };
+        handed["call"] = serde_json::json!(id);
+        handed["connection"] = job.payload["connection"].clone();
+        handed["action"] = serde_json::json!(action);
+        let mut tx = ctx.begin().await?;
+        no50kyear_jobs::enqueue(
+            &mut tx,
+            &no50kyear_jobs::NewJob::new(
+                Some(workspace),
+                no50kyear_records::scripts::ANSWER_JOB,
+                serde_json::json!({ "app": then["app"], "script": then["script"], "answer": handed }),
+            )
+            .key(format!("answer-{id}")),
+        )
+        .await
+        .map_err(Failure::retry)?;
+        tx.commit().await.map_err(Failure::retry)?;
+    }
     let ok = outcome.ok();
     sqlx::query(
         "UPDATE meta.connection_call SET state = CASE WHEN $2 THEN 'done' ELSE 'failed' END, \
@@ -1109,4 +1144,61 @@ async fn call(outbound: &Outbound, key: Option<&Key>, job: Job, ctx: Context) ->
     .await
     .map_err(Failure::retry)?;
     result
+}
+
+/// The handler of [`no50kyear_records::scripts::ANSWER_JOB`]: the server
+/// script a queued call named runs with what the connection answered, as
+/// whoever queued it, in a transaction of its own; a refusal is logged like
+/// any other run's.
+pub fn answer_job(
+    cache: Arc<no50kyear_catalog::CatalogCache>,
+) -> impl Fn(Job, Context) -> Pin<Box<dyn Future<Output = JobOutcome> + Send>> + Send + Sync + 'static
+{
+    move |job, ctx| {
+        let cache = cache.clone();
+        Box::pin(async move {
+            let pool = ctx.db.app.clone();
+            no50kyear_records::hooks::logging(pool, answered(&cache, job, ctx)).await
+        })
+    }
+}
+
+async fn answered(cache: &no50kyear_catalog::CatalogCache, job: Job, ctx: Context) -> JobOutcome {
+    let Some(workspace) = job.workspace_id else {
+        return Err(Failure::permanent("the job names no workspace"));
+    };
+    let (Some(app), Some(script)) = (job.payload["app"].as_i64(), job.payload["script"].as_str())
+    else {
+        return Err(Failure::permanent("the payload names no script"));
+    };
+    let mut tx = ctx.begin().await?;
+    let catalog = cache
+        .get(&mut tx, workspace)
+        .await
+        .map_err(|e| Failure::retry(e.code))?;
+    let ran = no50kyear_records::scripts::answer(
+        &mut tx,
+        &catalog,
+        app,
+        script,
+        job.payload["answer"].clone(),
+    )
+    .await;
+    match ran {
+        Ok(_) => tx.commit().await.map_err(Failure::retry),
+        Err(e) if e.kind == no50kyear_core::error::ErrorKind::Internal => {
+            Err(Failure::retry(e.code))
+        }
+        Err(e) => {
+            let message = e
+                .params
+                .iter()
+                .find(|(n, _)| *n == "message")
+                .map(|(_, m)| m.to_string());
+            Err(Failure::permanent(match message {
+                Some(m) => format!("{}: {m}", e.code),
+                None => e.code.to_string(),
+            }))
+        }
+    }
 }

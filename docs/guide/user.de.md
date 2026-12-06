@@ -988,6 +988,17 @@ Verbindung, die eine Liste liest (siehe oben) — Seite für Seite.
   Datensatz sagt, wann er geändert wurde (ein JSON Pointer auf eine Zeit
   nach RFC 3339, etwa `/updated_at`); ohne eine solche Zeit gewinnt die
   Tabelle. Jeder Konflikt wird im Protokoll des Laufs gezählt.
+- **Wenn ein Datensatz auf einer Seite fehlt** (seit 1.2): *auf der
+  anderen behalten* (Voreinstellung), *hier löschen, wenn das andere
+  System ihn nicht mehr aufführt*, oder *auf beiden Seiten löschen* (in
+  beide Richtungen; dann wählen Sie die Aktion, die einen entfernten
+  Datensatz löscht — ihr Pfad darf nur den Schlüssel nennen, etwa
+  `DELETE /items/{sku}`). Gelöscht werden hier nur Datensätze, die die
+  Synchronisierung gebracht oder zugeordnet hat, nur nach einem Lauf, der die
+  ganze Liste gelesen hat (nicht nur das seit dem letzten Geänderte), und
+  nie, wenn die Liste leer kam. Ein Datensatz, der nicht gelöscht werden
+  kann, steht im Protokoll des Laufs; es zählt, was auf beiden Seiten
+  gelöscht wurde.
 - **Die Felder, die die Synchronisierung füllt,** kann nur sie ändern,
   solange sie nur liest: im Raster, im Formular und über die API sind sie
   schreibgeschützt. Eine Synchronisierung, die schickt, lässt sie allen
@@ -1270,12 +1281,12 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
 - Drucklayouts aus Office- oder ODF-Vorlagen, andere Ausgaben als PDF,
   PDFs mit Kennwort.
 - Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer
-  Organisation oder einer Person; synchronisierte Tabellen übertragen
-  keine Löschungen.
+  Organisation oder einer Person.
 - REST-Endpunkte für Berichte, Seiten, globale Funktionen und das
   Ausführen eines Skripts; Blättern mit Offset.
 - Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
-  (Standort, Anruf); `nx.http` und `nx.connection` in Server-Skripten.
+  (Standort, Anruf); `nx.http` in Server-Skripten (`nx.connection` geht
+  dort über die Warteschlange).
 - Ein interaktives Installationsprogramm und ein MSI-Paket für Windows.
 
 **Über das Produkt hinaus:** Single Sign-on, ein zweiter Anmeldeschritt,

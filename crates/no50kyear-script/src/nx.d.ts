@@ -232,10 +232,41 @@ declare namespace nx {
    * `nx` of server scripts: records as in the browser, mail and the log;
    * no dialogs, no requests, no files (they run in the write).
    */
+  /** What a queued call hands to the script named by `then`. */
+  interface QueuedAnswer {
+    readonly call: number;
+    readonly connection: string;
+    readonly action: string;
+    /** The status is 2xx. */
+    readonly ok: boolean;
+    /** null when the other system did not answer at all. */
+    readonly status: number | null;
+    /** As in `ConnectionAnswer`; null if larger than 256 KB (`truncated`). */
+    readonly body: any;
+    readonly truncated?: boolean;
+    /** The error code when there was no answer. */
+    readonly error?: string;
+  }
+
+  interface QueuedConnection {
+    /**
+     * Puts a call of an action in the queue, made after the change is
+     * saved (not at all if it is refused). The answer goes to the server
+     * script `then` of the same app, as a `QueuedAnswer`.
+     */
+    invoke(
+      action: string,
+      input?: { [name: string]: unknown },
+      options?: { then?: string },
+    ): Promise<{ call: number }>;
+  }
+
   interface ServerApi {
     table<K extends Name>(name: K): Query<K>;
     record<K extends Name>(table: K, id: number): Promise<Record<K>>;
     mail: { send(mail: Mail): Promise<void> };
+    /** A connection of the workspace, called through the queue (since 1.2). */
+    connection(name: string): QueuedConnection;
     /** Writes to the server's log. */
     log(...values: unknown[]): void;
     Failure: FailureClass;

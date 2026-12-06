@@ -31,7 +31,7 @@ use chrono::{DateTime, Utc};
 use no50kyear_core::catalog::Sync;
 use no50kyear_core::error::{Error, ErrorKind, FieldError};
 use no50kyear_core::i18n::Locale;
-use no50kyear_core::sync::{Direction, SyncDef, Wins, instant_of, text_at};
+use no50kyear_core::sync::{Deletions, Direction, SyncDef, Wins, instant_of, text_at};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 
@@ -72,6 +72,9 @@ pub struct Run {
     /// Records sent to the other system, and conflicts met.
     pub sent: i32,
     pub conflicts: i32,
+    /// Records deleted here or there because they were gone on the other
+    /// side (release 1.2).
+    pub deleted: i32,
     pub problems: Vec<Problem>,
     /// The error code that ended it.
     pub error: Option<String>,
@@ -106,6 +109,7 @@ pub struct PageDone {
     pub unchanged: i32,
     pub sent: i32,
     pub conflicts: i32,
+    pub deleted: i32,
     pub problems: Vec<Problem>,
 }
 
@@ -155,6 +159,8 @@ pub struct Running {
     pub state: String,
     pub cursor: Option<Value>,
     pub pages: i32,
+    /// Remote records read so far.
+    pub read: i32,
     /// `pull` or `push`.
     pub phase: String,
     pub started_at: DateTime<Utc>,
@@ -219,6 +225,12 @@ impl<'a> Records<'a> {
                 if !def.placeholders_ok(&found.path) {
                     return Err(bad(FieldError::new(name, "sync.placeholder_not_sent")));
                 }
+            }
+        }
+        if def.deletions == Deletions::Both {
+            let found = def.delete.as_deref().and_then(|a| connection.def.action(a));
+            if !found.is_some_and(|a| def.key_placeholders_ok(&a.path)) {
+                return Err(bad(FieldError::new("delete", "sync.delete_not_valid")));
             }
         }
         if let Some(schedule) = &def.schedule
@@ -302,13 +314,14 @@ impl<'a> Records<'a> {
             i32,
             i32,
             i32,
+            i32,
             Value,
             Option<String>,
             DateTime<Utc>,
             Option<DateTime<Utc>>,
         );
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, trigger, state, pages, read, created, changed, unchanged, rejected, sent, conflicts, problems, error, started_at, done_at \
+            "SELECT id, trigger, state, pages, read, created, changed, unchanged, rejected, sent, conflicts, deleted, problems, error, started_at, done_at \
              FROM meta.sync_run WHERE sync_id = $1 ORDER BY id DESC LIMIT $2",
         )
         .bind(found.id)
@@ -331,6 +344,7 @@ impl<'a> Records<'a> {
                     rejected,
                     sent,
                     conflicts,
+                    deleted,
                     problems,
                     error,
                     started_at,
@@ -347,6 +361,7 @@ impl<'a> Records<'a> {
                     rejected,
                     sent,
                     conflicts,
+                    deleted,
                     problems: problems_of(&problems),
                     error,
                     started_at,
@@ -476,6 +491,144 @@ impl<'a> Records<'a> {
                 }
             }
         }
+        if !def.deletions.is_keep() {
+            // Which records the sync brought, and that they are still listed.
+            let sync = self.sync().ok_or_else(not_found)?;
+            let key_field = self
+                .table
+                .field(&def.key.field)
+                .ok_or_else(|| bad(FieldError::new("key", "sync.key_not_valid")))?;
+            let keys: Vec<String> = parsed
+                .rows
+                .iter()
+                .map(|r| r[0].trim().to_string())
+                .collect();
+            let known = known_by_key(conn, sync.id, &keys).await?;
+            for (row, key) in parsed.rows.iter().zip(&keys) {
+                if key.is_empty() || known.contains_key(key) {
+                    continue;
+                }
+                if let Some(local) = me.by_key_text(conn, key_field, key).await? {
+                    keep(conn, sync, local.id, key, Some(local.rev), row).await?;
+                }
+            }
+            listed(conn, sync.id, &keys).await?;
+        }
+        Ok(done)
+    }
+
+    /// After a run that read the whole list: the records the sync knows
+    /// whose key the other system no longer listed are deleted here, as
+    /// the sync (`Deletions::Here` and `Both`). Nothing goes when the list
+    /// was empty — an empty answer is more likely a fault than a wish. A
+    /// record that may not be deleted is a problem of the run.
+    pub async fn sync_vanished(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+        started: DateTime<Utc>,
+        read: i32,
+    ) -> Result<PageDone, Error> {
+        let mut done = PageDone::default();
+        if def.deletions.is_keep() || read == 0 {
+            return Ok(done);
+        }
+        let me = self.as_sync();
+        let sync = self.sync().ok_or_else(not_found)?;
+        let gone: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT record_id, key FROM meta.sync_record WHERE sync_id = $1 AND seen_at < $2 ORDER BY record_id",
+        )
+        .bind(sync.id)
+        .bind(started)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(internal)?;
+        for (record, key) in gone {
+            if let Some(local) = me.find(conn, record).await? {
+                match me.delete(conn, local.id, Some(local.rev)).await {
+                    Ok(()) => done.deleted += 1,
+                    Err(e) if e.kind == ErrorKind::Internal => return Err(e),
+                    Err(e) => {
+                        done.problems.push(Problem {
+                            key,
+                            field: None,
+                            code: e.code.to_string(),
+                        });
+                        continue;
+                    }
+                }
+            }
+            forget(conn, sync.id, record).await?;
+        }
+        Ok(done)
+    }
+
+    /// The records the sync knows that were deleted here, with the key
+    /// each had there, at most a batch: what `Deletions::Both` deletes
+    /// there. A record is deleted if its history ends with its deletion
+    /// and it is not found (a record brought back is a new one).
+    pub async fn sync_deleted_here(
+        &self,
+        conn: &mut PgConnection,
+        def: &SyncDef,
+    ) -> Result<Vec<Outgoing>, Error> {
+        if def.deletions != Deletions::Both || !def.direction.pushes() {
+            return Ok(Vec::new());
+        }
+        let me = self.as_sync();
+        let sync = self.sync().ok_or_else(not_found)?;
+        // The schema name is `ws_<n>` from the catalog, which checked it.
+        let sql = format!(
+            "SELECT s.record_id, s.key FROM meta.sync_record s \
+             WHERE s.sync_id = $1 AND EXISTS (SELECT 1 FROM {}.history h \
+               WHERE h.tbl = $2 AND h.rec_id = s.record_id AND h.op = 'delete') \
+             ORDER BY s.record_id LIMIT $3",
+            self.history_schema()
+        );
+        let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(sync.id)
+            .bind(self.table.id)
+            .bind(i64::from(PUSH_BATCH))
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(internal)?;
+        let mut gone = Vec::new();
+        for (record, key) in rows {
+            if me.find(conn, record).await?.is_none() {
+                gone.push(Outgoing {
+                    record,
+                    rev: 0,
+                    body: def.key_only(&key),
+                    key: Some(key),
+                });
+            }
+        }
+        Ok(gone)
+    }
+
+    /// Keeps what came of deleting records there: one the other system
+    /// deleted (or no longer had) is forgotten, a refused one is a
+    /// problem and is tried again by the next run.
+    pub async fn sync_removed(
+        &self,
+        conn: &mut PgConnection,
+        removed: &[(Outgoing, Sent)],
+    ) -> Result<PageDone, Error> {
+        let sync = self.sync().ok_or_else(not_found)?;
+        let mut done = PageDone::default();
+        for (out, what) in removed {
+            match what {
+                Sent::Taken(_) => {
+                    forget(conn, sync.id, out.record).await?;
+                    done.deleted += 1;
+                }
+                Sent::Refused(code) => done.problems.push(Problem {
+                    key: out.key.clone().unwrap_or_default(),
+                    field: None,
+                    code: code.clone(),
+                }),
+            }
+        }
         Ok(done)
     }
 
@@ -513,6 +666,11 @@ impl<'a> Records<'a> {
                 Some(k) => me.find(conn, k.record).await?,
                 None => None,
             };
+            if was.is_some() && local.is_none() && def.deletions == Deletions::Both {
+                // Deleted here: the push deletes it there, it does not
+                // come back.
+                continue;
+            }
             let local = match local {
                 Some(local) => Some(local),
                 None => me.by_key_text(conn, key_field, key).await?,
@@ -555,6 +713,9 @@ impl<'a> Records<'a> {
                     keep(conn, sync, local.id, key, rev, &texts[n]).await?;
                 }
             }
+        }
+        if !def.deletions.is_keep() {
+            listed(conn, sync.id, &keys).await?;
         }
         if taken.is_empty() {
             return Ok(done);
@@ -863,6 +1024,28 @@ async fn keep(
     Ok(())
 }
 
+/// The keys the other system listed in this run: still there.
+async fn listed(conn: &mut PgConnection, sync: i64, keys: &[String]) -> Result<(), Error> {
+    sqlx::query("UPDATE meta.sync_record SET seen_at = now() WHERE sync_id = $1 AND key = ANY($2)")
+        .bind(sync)
+        .bind(keys)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+    Ok(())
+}
+
+/// A record the sync no longer knows.
+async fn forget(conn: &mut PgConnection, sync: i64, record: i64) -> Result<(), Error> {
+    sqlx::query("DELETE FROM meta.sync_record WHERE sync_id = $1 AND record_id = $2")
+        .bind(sync)
+        .bind(record)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+    Ok(())
+}
+
 async fn announce(conn: &mut PgConnection, workspace: i64) -> Result<(), Error> {
     sqlx::query("SELECT meta.announce_definitions($1)")
         .bind(workspace)
@@ -913,21 +1096,31 @@ pub async fn status_of(conn: &mut PgConnection, id: i64) -> Result<Status, Error
 
 /// Run `id` as its job reads it; None if it is gone.
 pub async fn running(conn: &mut PgConnection, id: i64) -> Result<Option<Running>, Error> {
-    type Row = (i64, i64, String, Option<Value>, i32, String, DateTime<Utc>);
+    type Row = (
+        i64,
+        i64,
+        String,
+        Option<Value>,
+        i32,
+        i32,
+        String,
+        DateTime<Utc>,
+    );
     let row: Option<Row> = sqlx::query_as(
-        "SELECT id, sync_id, state, cursor, pages, phase, started_at FROM meta.sync_run WHERE id = $1",
+        "SELECT id, sync_id, state, cursor, pages, read, phase, started_at FROM meta.sync_run WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(internal)?;
     Ok(row.map(
-        |(id, sync_id, state, cursor, pages, phase, started_at)| Running {
+        |(id, sync_id, state, cursor, pages, read, phase, started_at)| Running {
             id,
             sync_id,
             state,
             cursor,
             pages,
+            read,
             phase,
             started_at,
         },
@@ -951,7 +1144,7 @@ pub async fn page_done(
     sqlx::query(
         "UPDATE meta.sync_run SET pages = pages + 1, read = read + $2, created = created + $3, \
            changed = changed + $4, unchanged = unchanged + $5, rejected = rejected + $6, \
-           sent = sent + $10, conflicts = conflicts + $11, \
+           sent = sent + $10, conflicts = conflicts + $11, deleted = deleted + $12, \
            problems = CASE WHEN jsonb_array_length(problems) >= $8 THEN problems \
                            ELSE (SELECT coalesce(jsonb_agg(p), '[]') FROM (SELECT p FROM jsonb_array_elements(problems || $7) p LIMIT $8) kept) END, \
            cursor = $9, done_at = now() \
@@ -968,6 +1161,7 @@ pub async fn page_done(
     .bind(next)
     .bind(done.sent)
     .bind(done.conflicts)
+    .bind(done.deleted)
     .execute(&mut *conn)
     .await
     .map_err(internal)?;

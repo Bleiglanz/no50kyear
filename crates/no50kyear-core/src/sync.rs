@@ -100,6 +100,43 @@ impl Wins {
     }
 }
 
+/// What a sync does about records that are gone on one side (release 1.2,
+/// PROGRESS Q166 (6)).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Deletions {
+    /// Nothing: a record stays on the other side.
+    #[default]
+    Keep,
+    /// A record the other system no longer lists is deleted here — only
+    /// after a run that read the whole list (not only what changed since),
+    /// and never when the list was empty.
+    Here,
+    /// That, and a record deleted here is deleted there through the
+    /// action [`SyncDef::delete`].
+    Both,
+}
+
+impl Deletions {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Deletions::Keep => "keep",
+            Deletions::Here => "here",
+            Deletions::Both => "both",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Deletions> {
+        [Deletions::Keep, Deletions::Here, Deletions::Both]
+            .into_iter()
+            .find(|w| w.as_str() == name)
+    }
+
+    pub fn is_keep(&self) -> bool {
+        *self == Deletions::Keep
+    }
+}
+
 /// A field and the place in a remote record its value comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,6 +196,13 @@ pub struct SyncDef {
     /// [`Wins::Newest`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated: Option<String>,
+    /// What is done about a record gone on one side.
+    #[serde(default, skip_serializing_if = "Deletions::is_keep")]
+    pub deletions: Deletions,
+    /// The action that deletes the remote record of a key
+    /// ([`Deletions::Both`]); a `{name}` in its path as for `update`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
 }
@@ -232,6 +276,21 @@ impl SyncDef {
         record
     }
 
+    /// A remote record that has only the key, at its place: what the
+    /// action that deletes is called with.
+    pub fn key_only(&self, key: &str) -> Value {
+        let mut record = Value::Object(Map::new());
+        put_at(&mut record, &self.key.path, Value::String(key.to_string()));
+        record
+    }
+
+    /// Whether each `{name}` in an action's path is the key, the only
+    /// value the action that deletes is called with.
+    pub fn key_placeholders_ok(&self, path: &str) -> bool {
+        placeholders(path)
+            .all(|name| format!("/{}", name.replace('~', "~0").replace('/', "~1")) == self.key.path)
+    }
+
     /// Whether each `{name}` in an action's path is a value the sync
     /// sends: the one at the place `/name`.
     pub fn placeholders_ok(&self, path: &str) -> bool {
@@ -293,6 +352,17 @@ impl SyncDef {
         if self.direction == Direction::Both && self.wins == Wins::Newest && self.updated.is_none()
         {
             return Err(FieldError::new("updated", "sync.updated_missing"));
+        }
+        match self.deletions {
+            Deletions::Keep => {}
+            Deletions::Here if self.direction.pulls() => {}
+            Deletions::Both
+                if self.direction == Direction::Both
+                    && self.delete.as_deref().is_some_and(|d| !d.is_empty()) => {}
+            Deletions::Both if self.direction == Direction::Both => {
+                return Err(FieldError::new("delete", "sync.delete_missing"));
+            }
+            _ => return Err(FieldError::new("deletions", "sync.deletions_not_valid")),
         }
         Ok(())
     }

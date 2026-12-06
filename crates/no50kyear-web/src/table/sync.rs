@@ -9,7 +9,7 @@
 
 use super::*;
 use no50kyear_core::seal::Key;
-use no50kyear_core::sync::{Direction, Mapped, Schedule, SyncDef, Wins};
+use no50kyear_core::sync::{Deletions, Direction, Mapped, Schedule, SyncDef, Wins};
 use no50kyear_jobs::{Context, Failure, Job, Outcome as JobOutcome};
 use no50kyear_records::Records;
 use no50kyear_records::connections::{self, Outcome};
@@ -70,6 +70,8 @@ fn def_of(pairs: &[(String, String)]) -> SyncDef {
         update: Some(given(pairs, "update").trim().to_string()).filter(|s| !s.is_empty()),
         wins: Wins::parse(given(pairs, "wins")).unwrap_or_default(),
         updated: Some(given(pairs, "updated").trim().to_string()).filter(|s| !s.is_empty()),
+        deletions: Deletions::parse(given(pairs, "deletions")).unwrap_or_default(),
+        delete: Some(given(pairs, "delete").trim().to_string()).filter(|s| !s.is_empty()),
         schedule: (!cron.is_empty()).then(|| Schedule {
             cron: cron.to_string(),
             time_zone: if zone.is_empty() {
@@ -101,6 +103,8 @@ fn saved(records: &Records) -> (SyncDef, bool) {
                 update: None,
                 wins: Wins::Remote,
                 updated: None,
+                deletions: Deletions::Keep,
+                delete: None,
                 schedule: None,
             },
             true,
@@ -153,6 +157,7 @@ fn runs_table(l: Locale, zone: chrono_tz::Tz, runs: &[Run]) -> Markup {
                     th { (i18n::t(l, "sync.rejected")) }
                     th { (i18n::t(l, "sync.sent")) }
                     th { (i18n::t(l, "sync.conflicts")) }
+                    th { (i18n::t(l, "sync.deleted")) }
                 } }
                 tbody {
                     @for r in runs {
@@ -187,6 +192,7 @@ fn runs_table(l: Locale, zone: chrono_tz::Tz, runs: &[Run]) -> Markup {
                             }
                             td { (n(r.sent)) }
                             td { (n(r.conflicts)) }
+                            td { (n(r.deleted)) }
                         }
                     }
                 }
@@ -247,7 +253,29 @@ fn content(place: &Place, records: &Records, shown: &Shown, problems: &Problems)
         })
         .filter(|(_, actions)| !actions.is_empty())
         .collect();
-    let offered = |name: &str| writes.iter().any(|(_, a)| a.contains(&name));
+    let deletes: Vec<(&str, Vec<&str>)> = inside
+        .plain
+        .connections()
+        .iter()
+        .map(|c| {
+            (
+                c.name.as_str(),
+                c.def
+                    .actions
+                    .iter()
+                    .filter(|a| a.method != no50kyear_core::connection::Method::Get)
+                    .map(|a| a.name.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .filter(|(_, actions)| !actions.is_empty())
+        .collect();
+    let offered = |name: &str| {
+        writes
+            .iter()
+            .chain(&deletes)
+            .any(|(_, a)| a.contains(&name))
+    };
     let me = records.as_sync();
     let keys = me.import_keys();
     let fields = me.importable();
@@ -346,12 +374,13 @@ fn content(place: &Place, records: &Records, shown: &Shown, problems: &Problems)
                 @for (name, label, chosen) in [
                     ("create", i18n::t(l, "sync.create"), d.create.as_deref().unwrap_or("")),
                     ("update", i18n::t(l, "sync.update"), d.update.as_deref().unwrap_or("")),
+                    ("delete", i18n::t(l, "sync.delete_action"), d.delete.as_deref().unwrap_or("")),
                 ] {
                     label.nx-field {
                         span.nx-field-label { (label) }
                         select name=(name) aria-invalid=[problems.field(name).is_some().then_some("true")] {
                             option value="" { (i18n::t(l, "sync.no_action")) }
-                            @for (connection, actions) in &writes {
+                            @for (connection, actions) in (if name == "delete" { &deletes } else { &writes }) {
                                 optgroup label=(connection) {
                                     @for a in actions {
                                         option value=(a) selected[*a == chosen] { (a) }
@@ -379,6 +408,19 @@ fn content(place: &Place, records: &Records, shown: &Shown, problems: &Problems)
                     }
                 }
                 (field(&i18n::t(l, "sync.updated"), "updated", "text", d.updated.as_deref().unwrap_or(""), false, problems))
+                label.nx-field {
+                    span.nx-field-label { (i18n::t(l, "sync.deletions")) }
+                    select name="deletions" aria-invalid=[problems.field("deletions").is_some().then_some("true")] {
+                        @for (value, text) in [
+                            (Deletions::Keep, i18n::t(l, "sync.deletions_keep")),
+                            (Deletions::Here, i18n::t(l, "sync.deletions_here")),
+                            (Deletions::Both, i18n::t(l, "sync.deletions_both")),
+                        ] {
+                            option value=(value.as_str()) selected[d.deletions == value] { (text) }
+                        }
+                    }
+                    (err("deletions"))
+                }
             }
             fieldset.nx-view-part {
                 legend { (i18n::t(l, "sync.schedule")) }
@@ -670,6 +712,8 @@ async fn run(
             Err(e) => return failed(&ctx, run_id, found.id, e.code).await,
         };
         let mut input = def.input.clone();
+        // Only a run that reads the whole list sees what is gone there.
+        let whole = def.since.is_none() || status.last_ok_from.is_none();
         if let (Some(param), Some(from)) = (&def.since, status.last_ok_from) {
             input.insert(param.clone(), Value::String(from.to_rfc3339()));
         }
@@ -717,7 +761,15 @@ async fn run(
         };
         let imported = async {
             let records = Records::open(&mut tx, &catalog, &table.internal_name).await?;
-            let done = records.sync_page(&mut tx, &def, &page.records).await?;
+            let mut done = records.sync_page(&mut tx, &def, &page.records).await?;
+            if page.next.is_none() && whole {
+                let read = at.read + i32::try_from(page.records.len()).unwrap_or(i32::MAX);
+                let vanished = records
+                    .sync_vanished(&mut tx, &def, at.started_at, read)
+                    .await?;
+                done.deleted += vanished.deleted;
+                done.problems.extend(vanished.problems);
+            }
             sync::page_done(
                 &mut tx,
                 run_id,
@@ -801,14 +853,22 @@ async fn push_step(
         .await?;
         return Ok(Step::Ended);
     };
+    let first = after.is_none();
     let batch = async {
         let records = Records::open(&mut tx, &catalog, &table.internal_name).await?;
-        records.sync_outgoing(&mut tx, &def, after).await
+        // The records deleted here go first, with the first batch.
+        let gone = if first {
+            records.sync_deleted_here(&mut tx, &def).await?
+        } else {
+            Vec::new()
+        };
+        let batch = records.sync_outgoing(&mut tx, &def, after).await?;
+        Ok::<_, Error>((gone, batch))
     }
     .await;
     let prepared = connections::prepare(&mut tx, &catalog, key, &def.connection).await;
     tx.rollback().await.map_err(Failure::retry)?;
-    let (batch, prepared) = match (batch, prepared) {
+    let ((gone, batch), prepared) = match (batch, prepared) {
         (Ok(batch), Ok(prepared)) => (batch, prepared),
         (Err(e), _) | (_, Err(e)) if e.kind == ErrorKind::Internal => {
             return Err(Failure::retry(e.code));
@@ -822,7 +882,37 @@ async fn push_step(
     let mut sent: Vec<(sync::Outgoing, Sent)> = Vec::new();
     let mut calls: Vec<(String, Outcome)> = Vec::new();
     let mut outage = None;
-    for out in &batch.records {
+    let mut removed: Vec<(sync::Outgoing, Sent)> = Vec::new();
+    for out in &gone {
+        let action = def.delete.clone().unwrap_or_default();
+        let (trace, answer) = no50kyear_script::connector::invoke(
+            outbound,
+            &prepared.def,
+            prepared.secret.as_deref(),
+            &action,
+            &out.body,
+        )
+        .await;
+        calls.push((action, Outcome::of(&trace, answer.as_ref().err())));
+        let what = match answer {
+            // Gone there already is as good as deleted.
+            Ok(answer) if (200..300).contains(&answer.status) || answer.status == 404 => {
+                Sent::Taken(answer.body)
+            }
+            Ok(_) => Sent::Refused(
+                Error::new(ErrorKind::Conflict, "sync.send_refused")
+                    .code
+                    .into(),
+            ),
+            Err(e) if e.code == "script.http_failed" => {
+                outage = Some(e.code);
+                break;
+            }
+            Err(e) => Sent::Refused(e.code.to_string()),
+        };
+        removed.push((out.clone(), what));
+    }
+    for out in batch.records.iter().take_while(|_| outage.is_none()) {
         let action = match out.key {
             Some(_) => def.update.clone().unwrap_or_default(),
             None => def.create.clone().unwrap_or_default(),
@@ -864,7 +954,10 @@ async fn push_step(
             .table_by_id(found.tbl_id)
             .ok_or_else(|| Error::new(ErrorKind::NotFound, "table.not_found"))?;
         let records = Records::open(&mut tx, &catalog, &table.internal_name).await?;
-        let done = records.sync_sent(&mut tx, &def, &sent).await?;
+        let mut done = records.sync_sent(&mut tx, &def, &sent).await?;
+        let deleted = records.sync_removed(&mut tx, &removed).await?;
+        done.deleted += deleted.deleted;
+        done.problems.extend(deleted.problems);
         if outage.is_some() {
             // The batch is read again: what was sent now agrees.
             sync::page_done(&mut tx, at.id, 0, &done, at.cursor.as_ref()).await?;

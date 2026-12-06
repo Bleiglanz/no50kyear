@@ -956,3 +956,181 @@ async fn a_list_is_read_page_by_page_with_an_oauth_token_and_each_request_is_log
         .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
 }
+
+/// A text as a form sends it.
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+async fn server_script(site: &Site, olga: &mut Browser, name: &str, source: &str) {
+    let made = olga
+        .post(
+            site,
+            "/w/4/a/lab/scripts",
+            &format!("name={name}&kind=server"),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    let internal = name.to_lowercase();
+    let published = olga
+        .post(
+            site,
+            &format!("/w/4/a/lab/scripts/{internal}/publish"),
+            &format!(
+                "name={name}&internal_name={internal}&rev=1&source={}",
+                encoded(source)
+            ),
+        )
+        .await;
+    assert_eq!(
+        published.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        published.body
+    );
+}
+
+/// Release 1.2 (PROGRESS Q166 (7)): a server script calls a connection
+/// through the queue — nothing goes out in the write, the call is made
+/// once it is saved, and its answer goes to another server script, which
+/// runs as whoever wrote, in a job of its own.
+#[tokio::test]
+async fn a_server_script_calls_a_connection_through_the_queue_and_gets_the_answer_later() {
+    no50kyear_records::scripts::configure(Arc::new(
+        no50kyear_script::server::Pool::new(2, no50kyear_script::server::Limits::default())
+            .await
+            .unwrap(),
+    ));
+    let (port, seen) = service().await;
+    let allow = format!("http://127.0.0.1:{port}/api");
+    let site = site_with_outbound(std::slice::from_ref(&allow)).await;
+    let mut olga = lab(&site).await;
+    olga.post(
+        &site,
+        "/w/4/settings/connections",
+        &format!("name=Stock&base_url=http%3A%2F%2F127.0.0.1%3A{port}%2Fapi"),
+    )
+    .await;
+    let saved = olga
+        .post(&site, "/w/4/settings/connections/stock", &settings(port))
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    olga.post(
+        &site,
+        "/w/4/settings/connections/stock/credentials",
+        "secret=tok-9",
+    )
+    .await;
+    server_script(
+        &site,
+        &mut olga,
+        "Ask",
+        "export default async function (input) {
+  if (input.record.fields.name === 'Nowhere') {
+    await nx.connection('stock').invoke('nothing', {});
+  }
+  const queued = await nx.connection('stock').invoke('item', { id: input.record.id }, { then: 'answered' });
+  if (typeof queued.call !== 'number') throw new Error('no call');
+}",
+    )
+    .await;
+    server_script(
+        &site,
+        &mut olga,
+        "Answered",
+        "export default async function (answer) {
+  const item = await nx.record('items', Number(answer.body.id));
+  await item.update({ name: `${item.fields.name} / ${answer.status} ${answer.ok} ${answer.body.auth}` });
+}",
+    )
+    .await;
+    let made = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/automations",
+            "name=Ask&ev.create=1&a.0.do=run_script&a.0.script=ask",
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+
+    // In the write: queued, nothing sent.
+    let record = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/records?view=all",
+            "_form=1&back=&f.name=Bolt",
+        )
+        .await;
+    assert_eq!(record.status, StatusCode::NO_CONTENT, "{}", record.body);
+    assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM meta.connection_call WHERE state = 'waiting' AND source = 'script'")
+            .await,
+        1
+    );
+    // An action the connection does not have refuses the write.
+    let refused = olga
+        .post(
+            &site,
+            "/w/4/a/lab/t/items/records?view=all",
+            "_form=1&back=&f.name=Nowhere",
+        )
+        .await;
+    assert!(refused.body.contains("has no action"), "{}", refused.body);
+    assert_eq!(site.t.count("SELECT count(*) FROM ws_4.t_1").await, 1);
+
+    // The call, then the answer to the other script.
+    let outbound = Arc::new(no50kyear_script::http::Outbound::new(&[allow]).unwrap());
+    let worker = Worker::new(
+        site.t.db.clone(),
+        Registry::new()
+            .register(
+                CALL_JOB,
+                no50kyear_web::connections::call_job(outbound, Some(test_key())),
+            )
+            .register(
+                no50kyear_records::scripts::ANSWER_JOB,
+                no50kyear_web::connections::answer_job(no50kyear_catalog::CatalogCache::new()),
+            ),
+        Options {
+            poll: std::time::Duration::from_millis(20),
+            ..Options::default()
+        },
+    );
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let running = tokio::spawn(worker.run(stopped));
+    for _ in 0..500 {
+        if site
+            .t
+            .count("SELECT count(*) FROM ws_4_v.items WHERE name LIKE '%/%'")
+            .await
+            > 0
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stop.send(true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(
+        scalar_text(&site.t, "SELECT name FROM ws_4_v.items").await,
+        "Bolt / 200 true Bearer tok-9"
+    );
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT state || ' ' || source FROM meta.connection_call"
+        )
+        .await,
+        "done script"
+    );
+}

@@ -767,6 +767,7 @@ impl<'a> Records<'a> {
                         catalog: self.catalog,
                         chain: Some(&mut *chain),
                         locale,
+                        app: self.table.app_id,
                     };
                     crate::scripts::run(&mut host, self.table.app_id, script, name, input).await?;
                 }

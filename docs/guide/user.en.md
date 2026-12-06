@@ -860,6 +860,15 @@ reads a list (see above) — page by page.
   wins* — then say where a remote record says when it changed (a JSON
   Pointer to an RFC 3339 time, such as `/updated_at`); without such a
   time the table wins. Each conflict is counted in the run's log.
+- **When a record is gone on one side** (since 1.2): *keep it on the
+  other* (the default), *delete it here when the other system no longer
+  lists it*, or *delete it on both sides* (both ways; then choose the
+  action that deletes a remote record — its path may name only the key,
+  such as `DELETE /items/{sku}`). Only records the sync brought or
+  matched are deleted here, only after a run that read the whole list
+  (not only what changed since the last one), and never when the list
+  came back empty. A record that cannot be deleted is in the run's log;
+  the log counts what was deleted on either side.
 - **The fields the sync fills** can only be changed by it while it only
   reads: in the grid, the form and through the API they are read only.
   A sync that sends leaves them to everyone except the key, which only
@@ -1113,11 +1122,12 @@ hold it). Where it does something differently or not at all:
 - Print layouts from Office or ODF templates, other outputs than PDF,
   PDFs with a password.
 - Ready-made connectors (accounting, ERP, spreadsheets), connections of
-  an organization or of a person; synced tables do not carry deletions.
+  an organization or of a person.
 - REST endpoints for reports, pages, global functions and running a
   script; offset paging.
 - Scripts that give or take roles, XML validation, device functions
-  (location, phone call); `nx.http` and `nx.connection` in server scripts.
+  (location, phone call); `nx.http` in server scripts (`nx.connection`
+  there goes through the queue).
 - An interactive installer and an MSI package for Windows.
 
 **Beyond the product:** single sign-on, a second sign-in step, comments

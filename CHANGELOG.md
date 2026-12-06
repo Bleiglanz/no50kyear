@@ -21,6 +21,12 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   fields. Migration 46.
 - **A deleted record comes back** from its history as a new record
   (administrators; pages and `POST …/records/{record}/restore`).
+- **Synced tables** carry deletions as a setting says: keep, delete here
+  what the other system no longer lists, or delete on both sides through
+  an action that deletes (migration 47).
+- **`nx.connection` in server scripts**, through the queue: the call is
+  made after the change is saved, and its answer goes to another server
+  script (`then`) in a job of its own.
 - **REST API**: file upload and download (`/files`), the saved views of
   a table and the records a view shows, a record as a PDF through a print
   layout.

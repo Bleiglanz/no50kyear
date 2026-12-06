@@ -528,6 +528,10 @@ async fn start_jobs(
                 no50kyear_web::connections::call_job(outbound.clone(), key.clone()),
             )
             .register(
+                no50kyear_records::scripts::ANSWER_JOB,
+                no50kyear_web::connections::answer_job(cache.clone()),
+            )
+            .register(
                 no50kyear_records::sync::RUN_JOB,
                 no50kyear_web::sync_job(outbound.clone(), key, cache.clone()),
             )

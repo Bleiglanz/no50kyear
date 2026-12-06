@@ -245,6 +245,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "navigation_and_switches",
         sql: include_str!("../../../migrations/0046_navigation_and_switches.sql"),
     },
+    Migration {
+        version: 47,
+        name: "sync_deletions",
+        sql: include_str!("../../../migrations/0047_sync_deletions.sql"),
+    },
 ];
 
 /// Serialises migration runs of processes that start together.

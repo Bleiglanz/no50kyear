@@ -150,7 +150,8 @@ try {
 | rest of `nx.ui` | yes | no | no |
 | `nx.files`, `nx.share`, `nx.export`, `nx.print` | yes | no | no |
 | `nx.user` | yes | no | no |
-| `nx.http`, `nx.connection` | yes | no | no |
+| `nx.http` | yes | no | no |
+| `nx.connection` | yes | no | queued (since 1.2) |
 | `nx.ai` (since 1.1) | yes | no | no |
 | `nx.mail.send` | no | no | yes |
 | `nx.log` | yes | yes | yes |
@@ -702,11 +703,25 @@ Records work as in page scripts, with these differences:
   cleaned like rich text. It counts against the workspace's mails an
   hour.
 
-There is no `nx.ui`, `nx.user`, `nx.files`, `nx.export`, `nx.print`,
-`nx.http` or `nx.connection` on the server: a request to
-another server must not hold the transaction while it waits. Use the
-automation actions “Call a webhook” and “Call a connection”, which run
-after the change is saved.
+There is no `nx.ui`, `nx.user`, `nx.files`, `nx.export`, `nx.print` or
+`nx.http` on the server: a request to another server must not hold the
+transaction while it waits. A connection is called through the queue
+instead (since 1.2):
+
+```js
+const { call } = await nx.connection('suppliers_api')
+  .invoke('availability', { number: item.fields.number }, { then: 'availability_answered' });
+```
+
+The call is made after the change is saved — not at all if it is
+refused — with the same check of who may call the connection as in page
+scripts. Its answer goes to the server script named by `then` (of the
+same app), which runs in a job of its own as the person whose change
+queued the call, with `{call, connection, action, ok, status, body}`
+(`error` instead of a status when the other system did not answer at
+all; a body over 256 KB is `null` with `truncated`). Without `then` the
+answer is only in the connection's log. The automation actions “Call a
+webhook” and “Call a connection” remain for calls that need no script.
 
 The editor checks a server script against these: it underlines
 `nx.ui`, `nx.http` and the others the server does not have.

@@ -348,6 +348,7 @@ pub async fn receive(
             catalog,
             chain: None,
             locale,
+            app: table.app_id,
         };
         let input = json!({ "hook": found.internal_name, "body": body });
         crate::scripts::run(&mut host, table.app_id, &script, &script, input).await?;

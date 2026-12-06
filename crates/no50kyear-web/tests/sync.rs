@@ -404,12 +404,18 @@ async fn a_table_takes_its_records_from_a_list_page_by_page_and_its_fields_are_t
 
 /// The other system of a sync both ways: the list as [`service`], `POST
 /// /api/items` makes an item (key `NEW-n`) and answers with it, `PUT
-/// /api/items/{sku}` changes one. What was written is noted.
+/// /api/items/{sku}` changes one, `DELETE /api/items/{sku}` takes it away.
+/// What was written is noted.
 async fn writable_service(items: Vec<Value>) -> (u16, Remote) {
     use axum::extract::{Path, RawQuery};
     use axum::routing::{get, put};
     let remote: Remote = Arc::new(Mutex::new((items, Vec::new())));
-    let (listed, made, changed) = (remote.clone(), remote.clone(), remote.clone());
+    let (listed, made, changed, removed) = (
+        remote.clone(),
+        remote.clone(),
+        remote.clone(),
+        remote.clone(),
+    );
     let app = axum::Router::new()
         .route(
             "/api/items",
@@ -461,7 +467,21 @@ async fn writable_service(items: Vec<Value>) -> (u16, Remote) {
                         StatusCode::OK
                     }
                 },
-            ),
+            )
+            .delete(move |Path(sku): Path<String>| {
+                let held = removed.clone();
+                async move {
+                    let mut held = held.lock().unwrap();
+                    held.1.push(format!("DELETE {sku}"));
+                    let before = held.0.len();
+                    held.0.retain(|i| i["sku"] != sku);
+                    if held.0.len() < before {
+                        StatusCode::NO_CONTENT
+                    } else {
+                        StatusCode::NOT_FOUND
+                    }
+                }
+            }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -719,4 +739,141 @@ async fn a_table_synced_both_ways_sends_its_changes_and_a_conflict_goes_by_the_p
         .delete(&site, "/w/4/a/lab/t/items/fields/notes?confirm=1")
         .await;
     assert!(trashed.status.is_success(), "{}", trashed.body);
+}
+
+/// Release 1.2 (PROGRESS Q166 (6)): a sync carries deletions as its
+/// setting says — a record the other system no longer lists is deleted
+/// here after a run that read the whole list, one deleted here is deleted
+/// there; an empty list deletes nothing.
+#[tokio::test]
+async fn a_sync_deletes_what_is_gone_on_the_other_side_as_its_setting_says() {
+    let (port, remote) = writable_service(items()).await;
+    let site = site_with_outbound(&[format!("http://127.0.0.1:{port}/api")]).await;
+    let mut olga = lab(&site, port).await;
+    let saved = olga
+        .post(
+            &site,
+            "/w/4/settings/connections/erp",
+            &format!(
+                "name=ERP&base_url=http%3A%2F%2F127.0.0.1%3A{port}%2Fapi&auth=none\
+                 &a.0.name=items&a.0.method=GET&a.0.path=%2Fitems&a.0.reads=page&a.0.records=data\
+                 &a.0.param=page&a.0.size_param=per_page&a.0.size=2\
+                 &a.1.name=add&a.1.method=POST&a.1.path=%2Fitems\
+                 &a.2.name=put&a.2.method=PUT&a.2.path=%2Fitems%2F%7Bsku%7D\
+                 &a.3.name=remove&a.3.method=DELETE&a.3.path=%2Fitems%2F%7Bsku%7D\
+                 &a.4.name=by_name&a.4.method=DELETE&a.4.path=%2Fitems%2F%7Bname%7D"
+            ),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let page = olga.get(&site, SYNC).await;
+    assert!(page.body.contains("name=\"deletions\""), "{}", page.body);
+    let both = format!("{BOTH}&deletions=both&delete=remove");
+    for (wrong, says) in [
+        (
+            both.replace("delete=remove", "delete="),
+            "choose the action that deletes",
+        ),
+        (
+            both.replace("delete=remove", "delete=by_name"),
+            "can only be the key",
+        ),
+        (
+            both.replace("direction=both", "direction=export"),
+            "Deleting here needs a sync that reads",
+        ),
+    ] {
+        let refused = olga.post(&site, SYNC, &wrong).await;
+        assert!(refused.body.contains(says), "{says}: {}", refused.body);
+    }
+    let saved = olga.post(&site, SYNC, &both).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    let deleted = || {
+        scalar_text(
+            &site.t,
+            "SELECT deleted::text FROM meta.sync_run ORDER BY id DESC LIMIT 1",
+        )
+    };
+    let codes = || {
+        scalar_text(
+            &site.t,
+            "SELECT string_agg(code, ',' ORDER BY code) FROM ws_4_v.items",
+        )
+    };
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    // S-4 is refused (its price is no number).
+    assert_eq!(codes().await, "B-1,N-2,R-5,W-3");
+
+    // Gone there: deleted here.
+    remote.lock().unwrap().0.retain(|i| i["sku"] != "W-3");
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(codes().await, "B-1,N-2,R-5");
+    assert_eq!(deleted().await, "1");
+
+    // Deleted here: deleted there.
+    let (id, rev) = scalar_text(
+        &site.t,
+        "SELECT id || ' ' || rev FROM ws_4_v.items WHERE code = 'R-5'",
+    )
+    .await
+    .split_once(' ')
+    .map(|(i, r)| (i.to_string(), r.to_string()))
+    .unwrap();
+    let gone = olga
+        .delete(&site, &format!("/w/4/a/lab/t/items/r/{id}?rev={rev}"))
+        .await;
+    assert!(gone.status.is_success(), "{}", gone.body);
+    remote.lock().unwrap().1.clear();
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    {
+        let held = remote.lock().unwrap();
+        assert_eq!(held.1, vec!["DELETE R-5".to_string()]);
+        assert!(held.0.iter().all(|i| i["sku"] != "R-5"));
+    }
+    assert_eq!(deleted().await, "1");
+    assert_eq!(codes().await, "B-1,N-2");
+
+    // An empty list is no reason to delete everything.
+    remote.lock().unwrap().0.clear();
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(deleted().await, "0");
+    assert_eq!(codes().await, "B-1,N-2");
+
+    // Kept: nothing is deleted on either side.
+    remote
+        .lock()
+        .unwrap()
+        .0
+        .push(json!({"sku": "B-1", "name": "Bolt", "price": 0.5}));
+    let saved = olga.post(&site, SYNC, BOTH).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(deleted().await, "0");
+    assert_eq!(codes().await, "B-1,N-2");
+
+    // A sync that only reads deletes here what is no longer listed: N-2
+    // now, a new one once it is gone too.
+    remote
+        .lock()
+        .unwrap()
+        .0
+        .push(json!({"sku": "Z-9", "name": "Zip", "price": 1}));
+    let import = "source=erp%2Fitems&key=code&key_path=%2Fsku&map.name=%2Fname&map.price=%2Fprice&map.notes=\
+        &direction=import&deletions=here&cron=&time_zone=UTC&enabled=1";
+    let saved = olga.post(&site, SYNC, import).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(codes().await, "B-1,Z-9");
+    assert_eq!(deleted().await, "1");
+    remote.lock().unwrap().0.retain(|i| i["sku"] != "Z-9");
+    olga.post(&site, &format!("{SYNC}/run"), "").await;
+    run_syncs(&site, port).await;
+    assert_eq!(codes().await, "B-1");
+    assert_eq!(deleted().await, "1");
 }

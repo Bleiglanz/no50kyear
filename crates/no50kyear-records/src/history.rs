@@ -136,7 +136,7 @@ fn stored(ty: FieldType, text: Option<&str>) -> Value {
 }
 
 impl<'a> Records<'a> {
-    fn history_schema(&self) -> &'a str {
+    pub(crate) fn history_schema(&self) -> &'a str {
         &self.catalog.workspace.schema_name
     }
 
