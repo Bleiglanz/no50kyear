@@ -4,6 +4,7 @@
 
 mod bootstrap;
 mod settings;
+mod setup;
 #[cfg(windows)]
 mod winservice;
 
@@ -167,6 +168,8 @@ enum Command {
         #[arg(long, conflicts_with = "replace")]
         adopt: bool,
     },
+    /// Install by questions: write the configuration, prepare the database, make the first administrator
+    Setup,
     /// Run as a Windows service: install, uninstall, or run (what the service manager starts)
     #[cfg(windows)]
     #[command(subcommand)]
@@ -1736,6 +1739,16 @@ fn service(
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Before there is a configuration: setup writes it.
+    if matches!(cli.command, Command::Setup) {
+        return match setup::run(cli.config.as_deref()).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(Failure(code, message)) => {
+                eprint!("{message}");
+                ExitCode::from(code)
+            }
+        };
+    }
     let (config, origin) = match settings::load(cli.config.as_deref()) {
         Ok(found) => found,
         Err(e) => {
@@ -1801,6 +1814,7 @@ async fn main() -> ExitCode {
         Command::Admin { task } => admin(&config, task).await,
         #[cfg(windows)]
         Command::Service(command) => service(&config, cli.config.as_deref(), command),
+        Command::Setup => Ok(()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

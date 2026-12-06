@@ -104,11 +104,12 @@ fn temp_file(name: &str, content: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn help_lists_the_nine_subcommands() {
+fn help_lists_the_ten_subcommands() {
     let (code, out, _) = run(no50kyear().arg("--help"));
     assert_eq!(code, 0);
     for name in [
         "serve", "worker", "init", "doctor", "migrate", "backup", "bundle", "restore", "admin",
+        "setup",
     ] {
         assert!(
             out.lines().any(|l| l.trim_start().starts_with(name)),
@@ -1333,4 +1334,81 @@ fn an_app_is_exported_as_a_bundle_and_restored_as_a_workspace_of_its_own() {
         );
     }
     let _ = std::fs::remove_file(&bundle);
+}
+
+/// Release 1.3 (PROGRESS Q167 (8)): `setup` asks its questions (here from a
+/// pipe), writes the configuration file, prepares a new database through
+/// `init` and prints the first administrator's password once; a second run
+/// over the same file refuses.
+#[test]
+fn setup_writes_the_configuration_and_prepares_the_database() {
+    let t = block(TestDb::migrated());
+    let name = format!("{}_setup", t.name);
+    let dir = std::env::temp_dir().join(format!("no50kyear-setup-{}", t.name));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("etc").join("no50kyear.toml");
+    let data = dir.join("data");
+    // Data directory, listen, public address, server, port, database,
+    // superuser, administrator. The database settings of the test server
+    // come from the environment, which goes before the file.
+    let answers = format!(
+        "{}\n127.0.0.1:8099\n\n\n\n{name}\n\nroot@example.org\n",
+        data.display()
+    );
+    let setup = |answers: &str| {
+        let mut c = no50kyear_for_new_database(&t, &name);
+        with_superuser(&mut c)
+            .arg("--config")
+            .arg(&file)
+            .arg("setup");
+        let mut child = c
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(answers.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            text(&out.stdout),
+            text(&out.stderr),
+        )
+    };
+    let (code, out, err) = setup(&answers);
+    assert_eq!(code, 0, "{out}{err}");
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(written.contains(&format!("name = \"{name}\"")), "{written}");
+    assert!(written.contains("listen = \"127.0.0.1:8099\""), "{written}");
+    assert!(
+        !written.contains("password"),
+        "no password in the file: {written}"
+    );
+    assert!(out.contains(&format!("created database {name}")), "{out}");
+    assert!(
+        out.contains("created the first administrator root@example.org"),
+        "{out}"
+    );
+    let password = out
+        .split("with the password\n\n    ")
+        .nth(1)
+        .and_then(|rest| rest.lines().next())
+        .expect("the password, once");
+    assert!(password.len() >= 16, "{password}");
+    let (code, out, _) = run(no50kyear_for_new_database(&t, &name)
+        .arg("--config")
+        .arg(&file)
+        .arg("doctor"));
+    assert_eq!(code, 0, "{out}");
+    // The file is there: setup does not write over it.
+    let (code, _, err) = setup(&answers);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("is there already"), "{err}");
+    block(t.superuser_sql(&format!("DROP DATABASE \"{name}\" WITH (FORCE)")));
+    let _ = std::fs::remove_dir_all(&dir);
 }

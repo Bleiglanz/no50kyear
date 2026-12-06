@@ -67,6 +67,21 @@ else is fetched, neither while installing nor while it runs: the pages
 load their scripts, styles, fonts and the editor from the program itself.
 A map needs a tile source you name (“Maps”).
 
+**By questions** (since 1.3, every platform): with PostgreSQL 18 running
+and the program in place, `no50kyear setup` asks for the data directory,
+the address to listen on, the database server and name, a superuser for
+that one run and the first administrator's address. It writes the
+configuration file (no password in it; `--config` names where, else it
+asks, defaulting to `/etc/no50kyear/no50kyear.toml`,
+`/usr/local/etc/no50kyear/no50kyear.toml` or
+`C:\ProgramData\no50kyear\no50kyear.toml`), runs `init` (the role
+passwords are made and kept in the data directory), prints the first
+administrator's generated password once, and on Windows offers to
+install the service. The superuser's password is typed visibly; set
+`NO50KYEAR_DB_SUPERUSER_PASSWORD` before to avoid that. It refuses to
+write over a configuration file that is there. The answers can come
+from a pipe, one line each.
+
 Releases before 1.2 have the Linux x86_64 files only; to build the
 program yourself: `cargo build --release --locked -p no50kyear-cli --features s3`
 (without the feature: no S3) with the
@@ -964,8 +979,7 @@ What has been checked, and what is left, is in `docs/security-review.md`;
 What a release keeps stable for programs, scripts and backups, and how
 something is deprecated, is in [`docs/versioning.md`](../versioning.md).
 
-An interactive installer (the Debian package has `setup-local.sh`), an
-MSI package and the Windows Event Log (the service logs to a file),
+An MSI package and the Windows Event Log (the service logs to a file),
 signed releases. The Windows and macOS programs are tested as services
 by the workflow `platforms.yml`; the one for Linux on aarch64 is built
 and checked to start, not tested as a service.

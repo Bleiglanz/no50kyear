@@ -1338,7 +1338,8 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
   Organisation oder einer Person.
 - Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
   (Standort, Anruf).
-- Ein interaktives Installationsprogramm und ein MSI-Paket für Windows.
+- Ein MSI-Paket für Windows (das Programm richtet sich mit Fragen selbst
+  ein: `no50kyear setup`, Betriebshandbuch).
 
 **Über das Produkt hinaus:** Single Sign-on, ein zweiter Anmeldeschritt,
 Kommentare und Erwähnungen, geplante Automationen, eingehende und

@@ -52,7 +52,7 @@ One program, one PostgreSQL database, nothing else to run.
 - **Connect** — a REST API with keys and an OpenAPI description (records
   and structure), readable views in the database and an optional
   read-only database login for reporting tools.
-- **Run** — `init`, `doctor`, `migrate`, `backup`, `restore`, `bundle` in
+- **Run** — `setup`, `init`, `doctor`, `migrate`, `backup`, `restore`, `bundle` in
   the same program; nightly backups; a container image, a Debian package,
   systemd and launchd units; metrics for Prometheus.
 

@@ -1171,7 +1171,8 @@ hold it). Where it does something differently or not at all:
   an organization or of a person.
 - Scripts that give or take roles, XML validation, device functions
   (location, phone call).
-- An interactive installer and an MSI package for Windows.
+- An MSI package for Windows (the program installs itself by questions:
+  `no50kyear setup`, operator guide).
 
 **Beyond the product:** single sign-on, a second sign-in step, comments
 and mentions, scheduled automations, inbound and outbound webhooks,
