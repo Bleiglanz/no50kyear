@@ -17,11 +17,11 @@ rand = "0.10.4"
 sha2 = "0.11.1"
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 futures-util = "0.3"
-no50kyear-jobs = { version = "1.1.0", path = "../no50kyear-jobs" }
-no50kyear-auth = { version = "1.1.0", path = "../no50kyear-auth" }
-no50kyear-catalog = { version = "1.1.0", path = "../no50kyear-catalog" }
-no50kyear-query = { version = "1.1.0", path = "../no50kyear-query" }
-no50kyear-core = { version = "1.1.0", path = "../no50kyear-core" }
+no50kyear-jobs = { version = "1.1.1", path = "../no50kyear-jobs" }
+no50kyear-auth = { version = "1.1.1", path = "../no50kyear-auth" }
+no50kyear-catalog = { version = "1.1.1", path = "../no50kyear-catalog" }
+no50kyear-query = { version = "1.1.1", path = "../no50kyear-query" }
+no50kyear-core = { version = "1.1.1", path = "../no50kyear-core" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "json", "chrono"] }

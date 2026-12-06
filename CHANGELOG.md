@@ -4,7 +4,7 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 1.1.1 — 2026-12-06
 
 - **Claude as the language model** of the AI module: with
   `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment the server

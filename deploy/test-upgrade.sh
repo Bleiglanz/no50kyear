@@ -72,7 +72,7 @@ case "$("$OLD" --version | awk '{print $2}')" in
   0.8.0|0.8.1) OLD_AT=35 ;;
   0.9.0) OLD_AT=36 ;;
   1.0.0) OLD_AT=43 ;;
-  1.1.0) OLD_AT=44 ;;
+  1.1.0|1.1.1) OLD_AT=44 ;;
   *) echo "FAIL $OLD is not a release this test knows"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
@@ -166,7 +166,12 @@ echo; echo "## this binary migrates it"
 check "a dump of the old database is taken" pg_dump -Fc -f "$STATE/before.dump" "$DB_URL"
 check "migrate" "$NEW" migrate
 PRE=$(ls "$STATE"/data/backups/before-migration-*/ws_"$WS"-*.zip 2>/dev/null | head -1)
-check "migrate wrote a backup of the workspace first" test -s "$PRE"
+# A release without a migration (a patch) has nothing to back up before.
+if [ "$OLD_AT" = "$NEW_AT" ]; then
+  check "migrate has nothing to do and backs nothing up" test -z "$PRE"
+else
+  check "migrate wrote a backup of the workspace first" test -s "$PRE"
+fi
 check "the database is at migration $NEW_AT" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = "$NEW_AT"
 check "doctor finds nothing wrong" "$NEW" doctor
 snapshot > "$STATE/after"
@@ -227,9 +232,15 @@ echo; echo "## and back: rollback by restore"
 # The old program must not run on what it does not know.
 "$OLD" serve >"$STATE/refused.log" 2>&1 &
 REFUSED=$!
-if wait_http "$URL/healthz" 5; then bad "the old program serves the migrated database"; else ok "the old program refuses the migrated database"; fi
-kill "$REFUSED" 2>/dev/null; wait "$REFUSED" 2>/dev/null
-check "and says why" grep -q "this release knows only up to" "$STATE/refused.log"
+if [ "$OLD_AT" = "$NEW_AT" ]; then
+  # Same migrations: the old program may serve it, which is the way back.
+  if wait_http "$URL/healthz" 5; then ok "the old program serves the database of the same migrations"; else bad "the old program refuses a database of its own migrations"; fi
+  kill "$REFUSED" 2>/dev/null; wait "$REFUSED" 2>/dev/null
+else
+  if wait_http "$URL/healthz" 5; then bad "the old program serves the migrated database"; else ok "the old program refuses the migrated database"; fi
+  kill "$REFUSED" 2>/dev/null; wait "$REFUSED" 2>/dev/null
+  check "and says why" grep -q "this release knows only up to" "$STATE/refused.log"
+fi
 psql "$ADMIN_URL" -q -c 'DROP DATABASE no50kyear_upgrade WITH (FORCE)' >/dev/null
 check "the dump is restored" pg_restore --create --exit-on-error -d "$ADMIN_URL" "$STATE/before.dump"
 check "the database is at migration $OLD_AT again" test "$(q 'SELECT max(version) FROM meta.schema_migration')" = "$OLD_AT"
@@ -241,7 +252,12 @@ check "the items are shown by the old program" sh -c "curl -sS -b '$JAR' '$URL$A
 stop
 # The backup `migrate` wrote before it changed anything: the old program
 # reads it, as a new workspace beside the original.
-check "the old program restores the backup migrate wrote" "$OLD" restore "$PRE" --organization "$ORG" --as admin@example.org --name Restored
+if [ "$OLD_AT" = "$NEW_AT" ]; then
+  # No backup before a migration: the one this binary wrote afterwards.
+  check "the old program restores the backup this binary wrote" "$OLD" restore "$STATE/after.zip" --organization "$ORG" --as admin@example.org --name Restored
+else
+  check "the old program restores the backup migrate wrote" "$OLD" restore "$PRE" --organization "$ORG" --as admin@example.org --name Restored
+fi
 WS2=$(q "SELECT max(id) FROM meta.workspace")
 grep -E '^(rows|names|translations|rules) ' "$STATE/before" > "$STATE/before.some"
 snapshot "$WS2" | grep -E '^(rows|names|translations|rules) ' > "$STATE/restored.some"
