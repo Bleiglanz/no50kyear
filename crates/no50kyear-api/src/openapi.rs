@@ -145,6 +145,7 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
                             { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Words to search for." },
                             { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 500, "default": 50 } },
                             { "name": "after", "in": "query", "schema": { "type": "string" }, "description": "'next' of the page before." },
+                            { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 10000 }, "description": "Records left out before the page (since 1.3); not with 'after'." },
                         ],
                         "responses": { "200": answer(json!({ "type": "object", "properties": {
                             "records": { "type": "array", "items": record }, "next": { "type": "string", "nullable": true } } })), "default": error },
@@ -224,6 +225,19 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
                 } }),
             );
             paths.insert(
+                format!("{tables}/views/{{view}}/print/{{layout}}"),
+                json!({ "get": {
+                    "tags": tag, "summary": "A report: the records a view shows, each through a print layout, as one PDF (since 1.3)",
+                    "description": "At most 200 records; a view's filter narrows it.",
+                    "parameters": [
+                        { "name": "view", "in": "path", "required": true, "schema": { "type": "string" } },
+                        { "name": "layout", "in": "path", "required": true, "schema": { "type": "string" } },
+                        { "name": "attach", "in": "query", "schema": { "type": "boolean" }, "description": "The PDFs each record holds after its document." },
+                    ],
+                    "responses": { "200": { "description": "The PDF", "content": { "application/pdf": { "schema": { "type": "string", "format": "binary" } } } }, "default": error },
+                } }),
+            );
+            paths.insert(
                 format!("{base}/{{record}}/restore"),
                 json!({ "parameters": id, "post": {
                     "tags": tag, "summary": "Bring a deleted record back as a new record",
@@ -268,6 +282,43 @@ pub async fn document(mut caller: Caller) -> Result<Response, ApiError> {
                 } }),
             );
         }
+    }
+    // Scripts and pages of the modules (release 1.3).
+    for app in catalog
+        .apps()
+        .iter()
+        .filter(|a| a.visible_to(&caller.tokens))
+    {
+        let root = format!("/api/v1/workspace/{ws}/modules/{}", app.internal_name);
+        let tag = json!(["Scripts and pages"]);
+        let object = json!({ "description": "OK", "content": { "application/json": { "schema": { "type": "object" } } } });
+        let named = |name: &str| json!({ "name": name, "in": "path", "required": true, "schema": { "type": "string" } });
+        paths.insert(
+            format!("{root}/scripts"),
+            json!({ "get": { "tags": tag, "summary": "The published scripts of the module", "responses": { "200": object, "default": error } } }),
+        );
+        paths.insert(
+            format!("{root}/scripts/{{script}}"),
+            json!({ "get": { "tags": tag, "summary": "A published script with its source", "parameters": [named("script")], "responses": { "200": object, "default": error } } }),
+        );
+        paths.insert(
+            format!("{root}/scripts/{{script}}/run"),
+            json!({ "post": {
+                "tags": tag, "summary": "Run a server script as the key",
+                "description": "The body is the script's input; the answer is {\"result\": what it returns}. What it throws undoes its writes.",
+                "parameters": [named("script")],
+                "requestBody": { "content": { "application/json": { "schema": {} } } },
+                "responses": { "200": object, "default": error },
+            } }),
+        );
+        paths.insert(
+            format!("{root}/pages"),
+            json!({ "get": { "tags": tag, "summary": "The pages of the module the key may open", "responses": { "200": object, "default": error } } }),
+        );
+        paths.insert(
+            format!("{root}/pages/{{page}}"),
+            json!({ "get": { "tags": tag, "summary": "A page with its components and their settings", "parameters": [named("page")], "responses": { "200": object, "default": error } } }),
+        );
     }
     // Files (release 1.2): an upload, then its number in a file field.
     paths.insert(

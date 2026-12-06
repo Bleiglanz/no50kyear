@@ -168,6 +168,29 @@ async fn files_views_and_prints_are_reached_through_the_api() {
     assert!(printed.body.starts_with("%PDF"));
     let (status, _) = get(&site, &viewer, &format!("{TABLE}/records/1/print/nothing")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // A report (release 1.3): every record of a view through the layout, one PDF.
+    let report = reader
+        .send_raw(
+            &site,
+            Method::GET,
+            &format!("{TABLE}/views/by_stock/print/sheet"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(report.status, StatusCode::OK, "{}", report.body);
+    assert_eq!(report.header("content-type"), "application/pdf");
+    assert!(report.body.starts_with("%PDF"));
+    assert!(
+        report.body.matches("/Type /Page\n").count() + report.body.matches("/Type/Page/").count()
+            >= 3
+            || report.body.len() > printed.body.len(),
+        "three records, more than one"
+    );
+    for wrong in ["by_stock/print/nothing", "nothing/print/sheet"] {
+        let (status, _) = get(&site, &viewer, &format!("{TABLE}/views/{wrong}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{wrong}");
+    }
 
     // The API description names them.
     let (_, described) = get(&site, &viewer, &format!("{API}/openapi.json")).await;
@@ -176,6 +199,9 @@ async fn files_views_and_prints_are_reached_through_the_api() {
         "/api/v1/workspace/4/files/{file}",
         "/api/v1/workspace/4/modules/lab/tables/items/views/{view}/records",
         "/api/v1/workspace/4/modules/lab/tables/items/records/{record}/print/{layout}",
+        "/api/v1/workspace/4/modules/lab/tables/items/views/{view}/print/{layout}",
+        "/api/v1/workspace/4/modules/lab/scripts/{script}/run",
+        "/api/v1/workspace/4/modules/lab/pages/{page}",
     ] {
         assert!(described.contains(&format!("\"{path}\"")), "{path}");
     }

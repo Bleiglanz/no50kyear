@@ -402,18 +402,51 @@ async fn a_key_reads_and_writes_records_with_the_rights_of_its_role() {
     )
     .await;
     assert!(names(&list).is_empty());
-    let (status, body) = call(
+    // Offset paging (release 1.3): in the same order, the same rules.
+    let (status, list) = call(
         &site,
         &reader,
         Method::GET,
-        &format!("{RECORDS}?offset=10"),
+        &format!("{RECORDS}?sort=-name&limit=1&offset=1"),
         None,
     )
     .await;
-    assert_eq!(
-        (status, &body["error"]["code"]),
-        (StatusCode::BAD_REQUEST, &json!("api.no_offset"))
-    );
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(names(&list), ["Nut"]);
+    let (_, list) = call(
+        &site,
+        &reader,
+        Method::GET,
+        &format!("{RECORDS}?sort=-name&limit=5&offset=2"),
+        None,
+    )
+    .await;
+    assert_eq!(names(&list), ["Bolt"]);
+    assert!(list["next"].is_null());
+    let (_, list) = call(
+        &site,
+        &reader,
+        Method::GET,
+        &format!("{RECORDS}?sort=-name&offset=3"),
+        None,
+    )
+    .await;
+    assert!(names(&list).is_empty());
+    for wrong in ["offset=-1", "offset=10001", "offset=1&after=abc"] {
+        let (status, body) = call(
+            &site,
+            &reader,
+            Method::GET,
+            &format!("{RECORDS}?{wrong}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            (status, &body["error"]["code"]),
+            (StatusCode::BAD_REQUEST, &json!("api.offset_not_valid")),
+            "{wrong}"
+        );
+    }
 
     // One record; a change needs the revision it is made against, or "override".
     let (status, one) = call(&site, &reader, Method::GET, &format!("{RECORDS}/2"), None).await;

@@ -26,6 +26,7 @@ mod mcp;
 mod openapi;
 pub mod print;
 mod records;
+mod scripts;
 mod structure;
 mod views;
 
@@ -199,6 +200,31 @@ pub fn router(state: ApiState) -> Router {
         .route(
             &format!("{table}/views/{{view}}/records"),
             get(views::records),
+        )
+        .route(
+            &format!("{table}/views/{{view}}/print/{{layout}}"),
+            get(views::report),
+        )
+        // Release 1.3: scripts and pages of an app.
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}/scripts",
+            get(scripts::list),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}/scripts/{script}",
+            get(scripts::one),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}/scripts/{script}/run",
+            post(scripts::run),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}/pages",
+            get(scripts::pages),
+        )
+        .route(
+            "/api/v1/workspace/{ws}/modules/{app}/pages/{page}",
+            get(scripts::page),
         )
         .route("/api/v1/workspace/{ws}/files", post(files::upload))
         .route("/api/v1/workspace/{ws}/files/{file}", get(files::download))

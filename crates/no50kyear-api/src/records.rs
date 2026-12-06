@@ -166,10 +166,14 @@ pub struct Listed {
     /// Words to search for.
     #[serde(default)]
     q: Option<String>,
-    /// Not offered: pages are continued with `after`.
+    /// Records to leave out before the page (release 1.3), at most
+    /// `OFFSET_MAX`; not together with `after`.
     #[serde(default)]
     offset: Option<String>,
 }
+
+/// The most records an `offset` leaves out: they are read to be left out.
+pub const OFFSET_MAX: u32 = 10_000;
 
 pub async fn list(
     mut caller: Caller,
@@ -179,9 +183,17 @@ pub async fn list(
     let catalog = caller.catalog.clone();
     let done = async {
         let mut records = open(&mut caller, &catalog, &app, &table).await?;
-        if listed.offset.is_some() {
-            return Err(Error::new(ErrorKind::BadRequest, "api.no_offset"));
-        }
+        let offset = match listed.offset.as_deref().filter(|o| !o.is_empty()) {
+            None => 0,
+            Some(text) => text
+                .parse::<u32>()
+                .ok()
+                .filter(|o| *o <= OFFSET_MAX && listed.after.as_deref().is_none_or(str::is_empty))
+                .ok_or_else(|| {
+                    Error::new(ErrorKind::BadRequest, "api.offset_not_valid")
+                        .param("max", OFFSET_MAX)
+                })?,
+        };
         let filter = match listed.filter.as_deref().filter(|f| !f.is_empty()) {
             None => None,
             Some(text) => {
@@ -235,7 +247,21 @@ pub async fn list(
             .fields
             .as_deref()
             .map(|names| names.split(',').map(|n| n.trim().to_string()).collect());
-        let page = records.page(&mut caller.tx, &request).await?;
+        let page = if offset == 0 {
+            records.page(&mut caller.tx, &request).await?
+        } else {
+            match records.skip(&mut caller.tx, &request, offset).await? {
+                Some(after) => {
+                    records
+                        .page(&mut caller.tx, &PageRequest { after, ..request })
+                        .await?
+                }
+                None => no50kyear_records::Page {
+                    records: Vec::new(),
+                    next: None,
+                },
+            }
+        };
         Ok(json!({
             "records": page.records.iter().map(|r| shown(&records, r, only.as_deref())).collect::<Vec<_>>(),
             "next": page.next,

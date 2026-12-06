@@ -158,3 +158,94 @@ pub async fn print(
     );
     Ok((StatusCode::OK, headers, pdf).into_response())
 }
+
+/// The most records a view prints through the API at once (release 1.3);
+/// the pages hand more to a job.
+const REPORT_MAX: usize = 200;
+
+/// `GET …/views/{view}/print/{layout}` (release 1.3): the records the view
+/// shows, in its order, each through the layout, as one PDF — a report.
+/// More than `REPORT_MAX` records is refused; a view's filter narrows it.
+pub async fn report(
+    State(state): State<ApiState>,
+    mut caller: Caller,
+    Path((_, app, table, view, layout)): Path<(String, String, String, String, String)>,
+    Query(printing): Query<Printing>,
+) -> Answer {
+    let catalog = caller.catalog.clone();
+    let (locale, zone) = (caller.locale, caller.zone());
+    let made = async {
+        let files = state
+            .files
+            .clone()
+            .ok_or_else(|| Error::new(ErrorKind::Conflict, "file.no_store"))?;
+        let records = open(&mut caller, &catalog, &app, &table).await?;
+        let found = catalog.view(records.table().id, &view).ok_or_else(|| {
+            Error::new(ErrorKind::NotFound, "view.not_found").param("view", &view)
+        })?;
+        let usable = records.usable_print(&layout)?;
+        let def = usable
+            .definition()
+            .ok_or_else(|| Error::new(ErrorKind::BadRequest, "request.not_valid"))?;
+        let view_def = found.definition();
+        let mut keys = view_def.sort.iter().map(|k| (k.field.clone(), k.desc));
+        let first = keys.next();
+        let request = PageRequest {
+            descending: first.as_ref().is_some_and(|(_, d)| *d),
+            sort: first.map(|(name, _)| name),
+            then: keys.collect(),
+            filter: view_def.filter.clone(),
+            after: None,
+            limit: REPORT_MAX as u32 + 1,
+        };
+        let page = records.page(&mut caller.tx, &request).await?;
+        if page.records.len() > REPORT_MAX {
+            return Err(
+                Error::new(ErrorKind::NotValid, "print.too_many_records").param("max", REPORT_MAX)
+            );
+        }
+        let mut parts = Vec::with_capacity(page.records.len());
+        for record in &page.records {
+            let (printed, _) = crate::print::printed(
+                &files,
+                &mut caller.tx,
+                &catalog,
+                &records,
+                &def,
+                record.id,
+                locale,
+                zone,
+                printing.attach,
+            )
+            .await?;
+            parts.push(printed.pdf);
+        }
+        if parts.is_empty() {
+            return Err(Error::new(ErrorKind::NotFound, "print.no_records"));
+        }
+        let pdf = tokio::task::spawn_blocking(move || no50kyear_pdf::join(&parts))
+            .await
+            .map_err(Error::internal)?
+            .map_err(Error::internal)?;
+        Ok::<_, Error>((
+            pdf,
+            format!("{}-{}.pdf", found.internal_name, usable.internal_name),
+        ))
+    }
+    .await;
+    let (pdf, name) = made.map_err(|e| caller.fail(e))?;
+    let mut headers = HeaderMap::new();
+    let mut set = |key, value: &str| {
+        if let Ok(value) = HeaderValue::from_str(value) {
+            headers.insert(key, value);
+        }
+    };
+    set(CONTENT_TYPE, "application/pdf");
+    set(CACHE_CONTROL, "private, no-store");
+    set(X_CONTENT_TYPE_OPTIONS, "nosniff");
+    set(
+        CONTENT_DISPOSITION,
+        &format!("attachment; filename=\"{name}\""),
+    );
+    Ok((StatusCode::OK, headers, pdf).into_response())
+}

@@ -1100,7 +1100,10 @@ release keeps stable is in [versions and compatibility](../versioning.md).
 
 - **“API keys”** (workspace settings): a key with a role, for the REST
   API under `/api/v1/workspace/<n>`. The page of the key's API
-  description (OpenAPI) lists what it can do.
+  description (OpenAPI) lists what it can do. Since 1.3 it also prints a
+  view through a print layout as one PDF (a report), lists the pages and
+  published scripts of a module, runs a server script as the key, and
+  pages a list by `offset` as well as by `after`.
 - **An AI assistant** (since 1.1): a key with “May be used by an AI
   assistant” lets an assistant that speaks MCP (Model Context Protocol)
   read and write the records the key's role may, at
@@ -1152,8 +1155,6 @@ hold it). Where it does something differently or not at all:
   PDFs with a password.
 - Ready-made connectors (accounting, ERP, spreadsheets), connections of
   an organization or of a person.
-- REST endpoints for reports, pages, global functions and running a
-  script; offset paging.
 - Scripts that give or take roles, XML validation, device functions
   (location, phone call); `nx.http` in server scripts (`nx.connection`
   there goes through the queue).

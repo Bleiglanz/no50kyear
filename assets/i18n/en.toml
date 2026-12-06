@@ -846,6 +846,7 @@ not_allowed = "Only administrators of the workspace see its backups."
 not_confirmed = "Tick the box that says what replacing means."
 
 [error.print]
+no_records = "The view shows no records to print."
 not_found = "This print layout does not exist, or you may not print with it."
 too_many = "This table has as many print layouts as it can have."
 too_many_records = "A view prints at most {max} records at once; a filter narrows it."
@@ -1586,7 +1587,7 @@ structure_not_valid = "The request does not describe the structure as the API ex
 key_needed = "This address needs an API key: send it as “Authorization: Bearer <key>”."
 too_many_requests = "Too many requests with this key. Try again in a moment."
 fields_needed = "The request needs an object “fields” with the values by the internal names of the fields."
-no_offset = "There is no “offset”: continue a list with “after” and the “next” of the page before."
+offset_not_valid = "“offset” is a whole number up to {max}, and not together with “after”."
 batch_size = "The request needs between 1 and 500 records."
 rev_needed = "Say which revision the change is made against (“_expected.rev” in the body, or “rev” in the address for a deletion), or send “override” to change the record whatever it is now."
 id_needed = "Every record of the request needs its “id”."

@@ -141,6 +141,7 @@ against.
 |---|---|
 | `limit` | Records on the page, 1 to 500; default 50. |
 | `after` | The `next` of the page before. |
+| `offset` | Since 1.3: records left out before the page, 0 to 10 000; not together with `after`. |
 | `sort` | Internal names, separated by commas; `-` in front for descending: `sort=-stock,name`. |
 | `filter` | A condition: an expression of the expression AST v1 (`docs/spec/expression-ast-v1.schema.json`), as JSON or as base64url of the JSON (without padding). |
 | `where` | Fields equal to values: a JSON object of internal names and values in their JSON form; `null` means empty. All must hold. Together with `filter`, both must hold. |
@@ -151,8 +152,13 @@ against.
 { "records": [ { "id": 3, "rev": 1, "…": "…" } ], "next": "…" }
 ```
 
-`next` is `null` on the last page. Pages are continued only by `after`
-(keyset paging): `offset` is refused with `400` (`api.no_offset`).
+`next` is `null` on the last page. Continue a list with `after` (keyset
+paging): a page stays right when records are added or removed meanwhile.
+Since 1.3 a page can also be asked for by its place, `offset=200&limit=50`:
+the records before it are read in the same order and left out, so an
+offset costs as much as reading them, and is at most 10 000. `offset`
+with `after` is `400` (`api.offset_not_valid`); an offset past the end
+gives an empty page.
 
 A filter that names a field the key may not read, or that is not a valid
 expression, is `400`. An example filter, "stock greater than 8":
@@ -367,6 +373,15 @@ The record through one of the table's print layouts the key may use, as
 `application/pdf`; `?attach=true` puts the PDFs the record holds after
 it. The same document the pages print.
 
+### `GET …/views/{view}/print/{layout}` — a report (since 1.3)
+
+The records the view shows, in its order and with its filter, each
+through the print layout, one after the other as one `application/pdf`
+(`?attach=true` as for one record). At most 200 records: more is `422`
+(`print.too_many_records`) — the view's filter narrows it, or the pages
+print more as a job. A view that shows no record is `404`
+(`print.no_records`).
+
 ### `POST /api/v1/workspace/{ws}/files?name=…` — upload a file
 
 The content is the body (any type; what it is is found out from the
@@ -382,6 +397,40 @@ The content, as an attachment, for a key that uploaded it, administers
 the workspace, or reads a record that holds it (or a folder of the
 documents area it is in); `404` (`file.not_found`) for everyone else,
 whether it exists or not.
+
+## Scripts and pages (since 1.3)
+
+### `GET …/modules/{app}/scripts` — the published scripts
+
+`{"scripts": [{"name", "label", "kind", "version"}]}`: every script of
+the module with a published version — global functions (`globals`),
+page scripts, buttons, server scripts and components. Drafts are never
+listed.
+
+### `GET …/modules/{app}/scripts/{script}` — one with its source
+
+The same and `"source"`: the text of the published version, as a page
+loads it.
+
+### `POST …/modules/{app}/scripts/{script}/run` — run a server script
+
+Only a published script of the kind `server`, and only where the
+operator has switched server scripts on (`script.server_off` otherwise).
+The body (JSON, up to 256 KB; empty is `null`) is the script's input;
+the answer is `{"result": …}`, what the script returns. It runs as the
+key, in one transaction: its `nx` reads and writes what the key may, its
+writes set automations going, and what it throws undoes them all (`422`,
+`script.server_failed` with its message; `script.server_limit` when it
+runs too long). Another script, or none, is `404`.
+
+### `GET …/modules/{app}/pages` and `…/pages/{page}` — pages
+
+The pages of the module the key may open (`name`, `label`, `hidden`),
+and one of them with its components (`id`, `parent`, `slot`,
+`position`, `width`, `kind`, `settings` as stored — internal names of
+the tables, views and fields they show). The records a component shows
+are read through the records and views above. A page the key may not
+open is `404`.
 
 ## Values
 
@@ -595,7 +644,7 @@ request one); for `500` the message names it and the cause is in the log.
 
 | Status | Meaning |
 |---|---|
-| `400` | The request cannot be read: a missing `rev`, a bad filter, `offset`, a batch of the wrong size. |
+| `400` | The request cannot be read: a missing `rev`, a bad filter, a bad `offset`, a batch of the wrong size. |
 | `401` | No key, a wrong or revoked key (`api.key_needed`); the answer has `WWW-Authenticate: Bearer`. |
 | `403` | The rules, the field roles or the scope do not allow it. |
 | `404` | The workspace, module, table or record is not there, or not for this key. |
@@ -617,6 +666,9 @@ with a plain-text answer.
 | Requests per key | 600 a minute, up to 100 at once; then `429` (`api.too_many_requests`). |
 | Wrong keys | Counted per client address like failed sign-ins; after too many, `429` for a while. |
 | Records on a page | 1 to 500, default 50. |
+| `offset` | 0 to 10 000. |
+| Records in a report | 200. |
+| Input of a script run | 256 KB. |
 | Records in one create, change or upsert | 1 to 500 (`api.batch_size`). |
 | History entries on a page | 1 to 200, default 100. |
 | CSV import | 20 000 rows and 200 columns in one request. |

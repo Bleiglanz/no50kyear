@@ -846,6 +846,7 @@ not_allowed = "Nur Administratoren des Arbeitsbereichs sehen seine Sicherungen."
 not_confirmed = "Bitte das Kästchen ankreuzen, das sagt, was Ersetzen bedeutet."
 
 [error.print]
+no_records = "Die Ansicht zeigt keine Datensätze zum Drucken."
 not_found = "Dieses Drucklayout gibt es nicht, oder Sie dürfen damit nicht drucken."
 too_many = "Diese Tabelle hat so viele Drucklayouts, wie sie haben kann."
 too_many_records = "Eine Ansicht druckt höchstens {max} Datensätze auf einmal; ein Filter grenzt sie ein."
@@ -1586,7 +1587,7 @@ structure_not_valid = "Die Anfrage beschreibt die Struktur nicht so, wie die API
 key_needed = "Diese Adresse braucht einen API-Schlüssel: Senden Sie ihn als „Authorization: Bearer <Schlüssel>“."
 too_many_requests = "Zu viele Anfragen mit diesem Schlüssel. Versuchen Sie es gleich noch einmal."
 fields_needed = "Die Anfrage braucht ein Objekt „fields“ mit den Werten unter den internen Namen der Felder."
-no_offset = "Es gibt kein „offset“: Setzen Sie eine Liste mit „after“ und dem „next“ der Seite davor fort."
+offset_not_valid = "„offset“ ist eine ganze Zahl bis {max}, und nicht zusammen mit „after“."
 batch_size = "Die Anfrage braucht zwischen 1 und 500 Datensätze."
 rev_needed = "Geben Sie an, gegen welche Revision geändert wird („_expected.rev“ im Rumpf, beim Löschen „rev“ in der Adresse), oder senden Sie „override“, um den Datensatz in jedem Fall zu ändern."
 id_needed = "Jeder Datensatz der Anfrage braucht seine „id“."

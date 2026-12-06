@@ -1011,6 +1011,41 @@ impl<'a> Records<'a> {
         Ok(Page { records, next })
     }
 
+    /// Where a page `offset` records into the list begins (release 1.3):
+    /// the cursor of the record before it, found by paging through the
+    /// records before it the way `page` does — so the order, the filter and
+    /// the rules are those of the page. `Ok(None)`: the list ends before.
+    pub async fn skip(
+        &self,
+        conn: &mut PgConnection,
+        request: &PageRequest,
+        offset: u32,
+    ) -> Result<Option<Option<String>>, Error> {
+        let mut left = offset;
+        let mut after = request.after.clone();
+        while left > 0 {
+            let step = PageRequest {
+                after: after.clone(),
+                limit: left.min(PAGE_MAX),
+                ..request.clone()
+            };
+            let page = self.page(conn, &step).await?;
+            left -= (page.records.len() as u32).min(left);
+            if left > 0 && page.next.is_none() {
+                return Ok(None);
+            }
+            if page.records.is_empty() {
+                return Ok(None);
+            }
+            after = page.next;
+            if after.is_none() {
+                // The records before were the last: nothing is left after them.
+                return Ok(None);
+            }
+        }
+        Ok(Some(after))
+    }
+
     // ------------------------------------------------------------ writing
 
     /// A page in an order of several keys. One statement; the cursor holds

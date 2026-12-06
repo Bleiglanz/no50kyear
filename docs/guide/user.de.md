@@ -1266,7 +1266,11 @@ drei Dokumente gibt es nur auf Englisch.
   Bestätigung; jeder Aufruf steht im Sicherheitsprotokoll.
 - **API-Schlüssel** (Einstellungen des Arbeitsbereichs): ein Schlüssel
   mit einer Rolle für die REST-API unter `/api/v1/workspace/<n>`. Die
-  API-Beschreibung des Schlüssels (OpenAPI) listet, was er kann.
+  API-Beschreibung des Schlüssels (OpenAPI) listet, was er kann. Seit 1.3
+  druckt sie auch eine Ansicht durch ein Drucklayout als ein PDF (einen
+  Bericht), listet die Seiten und veröffentlichten Skripte eines Moduls,
+  führt ein Server-Skript als der Schlüssel aus und blättert eine Liste
+  mit `offset` wie mit `after`.
 - **Die Struktur-API:** Ein Schlüssel mit der Rolle Administrator kann
   zusätzlich den Bereich „Struktur“ bekommen. Er legt dann über die API
   Module, Tabellen und Felder an und ändert sie
@@ -1318,8 +1322,6 @@ Tests, die sie halten). Wo es etwas anders oder gar nicht macht:
   PDFs mit Kennwort.
 - Fertige Konnektoren (Buchhaltung, ERP, Tabellen), Verbindungen einer
   Organisation oder einer Person.
-- REST-Endpunkte für Berichte, Seiten, globale Funktionen und das
-  Ausführen eines Skripts; Blättern mit Offset.
 - Skripte, die Rollen geben oder nehmen, XML-Prüfung, Gerätefunktionen
   (Standort, Anruf); `nx.http` in Server-Skripten (`nx.connection` geht
   dort über die Warteschlange).

@@ -10,6 +10,11 @@ behind it are in `docs/PROGRESS.md`; what is built and what is not, in
   data answers at `/p/{token}/data/records.xlsx` too.
 - **Choice options as JSON**: “Add several” takes a JSON list of labels
   or of objects with `label`, `color` and `icon`.
+- **More of the REST API**: `offset` paging beside `after`; a view
+  through a print layout as one PDF (`…/views/{view}/print/{layout}`);
+  the published scripts of a module with their source, and its pages
+  with their components; `POST …/scripts/{script}/run` runs a server
+  script as the key.
 
 ## 1.2.0 — 2026-12-06
 

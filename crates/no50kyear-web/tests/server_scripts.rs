@@ -281,6 +281,151 @@ async fn a_server_script_works_in_the_write_and_for_a_webhook() {
         spun.body
     );
     assert!(spun.body.contains("script.server_limit"), "{}", spun.body);
+
+    // Through the API (release 1.3): scripts are listed and read, a server
+    // script runs as the key — what a viewer's key may not write, it may
+    // not write through a script either.
+    let key = |olga: &mut Browser, name: &'static str, role: &'static str| {
+        let site = &site;
+        let mut olga = olga.clone();
+        async move {
+            let made = olga
+                .post(
+                    site,
+                    "/w/4/settings/api-keys",
+                    &format!("name={name}&base_role={role}"),
+                )
+                .await;
+            assert_eq!(made.status, StatusCode::OK, "{}", made.body);
+            let at = made
+                .body
+                .find("id=\"nx-api-key\"")
+                .expect("the key is shown");
+            let rest = &made.body[at..];
+            let from = rest.find("<code>").unwrap() + 6;
+            let secret = rest[from..from + rest[from..].find('<').unwrap()].to_string();
+            Browser::default().with("authorization", &format!("Bearer {secret}"))
+        }
+    };
+    let mut editor = key(&mut olga, "Writer", "editor").await;
+    let mut viewer = key(&mut olga, "Reader", "viewer").await;
+    const API: &str = "/api/v1/workspace/4/modules/lab";
+    let listed = viewer
+        .send_raw(&site, Method::GET, &format!("{API}/scripts"), None, false)
+        .await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+    for name in ["\"restock\"", "\"intake\"", "\"globals\""] {
+        assert!(listed.body.contains(name), "{name}: {}", listed.body);
+    }
+    let one = viewer
+        .send_raw(
+            &site,
+            Method::GET,
+            &format!("{API}/scripts/globals"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(one.status, StatusCode::OK, "{}", one.body);
+    assert!(one.body.contains("export const total"), "{}", one.body);
+    let run = |name: &str| format!("{API}/scripts/{name}/run");
+    let ran = editor
+        .json(
+            &site,
+            Method::POST,
+            &run("intake"),
+            r#"{"body": {"name": "Washer", "stock": 3}}"#,
+        )
+        .await;
+    assert_eq!(ran.status, StatusCode::OK, "{}", ran.body);
+    assert!(ran.body.contains("\"result\""), "{}", ran.body);
+    assert_eq!(
+        scalar_text(
+            &site.t,
+            "SELECT i.stock || ' ' || u.display_name FROM ws_4_v.items i JOIN meta.usr u ON u.id = i.created_by WHERE i.name = 'Washer'"
+        )
+        .await,
+        "3 Writer"
+    );
+    let refused = viewer
+        .json(
+            &site,
+            Method::POST,
+            &run("intake"),
+            r#"{"body": {"name": "Spring", "stock": 1}}"#,
+        )
+        .await;
+    assert!(refused.status.is_client_error(), "{}", refused.body);
+    assert_eq!(
+        site.t
+            .count("SELECT count(*) FROM ws_4_v.items WHERE name = 'Spring'")
+            .await,
+        0
+    );
+    let spun = editor.json(&site, Method::POST, &run("spin"), "{}").await;
+    assert_eq!(
+        spun.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        spun.body
+    );
+    // Only published server scripts run; nothing else is found.
+    for name in ["globals", "nothing"] {
+        let missing = editor.json(&site, Method::POST, &run(name), "{}").await;
+        assert_eq!(
+            missing.status,
+            StatusCode::NOT_FOUND,
+            "{name}: {}",
+            missing.body
+        );
+    }
+
+    // Pages: those the key may open, one with its components.
+    let made = olga
+        .post(&site, &format!("{APP}/pages"), "name=Stock")
+        .await;
+    assert_eq!(made.status, StatusCode::NO_CONTENT, "{}", made.body);
+    let added = olga
+        .post(&site, &format!("{APP}/pages/stock/components"), "kind=text")
+        .await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    let page = viewer
+        .send_raw(
+            &site,
+            Method::GET,
+            &format!("{API}/pages/stock"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    assert!(page.body.contains("\"kind\":\"text\""), "{}", page.body);
+    let rev = site
+        .t
+        .count("SELECT rev FROM meta.page WHERE internal_name = 'stock'")
+        .await;
+    let limited = olga
+        .put(
+            &site,
+            &format!("{APP}/pages/stock"),
+            &format!("rev={rev}&name=Stock&internal_name=stock&roles_limit=1"),
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::NO_CONTENT, "{}", limited.body);
+    let pages = viewer
+        .send_raw(&site, Method::GET, &format!("{API}/pages"), None, false)
+        .await;
+    assert!(!pages.body.contains("stock"), "{}", pages.body);
+    let page = viewer
+        .send_raw(
+            &site,
+            Method::GET,
+            &format!("{API}/pages/stock"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(page.status, StatusCode::NOT_FOUND, "{}", page.body);
 }
 
 /// A scheduled automation hands each record its condition finds to a
