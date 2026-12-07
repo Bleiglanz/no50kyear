@@ -35,7 +35,11 @@ fn usable(grid: &Grid) -> Vec<(String, String)> {
     grid.records
         .readable()
         .into_iter()
-        .filter(|f| f.physical_column.is_some() && no50kyear_core::expr::Ty::of(f.ty).is_some())
+        .filter(|f| {
+            f.physical_column.is_some()
+                && no50kyear_core::expr::Ty::of(f.ty)
+                    .is_some_and(no50kyear_records::views::shown_plainly)
+        })
         .map(|f| (f.internal_name.clone(), f.name.clone()))
         .collect()
 }

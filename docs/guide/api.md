@@ -409,8 +409,8 @@ listed.
 
 ### `GET …/modules/{app}/scripts/{script}` — one with its source
 
-The same and `"source"`: the text of the published version, as a page
-loads it.
+The same and `"source"`: the text of the published version — the module
+alone; the global functions are the script `globals`, read the same way.
 
 ### `POST …/modules/{app}/scripts/{script}/run` — run a server script
 

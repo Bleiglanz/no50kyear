@@ -1246,17 +1246,35 @@ async fn requested(outbound: &Outbound, job: Job, ctx: Context) -> JobOutcome {
     if then.is_null() {
         return Ok(());
     }
-    let mut tx = ctx.begin().await?;
-    no50kyear_jobs::enqueue(
-        &mut tx,
-        &no50kyear_jobs::NewJob::new(
-            job.workspace_id,
-            no50kyear_records::scripts::ANSWER_JOB,
-            serde_json::json!({ "app": then["app"], "script": then["script"], "answer": handed }),
-        )
-        .key(format!("http-{}", job.id)),
+    let answer = no50kyear_jobs::NewJob::new(
+        job.workspace_id,
+        no50kyear_records::scripts::ANSWER_JOB,
+        serde_json::json!({ "app": then["app"], "script": then["script"], "answer": handed }),
     )
-    .await
-    .map_err(Failure::retry)?;
-    tx.commit().await.map_err(Failure::retry)
+    .key(format!("http-{}", job.id));
+    // The request is made and this job is not tried again: the hand-over
+    // is tried here a few times, and if it never succeeds the job fails
+    // with a reason that the jobs page shows, instead of a retry that
+    // would never come.
+    let mut last = String::new();
+    for attempt in 0..3u64 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(500 * attempt)).await;
+        }
+        let handed_over = async {
+            let mut tx = ctx.begin().await.map_err(|f| format!("{f:?}"))?;
+            no50kyear_jobs::enqueue(&mut tx, &answer)
+                .await
+                .map_err(|e| e.to_string())?;
+            tx.commit().await.map_err(|e| e.to_string())
+        }
+        .await;
+        match handed_over {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
+        }
+    }
+    Err(Failure::permanent(format!(
+        "the request was made, but its answer could not be handed to the script `then`: {last}"
+    )))
 }

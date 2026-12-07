@@ -229,11 +229,7 @@ declare namespace nx {
     html?: string;
   }
 
-  /**
-   * `nx` of server scripts: records as in the browser, mail and the log;
-   * no dialogs, no requests, no files (they run in the write).
-   */
-  /** What a queued call hands to the script named by `then`. */
+  /** What a queued request hands to the script named by `then` (since 1.3). */
   interface QueuedHttpAnswer {
     readonly url: string;
     /** The status is 2xx. */
@@ -248,6 +244,7 @@ declare namespace nx {
     readonly error?: string;
   }
 
+  /** What a queued call hands to the script named by `then`. */
   interface QueuedAnswer {
     readonly call: number;
     readonly connection: string;
@@ -276,6 +273,11 @@ declare namespace nx {
     ): Promise<{ call: number }>;
   }
 
+  /**
+   * `nx` of server scripts: records as in the browser, mail, the log, and
+   * connections and requests through the queue (made after the write is
+   * saved); no dialogs and no files (they run in the write).
+   */
   interface ServerApi {
     table<K extends Name>(name: K): Query<K>;
     record<K extends Name>(table: K, id: number): Promise<Record<K>>;

@@ -256,8 +256,6 @@ impl Records<'_> {
     }
 }
 
-/// The data of a link as CSV, as an export writes it: a byte order mark,
-/// a head of labels, a cell that a spreadsheet would run disarmed.
 /// The records of a link as a workbook (release 1.3): one sheet, the
 /// head in bold, numbers and truth values typed, text never a formula.
 pub fn data_xlsx(head: &[String], rows: &[Vec<serde_json::Value>]) -> Result<Vec<u8>, Error> {
@@ -289,8 +287,12 @@ pub fn data_xlsx(head: &[String], rows: &[Vec<serde_json::Value>]) -> Result<Vec
                 }
                 serde_json::Value::Bool(b) => sheet.write_boolean(row, column, *b),
                 // Written as text whatever it starts with: never a formula.
-                serde_json::Value::String(s) => sheet.write_string(row, column, s),
-                other => sheet.write_string(row, column, other.to_string()),
+                serde_json::Value::String(s) => {
+                    sheet.write_string(row, column, crate::export::cell_text(s))
+                }
+                other => {
+                    sheet.write_string(row, column, crate::export::cell_text(&other.to_string()))
+                }
             }
             .map_err(failed)?;
         }

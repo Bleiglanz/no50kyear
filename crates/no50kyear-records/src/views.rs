@@ -108,9 +108,21 @@ impl ViewFormulas {
     }
 }
 
+/// Whether a value of this type is shown as it is: a text, a number, a
+/// truth value, a day, a time or a moment. Choices, people, links,
+/// locations and appointments hold ids or parts that need names, so a
+/// calculated column of a view neither reads nor gives them.
+pub fn shown_plainly(ty: no50kyear_core::expr::Ty) -> bool {
+    use no50kyear_core::expr::Ty;
+    matches!(
+        ty,
+        Ty::Text | Ty::Number | Ty::Bool | Ty::Date | Ty::Time | Ty::Datetime
+    )
+}
+
 impl Records<'_> {
     /// The types the formulas of a view may read: the readable fields with
-    /// a value of their own and a type the evaluator knows.
+    /// a value of their own and a type shown as it is.
     fn formula_fields(&self) -> (no50kyear_core::expr::Types, Vec<(i64, String)>) {
         let mut own = std::collections::HashMap::new();
         let mut fields = Vec::new();
@@ -118,7 +130,8 @@ impl Records<'_> {
             if field.physical_column.is_none() {
                 continue;
             }
-            let Some(ty) = no50kyear_core::expr::Ty::of(field.ty) else {
+            let Some(ty) = no50kyear_core::expr::Ty::of(field.ty).filter(|t| shown_plainly(*t))
+            else {
                 continue;
             };
             own.insert(
@@ -201,11 +214,14 @@ impl Records<'_> {
             &no50kyear_core::expr::Record::default(),
             &self.table.internal_name,
         )
-        .is_ok()
+        .is_ok_and(|(ty, _)| shown_plainly(ty))
     }
 
     /// Checks a definition against the table as the caller sees it.
-    fn check_view(&self, def: &ViewDef) -> Result<(), Error> {
+    /// `stored`: the calculated columns the view has now. They are not
+    /// checked again: a field one of them names may be gone since, and the
+    /// view must still be saved (such a column shows nothing).
+    fn check_view(&self, def: &ViewDef, stored: &[ComputedColumn]) -> Result<(), Error> {
         let fields = self.readable();
         let known = |name: &str| fields.iter().copied().find(|f| f.internal_name == name);
         let mut problems = Vec::new();
@@ -219,7 +235,11 @@ impl Records<'_> {
             }
             seen.push(&column.field);
         }
-        if def.computed.len() > COMPUTED_MAX || !def.computed.iter().all(|c| self.computed_fits(c))
+        if def.computed.len() > COMPUTED_MAX
+            || !def
+                .computed
+                .iter()
+                .all(|c| stored.contains(c) || self.computed_fits(c))
         {
             problems.push(FieldError::new("computed", "view.computed_not_valid"));
         }
@@ -554,7 +574,7 @@ impl Records<'_> {
             return Err(forbidden());
         }
         let name = Self::checked_name(&input.name)?;
-        self.check_view(&input.def)?;
+        self.check_view(&input.def, &[])?;
         let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM meta.view WHERE tbl_id = $1")
             .bind(self.table.id)
             .fetch_one(&mut *conn)
@@ -623,7 +643,7 @@ impl Records<'_> {
         }
         let current = self.catalog.view(self.table.id, view).ok_or_else(no_view)?;
         let name = Self::checked_name(&input.name)?;
-        self.check_view(&input.def)?;
+        self.check_view(&input.def, &current.definition().computed)?;
         let given = input.internal_name.trim();
         let internal_name = if given.is_empty() || given == current.internal_name {
             current.internal_name.clone()

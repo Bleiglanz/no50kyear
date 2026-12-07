@@ -4,6 +4,29 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
+## Unreleased
+
+Fixes from an independent review of 1.3:
+
+- `no50kyear setup` stops when its input ends before a question without
+  a default (it asked again forever), and a failed `init` leaves no
+  configuration file behind, so that setup can run again.
+- A calculated column of a view whose field is gone no longer stops the
+  view from being saved; it shows nothing. Calculated columns read and
+  give only texts, numbers, yes / no, dates, times and moments (a choice
+  or a person showed its internal id); times are formatted.
+- Two linked records changed in place at once in one form are saved
+  apart (each sent the other's values).
+- “Add several” reads labels that start with a bracket (“[A] Urgent”)
+  as lines again; only text that begins like JSON is taken as JSON.
+- Excel downloads (exports and public links) cut a text longer than a
+  cell holds (32 767 characters) instead of failing.
+- The answer of a server script's `nx.http` that cannot be handed to its
+  `then` script is tried again a few times and otherwise named in the
+  failed job.
+- A calendar or Gantt chart on a page follows `at` and `span` of the
+  page's address, as in its own view (it always showed today).
+
 ## 1.3.0 — 2026-12-06
 
 - **Public view links as Excel**: a link made to give its records as

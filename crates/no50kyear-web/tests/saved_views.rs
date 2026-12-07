@@ -733,6 +733,35 @@ async fn a_view_has_calculated_columns_of_its_own() {
         .await;
     assert_eq!(not_hers.status, StatusCode::FORBIDDEN);
 
+    // A choice holds ids: no column reads it (it would show numbers).
+    let choice = olga
+        .put(
+            &site,
+            &format!("{VIEW}/computed/new"),
+            &format!("rev={r}&label=Kind&n.k=field&n.v=kind"),
+        )
+        .await;
+    assert_eq!(
+        choice.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        choice.body
+    );
+
+    // A column whose field is gone since shows nothing, and the view is
+    // still saved and its columns removed.
+    site.t
+        .superuser_sql(
+            "UPDATE meta.view SET def = jsonb_set(def, '{computed,1}', \
+               replace(replace((def->'computed'->0)::text, '\"stock\"', '\"gone\"'), 'Double', 'Gone')::jsonb) \
+             WHERE internal_name = 'all' AND workspace_id = 4; \
+             UPDATE meta.workspace SET structure_rev = structure_rev + 1 WHERE id = 4",
+        )
+        .await;
+    let page = olga.get(&site, &format!("{VIEW}?sort=name")).await;
+    assert!(page.body.contains(">Gone</th>"), "{}", page.body);
+    let r = rev().await;
+
     // Saving the settings keeps it; removing takes it away.
     let kept = olga
         .put(
@@ -754,6 +783,8 @@ async fn a_view_has_calculated_columns_of_its_own() {
         olga.get(&site, &format!("{VIEW}/computed/3")).await.status,
         StatusCode::NOT_FOUND
     );
+    let removed = olga.delete(&site, &format!("{VIEW}/computed/1")).await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.body);
     let removed = olga.delete(&site, &format!("{VIEW}/computed/0")).await;
     assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.body);
     assert_eq!(

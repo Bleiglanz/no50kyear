@@ -61,8 +61,15 @@ impl Asking<'_> {
             .read_line(&mut line)
             .map_err(|e| Failure(1, format!("cannot read the answer: {e}\n")))?;
         if read == 0 {
-            // The input ended: what is left takes its defaults.
+            // The input ended: what is left takes its defaults, and a
+            // question without one cannot be answered any more.
             writeln!(self.output).ok();
+            if default.is_empty() {
+                return Err(Failure(
+                    EXIT_CONFIG,
+                    format!("the input ended before \"{question}\" was answered\n"),
+                ));
+            }
         }
         let answer = line.trim();
         Ok(if answer.is_empty() {
@@ -262,7 +269,11 @@ async fn install(config: &Path, answers: &Answers, password: String) -> Result<(
         answers.admin_email.clone(),
         Secret::new(admin_password.clone()),
     ));
-    bootstrap::run(&loaded).await?;
+    // A failed init leaves no file behind, so that setup can run again.
+    if let Err(failure) = bootstrap::run(&loaded).await {
+        let _ = std::fs::remove_file(config);
+        return Err(failure);
+    }
     println!(
         "\nThe first administrator is {} with the password\n\n    {admin_password}\n\n\
          It is shown this once: sign in with it and change it.",
@@ -343,5 +354,20 @@ mod tests {
         let said = String::from_utf8(output).unwrap();
         assert!(said.contains("A port is a number"), "{said}");
         assert!(said.contains("That is not an e-mail address."), "{said}");
+    }
+
+    #[test]
+    fn input_that_ends_before_a_question_without_default_is_an_error() {
+        let mut input: &[u8] = b"\n\n\n";
+        let mut output = Vec::new();
+        let mut asking = Asking {
+            input: &mut input,
+            output: &mut output,
+        };
+        let Err(Failure(code, message)) = ask_all(&mut asking) else {
+            panic!("the questions went on without input")
+        };
+        assert_eq!(code, EXIT_CONFIG);
+        assert!(message.contains("input ended"), "{message}");
     }
 }

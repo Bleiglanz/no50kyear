@@ -1150,7 +1150,17 @@ impl FieldForm {
         // Or (release 1.3) a JSON list of labels or of objects with `label`,
         // `color` and `icon`, checked by the engine like rows.
         let bulk = form.options_bulk.trim();
-        let new: Vec<(String, String, String)> = if bulk.starts_with('[') {
+        // JSON is meant when `[` is followed by `"`, `{` or `]`: "[A] Urgent"
+        // is lines like any other text, `["S",` broken JSON that is refused.
+        let lines = |bulk: &str| -> Vec<(String, String, String)> {
+            bulk.lines()
+                .map(|l| (l.to_string(), String::new(), String::new()))
+                .collect()
+        };
+        let json = bulk
+            .strip_prefix('[')
+            .is_some_and(|rest| rest.trim_start().starts_with(['"', '{', ']']));
+        let new: Vec<(String, String, String)> = if json {
             #[derive(serde::Deserialize)]
             #[serde(untagged)]
             enum Given {
@@ -1177,9 +1187,7 @@ impl FieldForm {
                 }
             }
         } else {
-            bulk.lines()
-                .map(|l| (l.to_string(), String::new(), String::new()))
-                .collect()
+            lines(bulk)
         };
         for (label, color, icon) in new
             .into_iter()

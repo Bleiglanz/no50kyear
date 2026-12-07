@@ -6,8 +6,8 @@
 //! - `GET …/modules/{app}/scripts`: the scripts of the app with a published
 //!   version — name, label, kind, version.
 //! - `GET …/modules/{app}/scripts/{script}`: one of them with the source of
-//!   its published version: the same text a page loads (global functions
-//!   included), never a draft.
+//!   its published version (the module alone: the app's global functions
+//!   are the script `globals`, read like any other), never a draft.
 //! - `POST …/modules/{app}/scripts/{script}/run`: a server script run with
 //!   the JSON body as its input, as the key, in the key's transaction —
 //!   through `no50kyear_records::scripts::run`, like an automation's or an
@@ -68,16 +68,15 @@ pub async fn one(
             .script(app.id, &script)
             .filter(|s| s.published > 0)
             .ok_or_else(|| no_script(&script))?;
-        // The published version as the key reads it (row-level security).
-        let source: Option<String> = sqlx::query_scalar(
-            "SELECT v.source FROM meta.js_version v WHERE v.module_id = $1 AND v.version = $2",
-        )
-        .bind(found.id)
-        .bind(found.published)
-        .fetch_optional(&mut *caller.tx)
-        .await
-        .map_err(Error::internal)?;
-        let source = source.ok_or_else(|| no_script(&script))?;
+        // The published version as the key reads it (row-level security),
+        // through the scripts' service like the pages.
+        let module = no50kyear_script::find(&mut caller.tx, app.id, &script)
+            .await
+            .map_err(|_| no_script(&script))?;
+        let source = no50kyear_script::version(&mut caller.tx, &module, Some(found.published))
+            .await
+            .map_err(|_| no_script(&script))?
+            .source;
         Ok::<_, Error>(json!({
             "name": found.internal_name,
             "label": found.name,

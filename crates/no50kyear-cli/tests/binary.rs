@@ -1410,5 +1410,29 @@ fn setup_writes_the_configuration_and_prepares_the_database() {
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("is there already"), "{err}");
     block(t.superuser_sql(&format!("DROP DATABASE \"{name}\" WITH (FORCE)")));
+
+    // A wrong superuser password: init fails, and the file is gone again.
+    let other = dir.join("other.toml");
+    let mut c = no50kyear_for_new_database(&t, &format!("{name}_2"));
+    with_superuser(&mut c)
+        .env("NO50KYEAR_DB_SUPERUSER_PASSWORD", "not the password")
+        .arg("--config")
+        .arg(&other)
+        .arg("setup");
+    let mut child = c
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(answers.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out.stdout));
+    assert!(!other.exists(), "the file of a failed setup is left");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1116,7 +1116,13 @@ fn computed_text(
         Ty::Datetime => chrono::DateTime::parse_from_rfc3339(&text).map_or(text, |t| {
             no50kyear_core::format::instant(l, t.with_timezone(&chrono::Utc), zone)
         }),
-        _ => text,
+        Ty::Time => chrono::NaiveTime::parse_from_str(&text, "%H:%M:%S")
+            .or_else(|_| chrono::NaiveTime::parse_from_str(&text, "%H:%M"))
+            .map_or(text, no50kyear_core::format::time),
+        Ty::Text => text,
+        // Ids and parts that need names: never shown raw (the formulas
+        // cannot give them, `views::shown_plainly`).
+        _ => String::new(),
     }
 }
 
@@ -1665,6 +1671,10 @@ pub(crate) struct OnPage<'q> {
     /// (field, test, value as typed) of every filter with a value.
     pub(crate) filters: Vec<(String, String, String)>,
     pub(crate) rows: u32,
+    /// Where a calendar or Gantt chart stands (`at`, `span` of the page's
+    /// address), as in the view's own address.
+    pub(crate) at: Option<String>,
+    pub(crate) span: Option<String>,
 }
 
 /// The view of a component, with its filter and the page's filters as
@@ -1716,6 +1726,8 @@ async fn open_on_page<'a>(
             expr.map(|e| URL_SAFE_NO_PAD.encode(e.to_string()))
                 .unwrap_or_default(),
         ),
+        at: on.at.clone(),
+        span: on.span.clone(),
         ..ViewQuery::default()
     };
     Ok((grid, query))
@@ -4673,10 +4685,11 @@ fn card_editable(grid: &Grid, field: &Field) -> bool {
         )
 }
 
-/// The name of a control of the card's editor: apart from the controls of
-/// the form around it, which do not read it.
-fn card_control(field: &Field) -> String {
-    format!("card.{}", control(field))
+/// The prefix of the controls of a record's card editor: apart from the
+/// controls of the form around it, which do not read them, and from other
+/// card editors open in it — htmx sends all of them with every save.
+fn card_prefix(record: i64) -> String {
+    format!("card.{record}.")
 }
 
 fn card_view(grid: &Grid, record: &Record, card: &str) -> Markup {
@@ -4720,12 +4733,12 @@ fn card_edit(
     };
     html! {
         div.nx-embedded-edit data-record=(record.id) {
-            input type="hidden" name="card.rev" value=(record.rev);
+            input type="hidden" name={ (card_prefix(record.id)) "rev" } value=(record.rev);
             @if let Some(general) = &problems.general {
                 p.nx-message-error role="alert" { (general) }
             }
             @for column in &columns {
-                @let name = card_control(column);
+                @let name = format!("{}{}", card_prefix(record.id), control(column));
                 @let problem = problems.field(&column.internal_name);
                 label.nx-field data-f=(column.internal_name) {
                     span.nx-field-label { (column.name) }
@@ -4833,10 +4846,14 @@ pub async fn save_card(
         }
         Err(e) => return respond(&e, &inside.visitor),
     };
-    // Only what the card's editor sent, without its prefix.
+    // Only what this record's card editor sent, without its prefix.
+    let prefix = card_prefix(current.id);
     let typed: Vec<(String, String)> = sent
         .iter()
-        .filter_map(|(k, v)| k.strip_prefix("card.").map(|k| (k.to_string(), v.clone())))
+        .filter_map(|(k, v)| {
+            k.strip_prefix(prefix.as_str())
+                .map(|k| (k.to_string(), v.clone()))
+        })
         .collect();
     let card = format!("{}/r/{}/card", grid.place.base(), current.id);
     let saved = async {

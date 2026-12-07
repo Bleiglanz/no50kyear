@@ -570,6 +570,8 @@ async fn read_component(
         view: &c.def.view,
         filters: filters_now(&c.def, params),
         rows: c.def.rows.unwrap_or(no50kyear_core::page::ROWS_DEFAULT),
+        at: params.get("at").map(str::to_string),
+        span: params.get("span").map(str::to_string),
     };
     match c.kind {
         Kind::View => crate::view::on_page(inside, tx, &on).await,

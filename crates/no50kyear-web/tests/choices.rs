@@ -898,6 +898,27 @@ async fn options_are_added_one_per_line_and_carry_an_icon() {
     );
     // The box keeps what was typed.
     assert!(bad.body.contains("[&quot;S&quot;,"), "{}", bad.body);
+    // Labels that start with a bracket are lines, as before 1.3.
+    olga.post(
+        &site,
+        &format!("{TABLE}/fields"),
+        "name=Priority&type=choice",
+    )
+    .await;
+    let bracketed = olga
+        .patch(
+            &site,
+            &format!("{TABLE}/fields/priority"),
+            "name=Priority&internal_name=priority&type=choice&options_bulk=%5BA%5D+Urgent%0A%5BB%5D+Normal",
+        )
+        .await;
+    assert_eq!(
+        bracketed.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        bracketed.body
+    );
+    assert_eq!(options(&site, "priority").await, "[A] Urgent,[B] Normal");
     let json = r#"["S", {"label": "M", "color": "red", "icon": "👕"}, {"label": "s"}]"#;
     let saved = olga
         .patch(

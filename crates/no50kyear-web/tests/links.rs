@@ -750,17 +750,17 @@ async fn a_linked_record_is_changed_in_the_form_of_another() {
     assert!(
         editor
             .body
-            .contains("name=\"card.f.name\" value=\"Screws\""),
+            .contains("name=\"card.1.f.name\" value=\"Screws\""),
         "{}",
         editor.body
     );
-    assert!(editor.body.contains("name=\"card.rev\" value=\"1\""));
+    assert!(editor.body.contains("name=\"card.1.rev\" value=\"1\""));
     // The form around it sends other fields too; only the card's count.
     let saved = olga
         .patch(
             &site,
             &card,
-            "card.rev=1&card.f.name=Bolts+and+screws&f.name=Not+this",
+            "card.1.rev=1&card.1.f.name=Bolts+and+screws&f.name=Not+this&card.2.rev=7&card.2.f.name=Other",
         )
         .await;
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
@@ -771,7 +771,9 @@ async fn a_linked_record_is_changed_in_the_form_of_another() {
     );
     // Changed meanwhile: a conflict, nothing saved.
     // The editor again, with the message and the revision as it is now.
-    let stale = olga.patch(&site, &card, "card.rev=1&card.f.name=Old").await;
+    let stale = olga
+        .patch(&site, &card, "card.1.rev=1&card.1.f.name=Old")
+        .await;
     assert_eq!(
         stale.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -783,7 +785,7 @@ async fn a_linked_record_is_changed_in_the_form_of_another() {
         "{}",
         stale.body
     );
-    assert!(stale.body.contains("name=\"card.rev\" value=\"2\""));
+    assert!(stale.body.contains("name=\"card.1.rev\" value=\"2\""));
     assert_eq!(
         scalar_text(&site.t, "SELECT name FROM ws_4_v.categories").await,
         "Bolts and screws"
@@ -798,7 +800,9 @@ async fn a_linked_record_is_changed_in_the_form_of_another() {
         bob.get(&site, &format!("{card}?edit=1")).await.status,
         StatusCode::FORBIDDEN
     );
-    let refused = bob.patch(&site, &card, "card.rev=2&card.f.name=Mine").await;
+    let refused = bob
+        .patch(&site, &card, "card.1.rev=2&card.1.f.name=Mine")
+        .await;
     assert!(refused.status.is_client_error(), "{}", refused.body);
     assert_eq!(
         scalar_text(&site.t, "SELECT name FROM ws_4_v.categories").await,
@@ -827,7 +831,7 @@ async fn a_linked_record_is_changed_in_the_form_of_another() {
         .patch(
             &site,
             &format!("{ITEMS}/r/1/card"),
-            "card.rev=1&card.f.name=Bolt+M8",
+            "card.1.rev=1&card.1.f.name=Bolt+M8",
         )
         .await;
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);

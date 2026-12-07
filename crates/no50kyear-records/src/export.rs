@@ -399,7 +399,7 @@ impl Sheet {
                 match cell {
                     Cell::Empty => continue,
                     // Written as text whatever it starts with: never a formula.
-                    Cell::Text(text) => sheet.write_string(row, column, text),
+                    Cell::Text(text) => sheet.write_string(row, column, cell_text(text)),
                     // A spreadsheet's numbers are binary; more digits than it
                     // holds stay text.
                     Cell::Number(n) => match n.parse::<f64>() {
@@ -421,6 +421,19 @@ impl Sheet {
         }
         sheet.set_freeze_panes(1, 0).map_err(failed)?;
         workbook.save_to_buffer().map_err(failed)
+    }
+}
+
+/// The most characters a cell of a workbook holds.
+pub const XLSX_CELL_MAX: usize = 32_767;
+
+/// A text as a cell of a workbook holds it: cut at `XLSX_CELL_MAX`
+/// characters, which the format allows at most (a longer one would fail
+/// the whole workbook).
+pub fn cell_text(text: &str) -> &str {
+    match text.char_indices().nth(XLSX_CELL_MAX) {
+        Some((at, _)) => &text[..at],
+        None => text,
     }
 }
 
@@ -524,5 +537,15 @@ mod tests {
         assert!(out.starts_with(b"PK"));
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("xl/worksheets/sheet1.xml"));
+    }
+
+    #[test]
+    fn a_text_longer_than_a_cell_holds_is_cut_and_the_workbook_made() {
+        let long = "ä".repeat(XLSX_CELL_MAX + 10);
+        assert_eq!(cell_text(&long).chars().count(), XLSX_CELL_MAX);
+        assert_eq!(cell_text("short"), "short");
+        let made =
+            crate::shares::data_xlsx(&["Text".into()], &[vec![serde_json::Value::String(long)]]);
+        assert!(made.is_ok());
     }
 }
