@@ -113,6 +113,13 @@ cd deploy && podman-compose up -d        # or: docker compose up -d
 Then open http://127.0.0.1:8080 and sign in as `admin@example.org`. Make
 an organization under "Admin", and install the sample on its page.
 
+Without building anything: every release on GitHub has the program for
+Linux (x86_64 and aarch64, also as Debian packages), Windows and macOS.
+With a PostgreSQL 18 running, `no50kyear setup` installs it by questions
+— configuration file, database, first administrator, and on Windows the
+service. On Debian and Ubuntu the package's `setup-local.sh` does all of
+it, PostgreSQL included.
+
 Against a PostgreSQL 18 of your own, with the Debian package, or on a VM
 behind nginx: see `deploy/README.md`, `deploy/vm/README.md` and the
 operator guide.
@@ -151,7 +158,9 @@ cd e2e && npx playwright test              # browser tests in Chromium and Firef
 
 `deploy/test.sh` checks the container image, `deploy/test-tls.sh` TLS to
 the database, `deploy/test-upgrade.sh` the upgrade from the binaries of
-earlier releases.
+earlier releases, `deploy/test-platforms.sh` the package on Debian and
+Ubuntu; the workflow `platforms.yml` runs the service on Windows and
+macOS.
 `CLAUDE.md` holds the rules of the code base — what is easy to get wrong,
 and the layering — and is worth reading before a change. Much of the code
 is written with Claude Code, which reads that file.
