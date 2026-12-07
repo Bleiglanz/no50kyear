@@ -417,6 +417,8 @@ The steps are the same; there is no migration. New for operators:
 can make HTTP requests (`nx.http`, through the queue and
 `http.allow` like page scripts).
 
+1.3.1 has fixes only and no migration.
+
 ## Backup
 
 There are two kinds, and you want both.

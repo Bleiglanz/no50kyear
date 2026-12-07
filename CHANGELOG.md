@@ -4,7 +4,7 @@ What changed for the people who use and run No50kyear. The decisions
 behind it are in `docs/PROGRESS.md`; what is built and what is not, in
 `parity.csv`.
 
-## Unreleased
+## 1.3.1 — 2026-12-07
 
 Fixes from an independent review of 1.3:
 

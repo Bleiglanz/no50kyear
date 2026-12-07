@@ -75,6 +75,7 @@ case "$("$OLD" --version | awk '{print $2}')" in
   1.1.0|1.1.1) OLD_AT=44 ;;
   1.2.0) OLD_AT=47 ;;
   1.3.0) OLD_AT=47 ;;
+  1.3.1) OLD_AT=47 ;;
   *) echo "FAIL $OLD is not a release this test knows"; exit 1 ;;
 esac
 cargo build -q --locked -p no50kyear-cli || { echo "FAIL build"; exit 1; }
